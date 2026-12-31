@@ -1752,6 +1752,240 @@ def build_robovac_sheet() -> Image.Image:
     return sheet
 
 
+def build_boss_robovac_sheet() -> Image.Image:
+    """
+    巨型暴走扫地机器人 Boss（MK-V）384×64（6 帧 × 64×64）：
+    - 帧 0-1：一阶段巡航旋转（钛灰蓝重甲 + 青蓝缓冲灯带 + 警示黄黑斜纹护杠）
+    - 帧 2-3：蓄力预警/激光雷达升起（红橙警示灯全亮 + 护杠张开微震）
+    - 帧 4-5：二阶段过载暴走态（猩红核心暴走 + 排气管喷射烈焰 + 炽红怒目面罩）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#121720")
+    hull_hi = hex_rgba("#9AA8BE")
+    hull_lt = hex_rgba("#6E7C94")
+    hull = hex_rgba("#4A5568")
+    hull_dk = hex_rgba("#2B3342")
+    hull_dp = hex_rgba("#1D2330")
+    brass_hi = hex_rgba("#FFE58F")
+    brass = hex_rgba("#E0A638")
+    brass_dk = hex_rgba("#8A5B1A")
+    hazard_y = hex_rgba("#F7C844")
+    hazard_b = hex_rgba("#23252C")
+    cyan_hi = hex_rgba("#C2FAFF")
+    cyan = hex_rgba("#28CBE0")
+    red_hi = hex_rgba("#FFD0C4")
+    red = hex_rgba("#FF4242")
+    red_dk = hex_rgba("#A81A2B")
+    orange = hex_rgba("#FF8B2E")
+    brush_hi = hex_rgba("#F4F8FF")
+    brush = hex_rgba("#B4C0D2")
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        bob = (0, -1, 0, -2, -1, 0)[f]
+        turret_lift = 3 if is_warn else (2 if is_rage else 0)
+        shake_x = 1 if f in (3, 5) else 0
+
+        cx = 32 + shake_x
+        cy = 34 + bob
+
+        # 1) 后方双排气管与过载喷火（先画在机身背后）
+        for ex_side in (-1, 1):
+            ex_x = cx + ex_side * 16
+            cv.fill_rect(ex_x - 3, 18 + bob, 6, 9, hull_dk)
+            cv.fill_rect(ex_x - 2, 18 + bob, 4, 8, hull)
+            cv.fill_rect(ex_x - 3, 16 + bob, 6, 2, brass_dk)
+            cv.set(ex_x - 2, 16 + bob, brass)
+            if is_rage or f == 3:
+                fh = 6 if f % 2 == 1 else 4
+                cv.fill_ellipse(
+                    ex_x,
+                    15 + bob - fh * 0.45,
+                    2.6,
+                    fh * 0.6,
+                    lambda x, y, nx, ny: brass_hi if ny > 0.1 else (orange if ny > -0.4 else red),
+                )
+            elif is_warn:
+                cv.fill_rect(ex_x - 2, 14 + bob, 4, 2, orange)
+
+        # 2) 双侧超宽三叶高速旋转扫刷（伸出底盘两侧，增强扫地机辨识度）
+        ang = f * 0.92
+        brush_arms = []
+        for side in (-1, 1):
+            bx = cx + side * 22
+            by = 49
+            cv.fill_ellipse(bx, by, 3.0, 2.0, lambda x, y, nx, ny: brass_dk)
+            for k in range(3):
+                a = ang * side + k * (math.tau / 3)
+                sx = int(round(bx + math.cos(a) * 9.0))
+                sy = int(round(by + math.sin(a) * 4.2))
+                brush_arms.append((bx, by, sx, sy))
+                cv.draw_line(bx, by, sx, sy, brush)
+                cv.set(sx, sy, brush_hi)
+
+        # 3) 底部重装厚底盘与履带裙边（带发光能量环）
+        strip_hi = red_hi if is_rage else (brass_hi if is_warn else cyan_hi)
+        strip_mid = red if is_rage else (orange if is_warn else cyan)
+
+        def base_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+            if abs(ny - 0.16) < 0.22 and abs(nx) < 0.92:
+                return strip_hi if abs(nx) < 0.34 else strip_mid
+            if ny > 0.48:
+                return hull_dp
+            return cv.dither(x, y, max(0.0, ny), hull_dk, hull_dp)
+
+        cv.fill_ellipse(cx, cy + 8, 24.5, 13.5, base_shader)
+
+        # 前方重型警示黄黑 45° 斜纹防撞护杠（MK-V 标志辨识点，避开竖条误读）
+        for xx in range(cx - 16, cx + 17):
+            dx_rel = abs(xx - cx)
+            if dx_rel > 15:
+                continue
+            curve_y = cy + 13 + int(round((1 - (dx_rel / 16.5) ** 2) * 2.6))
+            for idx_y in range(3):
+                yy = curve_y + idx_y
+                is_yellow = ((xx + idx_y + (1 if f % 2 else 0)) // 3) % 2 == 0
+                cv.set(xx, yy, hazard_y if is_yellow else hazard_b)
+            # 护杠上沿金属高光条
+            cv.set(xx, curve_y - 1, hull_lt if dx_rel > 5 else brass)
+
+        # 4) 顶部穹顶重型钛灰装甲壳（5 层色阶 + 2x2 抖动 + 分缝铆钉）
+        def top_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+            if ny < -0.52 and nx < 0.4:
+                return cv.dither(x, y, max(0.0, ny + 0.85) * 1.4, hull_hi, hull_lt)
+            if ny < -0.1:
+                return cv.dither(x, y, (ny + 0.52) / 0.42, hull_lt, hull)
+            if ny < 0.42:
+                return cv.dither(x, y, (ny + 0.1) / 0.52, hull, hull_dk)
+            return hull_dp
+
+        cv.fill_ellipse(cx, cy, 24.0, 12.6, top_shader)
+
+        # 装甲板接缝与古铜铆钉（突出重工霸气）
+        cv.draw_line(cx - 18, cy + 1, cx - 10, cy - 5, hull_dp)
+        cv.draw_line(cx + 18, cy + 1, cx + 10, cy - 5, hull_dp)
+        for rx, ry in ((-18, 2), (-14, -3), (-11, 5), (11, 5), (14, -3), (18, 2), (-6, 9), (6, 9)):
+            cv.set(cx + rx, cy + ry, brass_hi if is_rage else hull_hi)
+            cv.set(cx + rx, cy + ry + 1, hull_dp)
+
+        # 二阶段机体裂缝透出猩红过载熔光
+        if is_rage:
+            cv.draw_line(cx - 17, cy + 2, cx - 11, cy + 5, red)
+            cv.set(cx - 14, cy + 3, red_hi)
+            cv.draw_line(cx + 17, cy + 2, cx + 11, cy + 5, red)
+            cv.set(cx + 14, cy + 3, red_hi)
+            cv.draw_line(cx - 6, cy - 8, cx + 6, cy - 8, orange)
+
+        # 5) 左右重装肩甲角翼
+        for side in (-1, 1):
+            pts = [
+                (cx + side * 14, cy - 4),
+                (cx + side * 26, cy - 10),
+                (cx + side * 25, cy - 2),
+                (cx + side * 18, cy + 2),
+            ]
+            cv.fill_poly(
+                pts,
+                lambda x, y, s=side: brass_hi if y < cy - 7 else (brass if y < cy - 4 else brass_dk),
+            )
+
+        # 6) 恶搞凶狠电子怒目 V 型面罩（前脸主视觉焦点）
+        cv.fill_rect(cx - 12, cy + 1, 24, 6, hull_dp)
+        visor_main = red if (is_rage or is_warn) else cyan
+        visor_hi = red_hi if (is_rage or is_warn) else cyan_hi
+        # 左/右斜压怒眼
+        cv.draw_line(cx - 10, cy + 2, cx - 3, cy + 4, visor_main)
+        cv.draw_line(cx - 10, cy + 3, cx - 3, cy + 5, visor_hi)
+        cv.draw_line(cx + 10, cy + 2, cx + 3, cy + 4, visor_main)
+        cv.draw_line(cx + 10, cy + 3, cx + 3, cy + 5, visor_hi)
+        # 中央核心能量眼
+        cv.fill_rect(cx - 2, cy + 3, 4, 3, red if is_rage else (orange if is_warn else red_dk))
+        cv.set(cx - 1, cy + 3, hex_rgba("#FFFFFF") if f % 2 == 0 else visor_hi)
+        cv.set(cx, cy + 4, brass_hi if is_rage else visor_hi)
+
+        # 7) 顶部厚重升降式激光雷达炮塔（Lidar Dome）
+        ty = cy - 9 - turret_lift
+        # 液压升降颈柱
+        if turret_lift > 0:
+            cv.fill_rect(cx - 5, ty + 3, 10, turret_lift + 4, hull_dk)
+            cv.fill_rect(cx - 3, ty + 3, 2, turret_lift + 4, hull_lt)
+            cv.fill_rect(cx + 1, ty + 3, 2, turret_lift + 4, red if is_rage else orange)
+        cv.fill_ellipse(
+            cx,
+            ty + 1,
+            9.5,
+            5.8,
+            lambda x, y, nx, ny: hull_hi if ny < -0.45 else (hull_dp if ny > 0.35 else cv.dither(x, y, max(0.0, ny + 0.3), hull_lt, hull)),
+        )
+        # 炮塔顶圈金色镶边
+        cv.draw_line(cx - 7, ty - 2, cx + 7, ty - 2, brass_hi if (is_warn or is_rage) else brass)
+        # 旋转激光扫描窗口
+        scan_off = (-4, 0, 4, 0, -3, 3)[f]
+        cv.fill_rect(cx - 6, ty + 1, 12, 3, hull_dp)
+        cv.fill_rect(cx + scan_off - 2, ty + 1, 4, 3, red if (is_rage or f % 2 == 0) else orange)
+        cv.set(cx + scan_off - 1, ty + 1, hex_rgba("#FFFFFF"))
+
+        # 顶盖中央警示天线灯珠
+        cv.draw_line(cx, ty - 5, cx, ty - 9, brass_dk)
+        bulb_c = hex_rgba("#FFFFFF") if f % 2 == 1 and (is_warn or is_rage) else (red if (is_warn or is_rage) else cyan_hi)
+        cv.fill_rect(cx - 1, ty - 11, 3, 3, bulb_c)
+        cv.set(cx, ty - 10, hex_rgba("#FFFFFF"))
+
+        # 前侧扫刷尖端补绘在底盘外沿，增强旋转动态清晰度
+        for bx, by, sx, sy in brush_arms:
+            if sy >= by:
+                cv.draw_line(int(round((bx + sx) * 0.5)), int(round((by + sy) * 0.5)), sx, sy, brush)
+                cv.set(sx, sy, brush_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_icon() -> Image.Image:
+    """绘制 20×20 巨型暴走扫地机 Boss 血条左侧头像徽章。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#121720")
+    hull_hi = hex_rgba("#9AA8BE")
+    hull = hex_rgba("#4A5568")
+    hull_dk = hex_rgba("#242B38")
+    brass_hi = hex_rgba("#FFE58F")
+    brass = hex_rgba("#E0A638")
+    red_hi = hex_rgba("#FFD0C4")
+    red = hex_rgba("#FF4242")
+
+    # 徽章底盾（暗紫红衬出猩红霸主感 + 外圈古铜内描边）
+    cv.fill_ellipse(10, 10, 8.8, 8.4, lambda x, y, nx, ny: brass if nx * nx + ny * ny > 0.78 else (hex_rgba("#4E1F2A") if ny > 0 else hex_rgba("#2D1622")))
+    # 双金角肩甲
+    cv.fill_poly([(2, 8), (4, 2), (7, 6)], lambda x, y: brass_hi if y < 5 else brass)
+    cv.fill_poly([(18, 8), (16, 2), (13, 6)], lambda x, y: brass_hi if y < 5 else brass)
+    cv.set(4, 3, hex_rgba("#FFFFFF"))
+    cv.set(16, 3, hex_rgba("#FFFFFF"))
+    # 钛灰圆形机身缩影
+    cv.fill_ellipse(
+        10,
+        11,
+        6.5,
+        5.5,
+        lambda x, y, nx, ny: hull_hi if ny < -0.35 else (hull_dk if ny > 0.35 else hull),
+    )
+    # 猩红怒目面罩
+    cv.fill_rect(5, 10, 10, 3, hex_rgba("#161B24"))
+    cv.draw_line(5, 10, 8, 12, red)
+    cv.draw_line(14, 10, 11, 12, red)
+    cv.set(6, 11, red_hi)
+    cv.set(13, 11, red_hi)
+    # 顶部警示灯珠
+    cv.fill_rect(9, 4, 2, 2, red)
+    cv.set(9, 4, hex_rgba("#FFFFFF"))
+    # 底部警示黄条
+    cv.fill_rect(7, 15, 6, 1, brass_hi)
+    cv.apply_outline(outline)
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -2069,6 +2303,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     mouse = Image.open(os.path.join(assets_dir, "mouse_sheet.png"))
     yarn = Image.open(os.path.join(assets_dir, "yarn_sheet.png"))
     robo = Image.open(os.path.join(assets_dir, "robovac_sheet.png"))
+    boss_robo = Image.open(os.path.join(assets_dir, "boss_robovac_sheet.png"))
+    boss_icon = Image.open(os.path.join(assets_dir, "boss_icon.png"))
     elite_mouse = Image.open(os.path.join(assets_dir, "elite_mouse_sheet.png"))
     elite_yarn = Image.open(os.path.join(assets_dir, "elite_yarn_sheet.png"))
     elite_crown = Image.open(os.path.join(assets_dir, "elite_crown.png"))
@@ -2077,7 +2313,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
 
-    canvas = Image.new("RGBA", (1800, 1610), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 1860), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -2096,6 +2332,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(items, 1080, 1240, 4)
     paste_s(upgrades, 1080, 1320, 4)
     paste_s(duo, 1600, 1240, 4)
+    paste_s(boss_robo, 16, 1600, 3)
+    paste_s(boss_icon, 1220, 1640, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -2114,6 +2352,8 @@ def main() -> None:
         "mouse_sheet.png": build_mouse_sheet(),
         "yarn_sheet.png": build_yarn_sheet(),
         "robovac_sheet.png": build_robovac_sheet(),
+        "boss_robovac_sheet.png": build_boss_robovac_sheet(),
+        "boss_icon.png": build_boss_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

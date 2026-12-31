@@ -5,12 +5,34 @@
 
 import type { EnemyOrb, Particle, Projectile } from '../game/types';
 
-/** 绘制敌方静电毛线球发射的慢速像素电球（靛紫/天蓝闪烁区分于我方金弹） */
+/** 绘制敌方投射物（靛紫静电球 / Boss 过载炽红尘球，鲜明区分于我方金弹） */
 export function drawEnemyOrb(ctx: CanvasRenderingContext2D, orb: EnemyOrb, time: number): void {
   const x = Math.round(orb.x);
   const y = Math.round(orb.y);
   const pulse = Math.floor(time * 20) % 2 === 0;
   ctx.save();
+  if (orb.kind === 'plasma_orb') {
+    // 深棕红轮廓 + 炽橙核心
+    ctx.fillStyle = '#2B0D14';
+    ctx.fillRect(x - 5, y - 4, 10, 8);
+    ctx.fillRect(x - 4, y - 5, 8, 10);
+    ctx.fillStyle = '#E0323B';
+    ctx.fillRect(x - 4, y - 3, 8, 6);
+    ctx.fillRect(x - 3, y - 4, 6, 8);
+    ctx.fillStyle = pulse ? '#FFA63D' : '#FF6B3D';
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+    ctx.fillStyle = '#FFF5C2';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+    if (pulse) {
+      ctx.fillRect(x - 6, y, 2, 1);
+      ctx.fillRect(x + 4, y, 2, 1);
+    } else {
+      ctx.fillRect(x, y - 6, 1, 2);
+      ctx.fillRect(x, y + 4, 1, 2);
+    }
+    ctx.restore();
+    return;
+  }
   // 深靛外轮廓
   ctx.fillStyle = '#1A1030';
   ctx.fillRect(x - 5, y - 4, 10, 8);
@@ -309,6 +331,30 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.beginPath();
     ctx.ellipse(x, y, Math.max(3, rx - 1), Math.max(2, ry - 1), 0, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (pt.kind === 'boss_ring') {
+    // Boss 登场/转阶段/重砸猩红鎏金双层扩张震波环
+    const progress = 1 - ratio;
+    const rx = Math.max(8, Math.round(pt.size * (0.24 + progress * 0.88)));
+    const ry = Math.round(rx * 0.6);
+    ctx.strokeStyle = pt.colorAlt ?? '#FF4242';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(4, rx - 3), Math.max(3, ry - 2), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 8; i++) {
+      const a = pt.angle + progress * 2.2 + (i * Math.PI) / 4;
+      const sx = Math.round(x + Math.cos(a) * rx);
+      const sy = Math.round(y + Math.sin(a) * ry);
+      ctx.fillStyle = i % 2 === 0 ? '#FFE58F' : '#FF5A4E';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+    }
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

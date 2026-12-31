@@ -189,7 +189,7 @@ export class UiOverlay {
         ${muteBtn}
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.5</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.6</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的客厅大乱斗</div>
           </div>
@@ -206,7 +206,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力重击 · 空格/右键 闪避(完美闪避子弹时间) · Q 大招 · E/Tab 切换 · F 合体技
+            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避(完美闪避) · Q 大招 · E/Tab 切换 · F 合体 · 每 5 波 Boss 战
           </div>
         </div>
       `;

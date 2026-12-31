@@ -142,3 +142,24 @@ export function separateCircles(
   b.y += ny * overlap * (1 - weightA);
   return true;
 }
+
+/** 计算点 P 到线段 AB 的最短距离（用于 Boss 旋转吸尘激光判定） */
+export function pointToSegmentDist(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq <= 1e-6) {
+    return Math.hypot(px - ax, py - ay);
+  }
+  const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+  const cx = ax + abx * t;
+  const cy = ay + aby * t;
+  return Math.hypot(px - cx, py - cy);
+}

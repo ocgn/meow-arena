@@ -46,8 +46,11 @@ export interface DecorYarnBall {
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory' | 'charge';
 
-/** 敌人类型（含精英怪变种） */
-export type EnemyKind = 'mouse' | 'yarn' | 'robovac' | 'elite_mouse' | 'elite_yarn';
+/** 敌人类型（含精英怪变种与多阶段 Boss） */
+export type EnemyKind = 'mouse' | 'yarn' | 'robovac' | 'elite_mouse' | 'elite_yarn' | 'boss_robovac';
+
+/** Boss 招牌攻击模式 */
+export type BossPattern = 'none' | 'charge' | 'slam' | 'spin_laser';
 
 /** 掉落道具类型 */
 export type PickupKind = 'fish' | 'catnip' | 'can';
@@ -248,12 +251,31 @@ export interface Enemy {
   isElite: boolean;
   /** 强化发条鼠连续冲刺剩余段数 */
   eliteDashCount: number;
+  /** 是否为大体型多阶段 Boss */
+  isBoss: boolean;
+  /** Boss 阶段（1 常规巡航，2 半血过载暴走） */
+  bossPhase: 1 | 2;
+  /** Boss 当前正在执行的攻击模式 */
+  bossPattern: BossPattern;
+  /** Boss 攻击轮换序号（0 冲刺 -> 1 红圈重砸 -> 2 旋转激光） */
+  bossCycleStep: number;
+  /** Boss 名称与阶段副标题 */
+  bossName: string;
+  bossSubtitle: string;
+  /** Boss 旋转激光当前角度 */
+  bossLaserAngle: number;
+  /** Boss 地面红圈重砸锁定坐标与半径 */
+  bossSlamTargetX: number;
+  bossSlamTargetY: number;
+  bossSlamRadius: number;
+  /** Boss 激光束命中短冷却（防止单帧多段重复扣血） */
+  bossLaserHitCd: number;
 }
 
-/** 敌方投射物（静电毛线球释放的慢速可闪避电球） */
+/** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
 export interface EnemyOrb {
   id: number;
-  kind: 'static_orb';
+  kind: 'static_orb' | 'plasma_orb';
   x: number;
   y: number;
   vx: number;
@@ -326,7 +348,8 @@ export type ParticleKind =
   | 'crit_star'
   | 'duo_ring'
   | 'time_ring'
-  | 'charge_ring';
+  | 'charge_ring'
+  | 'boss_ring';
 
 export interface Particle {
   kind: ParticleKind;
@@ -395,7 +418,12 @@ export type AudioEventType =
   | 'charge_full'
   | 'charge_release_haru'
   | 'charge_release_chuyi'
-  | 'perfect_dodge';
+  | 'perfect_dodge'
+  | 'boss_spawn'
+  | 'boss_phase2'
+  | 'boss_slam'
+  | 'boss_laser'
+  | 'boss_ko';
 
 export interface AudioEvent {
   type: AudioEventType;

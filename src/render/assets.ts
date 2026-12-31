@@ -11,6 +11,8 @@ export interface SpriteAssets {
   mouseSheet: HTMLImageElement;
   yarnSheet: HTMLImageElement;
   robovacSheet: HTMLImageElement;
+  bossRobovacSheet: HTMLImageElement;
+  bossIcon: HTMLImageElement;
   eliteMouseSheet: HTMLImageElement;
   eliteYarnSheet: HTMLImageElement;
   eliteCrown: HTMLImageElement;
@@ -56,6 +58,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     mouseSheet,
     yarnSheet,
     robovacSheet,
+    bossRobovacSheet,
+    bossIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,
@@ -71,6 +75,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}mouse_sheet.png`),
     loadImage(`${base}yarn_sheet.png`),
     loadImage(`${base}robovac_sheet.png`),
+    loadImage(`${base}boss_robovac_sheet.png`),
+    loadImage(`${base}boss_icon.png`),
     loadImage(`${base}elite_mouse_sheet.png`),
     loadImage(`${base}elite_yarn_sheet.png`),
     loadImage(`${base}elite_crown.png`),
@@ -88,6 +94,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     mouseSheet,
     yarnSheet,
     robovacSheet,
+    bossRobovacSheet,
+    bossIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,

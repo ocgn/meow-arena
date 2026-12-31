@@ -250,6 +250,37 @@ export class RetroAudio {
         this.tone('triangle', 1174, 587, 0.16, 0.085 * g);
         this.tone('sine', 1568, 392, 0.28, 0.06 * g, 0.03);
         break;
+      case 'boss_spawn':
+        // 巨型 Boss 登场重低音铜号 + 警示双鸣
+        this.tone('sawtooth', 110, 82, 0.42, 0.12 * g);
+        this.tone('square', 220, 165, 0.26, 0.075 * g, 0.1);
+        this.tone('square', 659, 440, 0.11, 0.06 * g, 0.22);
+        this.tone('square', 659, 440, 0.12, 0.065 * g, 0.36);
+        break;
+      case 'boss_phase2':
+        // 半血过载警报升频轰鸣
+        this.tone('sawtooth', 146, 392, 0.32, 0.11 * g);
+        this.tone('square', 440, 880, 0.18, 0.075 * g, 0.08);
+        this.tone('sawtooth', 98, 42, 0.42, 0.11 * g, 0.22);
+        break;
+      case 'boss_slam':
+        // 重装地面重砸爆裂
+        this.tone('sawtooth', 140, 32, 0.38, 0.13 * g);
+        this.tone('square', 84, 28, 0.32, 0.1 * g, 0.04);
+        break;
+      case 'boss_laser':
+        // 旋转吸尘激光启动高能嗡鸣
+        this.tone('sawtooth', 260, 520, 0.22, 0.08 * g);
+        this.tone('square', 520, 196, 0.35, 0.06 * g, 0.12);
+        break;
+      case 'boss_ko':
+        // Boss 击破震撼凯旋大爆破与上行号角
+        this.tone('sawtooth', 160, 34, 0.46, 0.13 * g);
+        this.tone('square', 110, 28, 0.38, 0.1 * g, 0.1);
+        this.tone('triangle', 523, 659, 0.14, 0.075 * g, 0.2);
+        this.tone('triangle', 659, 784, 0.14, 0.08 * g, 0.34);
+        this.tone('triangle', 784, 1046, 0.32, 0.09 * g, 0.48);
+        break;
     }
   }
 }

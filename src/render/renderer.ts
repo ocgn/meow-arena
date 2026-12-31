@@ -15,6 +15,7 @@ import {
   getPartnerCat,
   SWAP_COOLDOWN,
 } from '../game/characters';
+import { BOSS_LASER_LENGTH } from '../game/simulation';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -110,10 +111,10 @@ export class GameRenderer {
     this.assets = assets;
     this.bg = buildArenaBackground();
 
-    // 复用离屏闪白着色画布
+    // 复用离屏闪白着色画布（适配最大 64×64 Boss 精灵）
     this.tintCanvas = document.createElement('canvas');
-    this.tintCanvas.width = 48;
-    this.tintCanvas.height = 48;
+    this.tintCanvas.width = 64;
+    this.tintCanvas.height = 64;
     this.tintCtx = this.tintCanvas.getContext('2d')!;
     this.tintCtx.imageSmoothingEnabled = false;
   }
@@ -164,8 +165,14 @@ export class GameRenderer {
       br.h,
     );
 
-    // 3. 扫地机器人与精英怪攻击预警（贴地绘制）
+    // 3. 扫地机器人、精英怪与 Boss 攻击预警（贴地绘制）
     for (const enemy of state.enemies) {
+      if (enemy.isBoss) {
+        if (enemy.behavior === 'windup') {
+          this.drawBossTelegraph(enemy, state.time);
+        }
+        continue;
+      }
       if (enemy.behavior !== 'windup') continue;
       if (enemy.kind === 'robovac') {
         this.drawRobovacTelegraph(enemy, state.time);
@@ -184,6 +191,7 @@ export class GameRenderer {
         pt.kind === 'duo_ring' ||
         pt.kind === 'charge_ring' ||
         pt.kind === 'time_ring' ||
+        pt.kind === 'boss_ring' ||
         pt.kind === 'dust'
       ) {
         drawParticle(ctx, pt);
@@ -409,7 +417,12 @@ export class GameRenderer {
       );
     }
 
-    // 8. 投射物、敌方电球与上层战斗特效
+    // 8. 投射物、Boss 旋转激光、敌方电球与上层战斗特效
+    for (const enemy of state.enemies) {
+      if (enemy.isBoss && enemy.behavior === 'dash' && enemy.bossPattern === 'spin_laser') {
+        this.drawBossLaserBeams(enemy, state.time);
+      }
+    }
     for (const proj of state.projectiles) {
       drawProjectile(ctx, proj, state.time);
     }
@@ -423,6 +436,7 @@ export class GameRenderer {
         pt.kind !== 'duo_ring' &&
         pt.kind !== 'charge_ring' &&
         pt.kind !== 'time_ring' &&
+        pt.kind !== 'boss_ring' &&
         pt.kind !== 'dust' &&
         pt.kind !== 'afterimage'
       ) {
@@ -872,9 +886,188 @@ export class GameRenderer {
     ctx.fillRect(bx - 1, by + 5, 2, 2);
   }
 
-  /** 绘制敌人精灵、精英冠徽光环与血条 */
+  /** 绘制巨型暴走扫地机 Boss 三类地面预警（冲刺轨道 / 红圈重砸 / 旋转激光预告） */
+  private drawBossTelegraph(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const flash = Math.floor(time * 24) % 2 === 0;
+    const p2 = enemy.bossPhase === 2;
+    ctx.save();
+    if (enemy.bossPattern === 'charge') {
+      const ang = enemy.telegraphAngle;
+      const ex = Math.round(enemy.x + Math.cos(ang) * 240);
+      const ey = Math.round(enemy.y - 4 + Math.sin(ang) * 240);
+      ctx.strokeStyle = flash ? 'rgba(255, 66, 66, 0.42)' : 'rgba(255, 196, 82, 0.34)';
+      ctx.lineWidth = 28;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = flash ? 'rgba(255, 229, 143, 0.92)' : 'rgba(255, 66, 66, 0.92)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.restore();
+      drawOutlinedText(ctx, '冲刺!', enemy.x, enemy.y - 60, '#FFE58F', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'slam') {
+      const tx = Math.round(enemy.bossSlamTargetX);
+      const ty = Math.round(enemy.bossSlamTargetY);
+      const r = enemy.bossSlamRadius;
+      const maxWindup = p2 ? 0.78 : 0.95;
+      const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
+      ctx.fillStyle = flash ? 'rgba(255, 66, 66, 0.24)' : 'rgba(255, 139, 46, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = flash ? '#FF4242' : '#FFE58F';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 内部收缩/扩展锁定环 + 十字靶心
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(
+        tx,
+        ty,
+        Math.round(10 + progress * (r - 10)),
+        Math.round((10 + progress * (r - 10)) * 0.62),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(tx - 6, ty - 1, 12, 2);
+      ctx.fillRect(tx - 1, ty - 5, 2, 10);
+      ctx.restore();
+      drawOutlinedText(ctx, '重砸!', tx, ty - Math.round(r * 0.62) - 10, '#FF6B4A', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'spin_laser') {
+      const beams = p2 ? 2 : 1;
+      for (let b = 0; b < beams; b++) {
+        const ang = enemy.bossLaserAngle + b * Math.PI;
+        ctx.strokeStyle = flash ? 'rgba(255, 66, 66, 0.88)' : 'rgba(255, 229, 143, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 8));
+        ctx.lineTo(
+          Math.round(enemy.x + Math.cos(ang) * BOSS_LASER_LENGTH),
+          Math.round(enemy.y - 8 + Math.sin(ang) * BOSS_LASER_LENGTH),
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+      drawOutlinedText(ctx, p2 ? '双激光!' : '激光!', enemy.x, enemy.y - 60, '#FF8B2E', 8, 'center');
+      return;
+    }
+    ctx.restore();
+  }
+
+  /** 绘制巨型暴走扫地机 Boss 激活期旋转吸尘激光束 */
+  private drawBossLaserBeams(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const beams = enemy.bossPhase === 2 ? 2 : 1;
+    const pulse = Math.floor(time * 28) % 2 === 0;
+    const ax = Math.round(enemy.x);
+    const ay = Math.round(enemy.y - 8);
+
+    ctx.save();
+    for (let b = 0; b < beams; b++) {
+      const ang = enemy.bossLaserAngle + b * Math.PI;
+      const bx = Math.round(ax + Math.cos(ang) * BOSS_LASER_LENGTH);
+      const by = Math.round(ay + Math.sin(ang) * BOSS_LASER_LENGTH);
+
+      // 外层猩红晕光
+      ctx.strokeStyle = pulse ? 'rgba(255, 50, 50, 0.72)' : 'rgba(255, 110, 42, 0.72)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // 中层橙金能量柱
+      ctx.strokeStyle = pulse ? '#FF8B2E' : '#FF4242';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // 内核炽白高光
+      ctx.strokeStyle = '#FFFDF5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // 激光末端灼烧火花
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(bx - 4, by - 4, 8, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(bx - 2, by - 2, 4, 4);
+    }
+    // 中心炮塔发射核闪光
+    ctx.fillStyle = '#FF4242';
+    ctx.fillRect(ax - 5, ay - 5, 10, 10);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(ax - 2, ay - 2, 4, 4);
+    ctx.restore();
+  }
+
+  /** 绘制敌人精灵、精英冠徽光环、Boss 光环与血条 */
   private drawEnemy(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
+    if (enemy.isBoss) {
+      const p2 = enemy.bossPhase === 2;
+      const flashAura = Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
+      // Boss 脚下大尺寸双层警示呼吸光环
+      ctx.save();
+      ctx.strokeStyle = p2
+        ? flashAura
+          ? 'rgba(255, 66, 66, 0.85)'
+          : 'rgba(255, 229, 143, 0.8)'
+        : flashAura
+          ? 'rgba(255, 139, 46, 0.65)'
+          : 'rgba(40, 203, 224, 0.62)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 4), 28, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      this.drawShadow(enemy.x, enemy.y + 4, 24, 9);
+      const frameBase = p2 ? 4 : enemy.behavior === 'windup' || enemy.bossPattern === 'spin_laser' ? 2 : 0;
+      const animRate = p2 ? 11 : enemy.behavior === 'dash' ? 14 : 5.5;
+      const frame = frameBase + (Math.floor(enemy.animTime * animRate) % 2);
+      const sx = frame * 64;
+      const dx = Math.round(enemy.x - 32);
+      const dy = Math.round(enemy.y - 52);
+
+      if (enemy.flashTimer > 0) {
+        this.drawFlashedFrame(this.assets.bossRobovacSheet, sx, 0, 64, 64, dx, dy, false);
+      } else {
+        ctx.drawImage(this.assets.bossRobovacSheet, sx, 0, 64, 64, dx, dy, 64, 64);
+      }
+      return;
+    }
+
     let sheet = this.assets.mouseSheet;
     let size = 24;
     let frame = Math.floor(enemy.animTime * 10) % 4;
@@ -1065,11 +1258,14 @@ export class GameRenderer {
       drawOutlinedText(ctx, `盾×${p.shieldCharges}`, 138, 8, '#8CF2FF', 6, 'right');
     }
 
-    // 左上角下方：已习得强化词条迷你像素徽章栏
+    // 若场上存在 Boss，顶部居中下方显示 Boss 血条横幅，并将词条栏避让至左下角避免重叠
+    const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
+
+    // 左上角下方（或 Boss 战时移至左下角）：已习得强化词条迷你像素徽章栏
     const activeUpgrades = getActiveUpgrades(state.upgrades);
     if (activeUpgrades.length > 0) {
-      let bx = 8;
-      const by = 47;
+      let bx = activeBoss ? 14 : 8;
+      const by = activeBoss ? 231 : 47;
       for (const { def, stacks } of activeUpgrades.slice(0, 9)) {
         ctx.fillStyle = 'rgba(24, 18, 16, 0.84)';
         ctx.fillRect(bx, by, 18, 18);
@@ -1204,6 +1400,56 @@ export class GameRenderer {
     if (state.combo >= 2) {
       const pulse = Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
       drawOutlinedText(ctx, `${state.combo} HIT!`, 466, 43, pulse, 10, 'right');
+    }
+
+    // --- 顶部中央 Boss 血条横幅（Boss 在场时常显，带 50% 半血暴走刻度与 Boss 头像徽章） ---
+    if (activeBoss) {
+      const p2 = activeBoss.bossPhase === 2;
+      const bw = 256;
+      const bx = 112;
+      const by = 44;
+      const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
+      const blink = Math.floor(state.time * 12) % 2 === 0;
+
+      ctx.fillStyle = 'rgba(20, 12, 16, 0.9)';
+      ctx.fillRect(bx, by, bw, 22);
+      ctx.strokeStyle = p2 ? (blink ? '#FF4242' : '#FFE58F') : '#E0A638';
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
+
+      ctx.drawImage(this.assets.bossIcon, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
+      drawOutlinedText(
+        ctx,
+        activeBoss.bossName,
+        bx + 25,
+        by + 2,
+        p2 ? '#FFE58F' : '#F4ECE0',
+        7,
+        'left',
+      );
+      drawOutlinedText(
+        ctx,
+        p2 ? '过载暴走!' : `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`,
+        bx + bw - 5,
+        by + 2,
+        p2 ? (blink ? '#FF6B4A' : '#FFFFFF') : '#DCE2EA',
+        6,
+        'right',
+      );
+
+      // Boss 主血条 + 50% 转阶段刻度线
+      const barX = bx + 25;
+      const barY = by + 12;
+      const barW = bw - 30;
+      const barH = 7;
+      ctx.fillStyle = '#120A0E';
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = p2 ? '#FF3838' : '#E05A4A';
+      ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), barH - 2);
+      ctx.fillStyle = 'rgba(255, 232, 148, 0.35)';
+      ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), 2);
+      // 50% 半血刻度
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(barX + Math.round(barW * 0.5), barY - 1, 1, barH + 2);
     }
 
     // --- 中央瞬时横幅（WAVE / 大招名 / 切换提示） ---

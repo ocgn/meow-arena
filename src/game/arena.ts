@@ -81,16 +81,17 @@ export function replenishBoxes(state: GameState): void {
 /** 敌方基础属性模板（随波次微幅缩放血量与得分） */
 export const ENEMY_TEMPLATES: Record<
   EnemyKind,
-  { radius: number; hp: number; speed: number; damage: number; score: number; isElite: boolean }
+  { radius: number; hp: number; speed: number; damage: number; score: number; isElite: boolean; isBoss: boolean }
 > = {
-  mouse: { radius: 8, hp: 30, speed: 56, damage: 9, score: 100, isElite: false },
-  yarn: { radius: 10, hp: 52, speed: 40, damage: 12, score: 160, isElite: false },
-  robovac: { radius: 13, hp: 96, speed: 34, damage: 16, score: 260, isElite: false },
-  elite_mouse: { radius: 10, hp: 78, speed: 68, damage: 13, score: 340, isElite: true },
-  elite_yarn: { radius: 12, hp: 112, speed: 46, damage: 15, score: 420, isElite: true },
+  mouse: { radius: 8, hp: 30, speed: 56, damage: 9, score: 100, isElite: false, isBoss: false },
+  yarn: { radius: 10, hp: 52, speed: 40, damage: 12, score: 160, isElite: false, isBoss: false },
+  robovac: { radius: 13, hp: 96, speed: 34, damage: 16, score: 260, isElite: false, isBoss: false },
+  elite_mouse: { radius: 10, hp: 78, speed: 68, damage: 13, score: 340, isElite: true, isBoss: false },
+  elite_yarn: { radius: 12, hp: 112, speed: 46, damage: 15, score: 420, isElite: true, isBoss: false },
+  boss_robovac: { radius: 22, hp: 560, speed: 30, damage: 18, score: 1500, isElite: true, isBoss: true },
 };
 
-/** 生成指定波次的敌人队列（平滑递增曲线，第 3 波首发精英） */
+/** 生成指定波次的敌人队列（平滑递增曲线，第 3 波首发精英，每 5 波 Boss 战） */
 export function buildWaveQueue(wave: number): EnemyKind[] {
   const queue: EnemyKind[] = [];
   if (wave === 1) {
@@ -101,6 +102,19 @@ export function buildWaveQueue(wave: number): EnemyKind[] {
   }
   if (wave === 3) {
     return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
+  }
+  if (wave % 5 === 0) {
+    // 每 5 波为大体型 Boss 压轴战：少量随从开场烘托，随即巨型暴走扫地机 MK-V 登场
+    queue.push('mouse', 'yarn', 'boss_robovac');
+    const escortElites = wave >= 10 ? 1 : 0;
+    for (let i = 0; i < Math.min(2, escortElites); i++) {
+      queue.push(i % 2 === 0 ? 'elite_mouse' : 'elite_yarn');
+    }
+    const extraMinions = Math.min(4, Math.floor(wave / 5));
+    for (let i = 0; i < extraMinions; i++) {
+      queue.push(i % 2 === 0 ? 'mouse' : 'yarn');
+    }
+    return queue;
   }
 
   const mouseCount = Math.min(10, 3 + Math.floor(wave * 1.1));
