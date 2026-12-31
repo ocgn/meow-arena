@@ -1,0 +1,20 @@
+# 依赖与构建缓存
+node_modules/
+dist/
+.vite/
+*.local
+*.log
+npm-debug.log*
+
+# Python 临时文件
+__pycache__/
+*.py[cod]
+tmp/
+
+# 隐私红线：严禁将原始参考照片提交到仓库
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+raw-cats/
+ref-photos/

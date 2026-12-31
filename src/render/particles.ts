@@ -1,0 +1,159 @@
+/**
+ * 像素风战斗特效与投射物绘制模块
+ * 严格使用整数坐标绘制，杜绝糊边与过度渐变。
+ */
+
+import type { Particle, Projectile } from '../game/types';
+
+/** 绘制单一投射物（Chuyi 金色星火 / 甩尾毛球星弹 / 狮吼波） */
+export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, time: number): void {
+  const x = Math.round(proj.x);
+  const y = Math.round(proj.y);
+
+  ctx.save();
+  if (proj.kind === 'spark') {
+    // 菱形闪烁金色毛火花
+    const pulse = (Math.floor(time * 18) % 2) === 0 ? 1 : 0;
+    ctx.fillStyle = '#3B2310';
+    ctx.fillRect(x - 4, y - 4, 8, 8);
+    ctx.fillStyle = '#E6B873';
+    ctx.fillRect(x - 3, y - 3, 6, 6);
+    ctx.fillStyle = '#FAF5EC';
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+    ctx.fillStyle = '#FFF9C4';
+    ctx.fillRect(x - 5 - pulse, y - 1, 10 + pulse * 2, 2);
+    ctx.fillRect(x - 1, y - 5 - pulse, 2, 10 + pulse * 2);
+  } else if (proj.kind === 'starball') {
+    // 蓬松旋转金色星弹（Chuyi 三段重击）
+    const rot = time * 10;
+    // 尾部金屑
+    const bx = Math.round(x - Math.cos(proj.angle) * 8);
+    const by = Math.round(y - Math.sin(proj.angle) * 8);
+    ctx.fillStyle = 'rgba(230, 184, 115, 0.55)';
+    ctx.fillRect(bx - 3, by - 3, 6, 6);
+    // 外轮廓
+    ctx.fillStyle = '#2B1A10';
+    ctx.fillRect(x - 7, y - 5, 14, 10);
+    ctx.fillRect(x - 5, y - 7, 10, 14);
+    // 琥珀主体
+    ctx.fillStyle = '#C6833E';
+    ctx.fillRect(x - 6, y - 4, 12, 8);
+    ctx.fillRect(x - 4, y - 6, 8, 12);
+    // 奶油蓬松高光
+    ctx.fillStyle = '#F4ECE0';
+    ctx.fillRect(x - 4, y - 4, 8, 6);
+    ctx.fillStyle = '#FFFDF5';
+    const sx = Math.round(Math.cos(rot) * 2);
+    const sy = Math.round(Math.sin(rot) * 2);
+    ctx.fillRect(x + sx - 1, y + sy - 1, 3, 3);
+  } else {
+    // 狮吼波：宽幅金色声波月牙
+    ctx.translate(x, y);
+    ctx.rotate(proj.angle);
+    const alpha = Math.max(0.25, proj.life / proj.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#C6833E';
+    ctx.fillRect(-4, -12, 6, 24);
+    ctx.fillStyle = '#F4ECE0';
+    ctx.fillRect(-2, -10, 4, 20);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(1, -7, 3, 14);
+  }
+  ctx.restore();
+}
+
+/** 绘制像素风战斗粒子（爪痕弧光、黑爪踢击圈、震地波、狮吼环、木屑/猫毛） */
+export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void {
+  const ratio = Math.max(0, pt.life / pt.maxLife);
+  const x = Math.round(pt.x);
+  const y = Math.round(pt.y);
+
+  ctx.save();
+  ctx.globalAlpha = ratio;
+
+  if (pt.kind === 'slash') {
+    ctx.translate(x, y);
+    ctx.rotate(pt.angle);
+    const r = Math.round(pt.size * (0.75 + (1 - ratio) * 0.35));
+    // 三道利落像素爪痕弧线
+    ctx.strokeStyle = pt.colorAlt ?? '#8EA6C2';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(-6, 0, r * 0.72, -0.95, 0.95);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-5, 0, r * 0.74, -0.82, 0.82);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-9, -4, r * 0.56, -0.6, 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-9, 4, r * 0.56, -0.6, 0.6);
+    ctx.stroke();
+  } else if (pt.kind === 'kick_ring') {
+    // Haru 招牌双黑后爪蹬踢冲击波
+    const r = Math.round(pt.size * (0.45 + (1 - ratio) * 0.9));
+    ctx.strokeStyle = '#232934';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#F2F4F7';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(2, r - 1), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 放射爪气线条
+    for (let i = 0; i < 6; i++) {
+      const a = pt.angle + (i - 2.5) * 0.36;
+      const px0 = Math.round(x + Math.cos(a) * (r * 0.6));
+      const py0 = Math.round(y + Math.sin(a) * (r * 0.6));
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#232934';
+      ctx.fillRect(px0 - 1, py0 - 1, 3, 3);
+    }
+  } else if (pt.kind === 'slam_ring') {
+    // 透视椭圆震地波
+    const progress = 1 - ratio;
+    const rx = Math.round(pt.size * (0.28 + progress * 0.78));
+    const ry = Math.round(rx * 0.58);
+    ctx.strokeStyle = pt.colorAlt ?? '#232934';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(2, rx - 1), Math.max(2, ry - 1), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (pt.kind === 'roar_arc') {
+    // Chuyi 狮鬃咆哮扩散声波弧
+    const r = Math.round(pt.size * (0.55 + (1 - ratio) * 1.15));
+    ctx.translate(x, y);
+    ctx.rotate(pt.angle);
+    ctx.strokeStyle = '#C6833E';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(-8, 0, r, -0.78, 0.78);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FAF5EC';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-8, 0, r, -0.72, 0.72);
+    ctx.stroke();
+  } else {
+    // 方形像素粒子（毛絮/火星/木屑/尘埃）
+    const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - Math.floor(s / 2), y - Math.floor(s / 2), s, s);
+  }
+
+  ctx.restore();
+}

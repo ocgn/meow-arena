@@ -1,0 +1,357 @@
+/**
+ * 《喵星竞技场（Meow Arena）》核心类型、常量与数据结构定义
+ * 注意：src/game/ 严禁依赖 DOM 或 Canvas，保证核心逻辑完全可测。
+ */
+
+/** 逻辑内部分辨率（16:9 高精细像素画布） */
+export const CANVAS_WIDTH = 480;
+export const CANVAS_HEIGHT = 270;
+
+/** 客厅竞技场可活动地板边界（预留顶部墙面与四周踢脚线空间） */
+export const ARENA_BOUNDS = {
+  left: 24,
+  right: 456,
+  top: 66,
+  bottom: 248,
+} as const;
+
+/** 主角标识 */
+export type CatId = 'haru' | 'chuyi';
+
+/** 游戏宏观状态 */
+export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+
+/** 角色动画状态（对应精灵表行索引） */
+export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory';
+
+/** 敌人类型 */
+export type EnemyKind = 'mouse' | 'yarn' | 'robovac';
+
+/** 掉落道具类型 */
+export type PickupKind = 'fish' | 'catnip' | 'can';
+
+/** 静态或可破坏场景道具类型 */
+export type ObstacleKind = 'box' | 'catTower';
+
+/** 二维向量 */
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+/** 角色静态配置 */
+export interface CatConfig {
+  id: CatId;
+  name: string;
+  title: string;
+  subtitle: string;
+  maxHp: number;
+  moveSpeed: number;
+  /** 物理碰撞半径（像素） */
+  radius: number;
+  /** 闪避速度 */
+  dodgeSpeed: number;
+  /** 闪避持续时间（秒） */
+  dodgeDuration: number;
+  /** 闪避无敌时长（秒） */
+  dodgeIFrames: number;
+  /** 闪避冷却时间（秒） */
+  dodgeCooldown: number;
+  /** 击退抗性（0..1，越大越不易被击退） */
+  knockbackResist: number;
+  /** 大招能量上限 */
+  maxEnergy: number;
+  /** 大招展示时长（秒） */
+  ultDuration: number;
+  /** 三段连招伤害 */
+  comboDamage: readonly [number, number, number];
+  /** 三段连招攻击半径/射程 */
+  comboRange: readonly [number, number, number];
+  /** 三段连招前摇+挥击持续时间（秒） */
+  comboDuration: readonly [number, number, number];
+  /** 属性条（1..5 星，用于选角展示） */
+  stats: {
+    hp: number;
+    atk: number;
+    spd: number;
+    rng: number;
+  };
+  /** 主题色（用于 HUD 与特效） */
+  accentColor: string;
+  accentLight: string;
+  /** 技能简介（选角界面展示） */
+  basicDesc: string;
+  ultName: string;
+  ultDesc: string;
+  assistDesc: string;
+}
+
+/** 单只猫咪运行时状态 */
+export interface CatVitalState {
+  id: CatId;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  fainted: boolean;
+}
+
+/** 当前出战猫咪实例状态 */
+export interface PlayerState {
+  activeCat: CatId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** 朝向角（弧度） */
+  aimAngle: number;
+  /** 精灵水平翻转（1 向右，-1 向左） */
+  facing: 1 | -1;
+  radius: number;
+  anim: CatAnimState;
+  animTime: number;
+  /** 连招步数（0 未攻击，1..3 当前段数） */
+  comboStep: 0 | 1 | 2 | 3;
+  attackTimer: number;
+  attackDuration: number;
+  /** 攻击命中帧是否已触发（防止同一挥击重复判伤） */
+  attackHitDone: boolean;
+  /** 允许衔接下一段的窗口计时器 */
+  comboWindowTimer: number;
+  /** 攻击缓冲（手感优化） */
+  attackBuffered: boolean;
+  /** 闪避计时器 */
+  dodgeTimer: number;
+  dodgeCooldown: number;
+  dodgeDirX: number;
+  dodgeDirY: number;
+  /** 大招计时器 */
+  ultTimer: number;
+  ultPulseCount: number;
+  /** 无敌帧计时器 */
+  invulnTimer: number;
+  /** 受击硬直计时器 */
+  hurtTimer: number;
+  /** 受击闪白计时器 */
+  flashTimer: number;
+  /** 双猫切换冷却 */
+  swapCooldown: number;
+  /** 猫薄荷狂暴增益剩余秒数 */
+  catnipTimer: number;
+  /** 各猫独立生命与能量 */
+  roster: Record<CatId, CatVitalState>;
+}
+
+/** 敌人行为状态 */
+export type EnemyBehavior = 'chase' | 'windup' | 'dash' | 'recover';
+
+/** 敌人运行时实体 */
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  scoreValue: number;
+  facing: 1 | -1;
+  behavior: EnemyBehavior;
+  behaviorTimer: number;
+  dashDirX: number;
+  dashDirY: number;
+  animTime: number;
+  flashTimer: number;
+  stunTimer: number;
+  attackCooldown: number;
+  /** 扫地机器人或精英跳撞提示点 */
+  telegraphAngle: number;
+}
+
+/** 投射物（Chuyi 金色毛球/星弹、狮吼声波等） */
+export interface Projectile {
+  id: number;
+  ownerCat: CatId;
+  kind: 'spark' | 'starball' | 'roarwave';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  radius: number;
+  damage: number;
+  knockback: number;
+  life: number;
+  maxLife: number;
+  pierceLeft: number;
+  hitEnemyIds: number[];
+  hitObstacleIds: number[];
+}
+
+/** 竞技场障碍物（纸箱可破坏、猫爬架不可破坏） */
+export interface Obstacle {
+  id: number;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  /** 底部碰撞矩形半宽/半高（符合 2.5D 轻俯视） */
+  halfW: number;
+  halfH: number;
+  hp: number;
+  maxHp: number;
+  flashTimer: number;
+  destructible: boolean;
+}
+
+/** 地面掉落道具 */
+export interface Pickup {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  bobPhase: number;
+  life: number;
+}
+
+/** 视觉粒子（模拟层输出纯数据，渲染层负责像素绘制） */
+export type ParticleKind =
+  | 'slash'
+  | 'kick_ring'
+  | 'slam_ring'
+  | 'spark'
+  | 'fur_silver'
+  | 'fur_gold'
+  | 'wood_chip'
+  | 'dust'
+  | 'heal_plus'
+  | 'afterimage'
+  | 'roar_arc';
+
+export interface Particle {
+  kind: ParticleKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  colorAlt?: string;
+  angle: number;
+  life: number;
+  maxLife: number;
+  catId?: CatId;
+  anim?: CatAnimState;
+  animTime?: number;
+  facing?: 1 | -1;
+}
+
+/** 像素伤害/提示跳字 */
+export interface FloatingText {
+  text: string;
+  x: number;
+  y: number;
+  vy: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  scale?: number;
+}
+
+/** 离散音效事件（由渲染/音频层消费并清空） */
+export type AudioEventType =
+  | 'slash_haru'
+  | 'kick_haru'
+  | 'slam_haru'
+  | 'slash_chuyi'
+  | 'star_chuyi'
+  | 'roar_chuyi'
+  | 'dodge'
+  | 'swap'
+  | 'hit_enemy'
+  | 'enemy_ko'
+  | 'player_hurt'
+  | 'box_hit'
+  | 'box_break'
+  | 'pickup_fish'
+  | 'pickup_catnip'
+  | 'pickup_can'
+  | 'wave_start'
+  | 'wave_clear'
+  | 'robovac_warn'
+  | 'gameover'
+  | 'select';
+
+export interface AudioEvent {
+  type: AudioEventType;
+  /** 音量倍率（默认 1） */
+  gain?: number;
+}
+
+/** 外部输入快照 */
+export interface InputState {
+  moveX: number;
+  moveY: number;
+  aimX: number;
+  aimY: number;
+  hasAim: boolean;
+  /** 边沿触发（当帧按下） */
+  attackPressed: boolean;
+  attackHeld: boolean;
+  dodgePressed: boolean;
+  ultPressed: boolean;
+  swapPressed: boolean;
+}
+
+/** 最高记录持久化结构 */
+export interface HighScoreData {
+  bestScore: number;
+  bestWave: number;
+  bestCombo: number;
+}
+
+/** 完整游戏世界状态 */
+export interface GameState {
+  phase: GamePhase;
+  selectedStartCat: CatId;
+  time: number;
+  player: PlayerState;
+  enemies: Enemy[];
+  projectiles: Projectile[];
+  obstacles: Obstacle[];
+  pickups: Pickup[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  audioEvents: AudioEvent[];
+  /** 波次控制 */
+  wave: number;
+  waveState: 'intro' | 'fighting' | 'clear';
+  waveTimer: number;
+  pendingSpawns: EnemyKind[];
+  spawnTimer: number;
+  /** 得分与连击 */
+  score: number;
+  kills: number;
+  combo: number;
+  comboTimer: number;
+  maxCombo: number;
+  /** 战斗打击感反馈 */
+  hitstopTimer: number;
+  shakeTimer: number;
+  shakeMagnitude: number;
+  /** 仅用于大招瞬间聚光暗角 */
+  ultSpotlightTimer: number;
+  /** 切换援护横幅提示计时 */
+  bannerText: string;
+  bannerTimer: number;
+  /** 最高记录 */
+  highScore: HighScoreData;
+  newBestScore: boolean;
+  /** 自增实体 ID 计数 */
+  nextEntityId: number;
+  /** 伪随机状态种子 */
+  rngState: number;
+}

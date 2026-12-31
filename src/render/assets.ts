@@ -1,0 +1,84 @@
+/**
+ * 精灵表与像素头像加载器
+ * 使用 import.meta.env.BASE_URL 兼容本地 dev 与 GitHub Pages `/meow-arena/` 子路径。
+ */
+
+export interface SpriteAssets {
+  haruSheet: HTMLImageElement;
+  chuyiSheet: HTMLImageElement;
+  haruPortrait: HTMLImageElement;
+  chuyiPortrait: HTMLImageElement;
+  mouseSheet: HTMLImageElement;
+  yarnSheet: HTMLImageElement;
+  robovacSheet: HTMLImageElement;
+  propsSheet: HTMLImageElement;
+  itemsSheet: HTMLImageElement;
+}
+
+/** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
+export const PROP_RECTS = {
+  boxIntact: { x: 0, y: 16, w: 32, h: 32 },
+  boxDamaged: { x: 32, y: 16, w: 32, h: 32 },
+  catTower: { x: 64, y: 0, w: 40, h: 48 },
+  yarnProp: { x: 104, y: 28, w: 20, h: 20 },
+  catBed: { x: 124, y: 20, w: 36, h: 28 },
+} as const;
+
+export const ITEM_RECTS = {
+  fish: { x: 0, y: 0, w: 16, h: 16 },
+  catnip: { x: 16, y: 0, w: 16, h: 16 },
+  can: { x: 32, y: 0, w: 16, h: 16 },
+} as const;
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`无法加载像素精灵资源: ${url}`));
+    img.src = url;
+  });
+}
+
+/** 并发加载全部像素资产 */
+export async function loadSpriteAssets(): Promise<SpriteAssets> {
+  const base = `${import.meta.env.BASE_URL}assets/sprites/`;
+  const [
+    haruSheet,
+    chuyiSheet,
+    haruPortrait,
+    chuyiPortrait,
+    mouseSheet,
+    yarnSheet,
+    robovacSheet,
+    propsSheet,
+    itemsSheet,
+  ] = await Promise.all([
+    loadImage(`${base}haru_sheet.png`),
+    loadImage(`${base}chuyi_sheet.png`),
+    loadImage(`${base}haru_portrait.png`),
+    loadImage(`${base}chuyi_portrait.png`),
+    loadImage(`${base}mouse_sheet.png`),
+    loadImage(`${base}yarn_sheet.png`),
+    loadImage(`${base}robovac_sheet.png`),
+    loadImage(`${base}props_sheet.png`),
+    loadImage(`${base}items_sheet.png`),
+  ]);
+
+  return {
+    haruSheet,
+    chuyiSheet,
+    haruPortrait,
+    chuyiPortrait,
+    mouseSheet,
+    yarnSheet,
+    robovacSheet,
+    propsSheet,
+    itemsSheet,
+  };
+}
+
+/** 获取指定角色头像的静态 URL（供标题/选角 DOM 展示） */
+export function getPortraitUrl(catId: 'haru' | 'chuyi'): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/${catId}_portrait.png`;
+}

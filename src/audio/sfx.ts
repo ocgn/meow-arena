@@ -1,0 +1,173 @@
+/**
+ * 8-bit/16-bit 芯片风程序化音效引擎（基于 Web Audio API）
+ * - 零外部音频依赖，首次交互自动解锁 AudioContext
+ * - 支持静音开关并持久化至 localStorage
+ */
+
+import type { AudioEvent } from '../game/types';
+
+const MUTE_KEY = 'meow-arena-muted';
+
+export class RetroAudio {
+  private ctx: AudioContext | null = null;
+  private muted: boolean;
+
+  constructor() {
+    this.muted = this.readMuted();
+  }
+
+  private readMuted(): boolean {
+    try {
+      return window.localStorage.getItem(MUTE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public toggleMute(): boolean {
+    this.muted = !this.muted;
+    try {
+      window.localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
+    } catch {
+      // 隐私模式下忽略写入异常
+    }
+    return this.muted;
+  }
+
+  /** 在用户点击或按键时解锁音频上下文 */
+  public unlock(): void {
+    if (this.muted) return;
+    if (!this.ctx && typeof window !== 'undefined' && 'AudioContext' in window) {
+      this.ctx = new window.AudioContext();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+  }
+
+  /** 播放一组离散音效事件 */
+  public playEvents(events: AudioEvent[]): void {
+    if (events.length === 0) return;
+    if (!this.muted) {
+      for (const ev of events) {
+        this.playOne(ev.type, ev.gain ?? 1);
+      }
+    }
+    events.length = 0;
+  }
+
+  private tone(
+    type: OscillatorType,
+    freqStart: number,
+    freqEnd: number,
+    duration: number,
+    gainPeak = 0.08,
+    delay = 0,
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  private playOne(type: AudioEvent['type'], g: number): void {
+    switch (type) {
+      case 'select':
+        this.tone('square', 520, 740, 0.07, 0.05 * g);
+        break;
+      case 'slash_haru':
+        this.tone('sawtooth', 320, 110, 0.09, 0.06 * g);
+        break;
+      case 'kick_haru':
+        this.tone('square', 220, 58, 0.16, 0.095 * g);
+        this.tone('triangle', 480, 140, 0.1, 0.06 * g, 0.02);
+        break;
+      case 'slam_haru':
+        this.tone('sawtooth', 160, 38, 0.34, 0.12 * g);
+        this.tone('square', 92, 32, 0.28, 0.09 * g, 0.04);
+        break;
+      case 'slash_chuyi':
+        this.tone('triangle', 680, 420, 0.07, 0.06 * g);
+        break;
+      case 'star_chuyi':
+        this.tone('square', 580, 980, 0.12, 0.065 * g);
+        this.tone('triangle', 880, 1280, 0.14, 0.05 * g, 0.05);
+        break;
+      case 'roar_chuyi':
+        this.tone('sawtooth', 360, 140, 0.42, 0.11 * g);
+        this.tone('triangle', 540, 220, 0.36, 0.07 * g, 0.05);
+        break;
+      case 'dodge':
+        this.tone('triangle', 420, 210, 0.09, 0.05 * g);
+        break;
+      case 'swap':
+        // 俏皮双音“喵呜”感
+        this.tone('triangle', 620, 920, 0.1, 0.07 * g);
+        this.tone('triangle', 920, 540, 0.13, 0.06 * g, 0.09);
+        break;
+      case 'hit_enemy':
+        this.tone('square', 190, 95, 0.06, 0.055 * g);
+        break;
+      case 'enemy_ko':
+        this.tone('square', 440, 160, 0.12, 0.065 * g);
+        this.tone('triangle', 660, 880, 0.08, 0.05 * g, 0.05);
+        break;
+      case 'player_hurt':
+        this.tone('sawtooth', 180, 72, 0.18, 0.085 * g);
+        break;
+      case 'box_hit':
+        this.tone('square', 160, 90, 0.05, 0.05 * g);
+        break;
+      case 'box_break':
+        this.tone('sawtooth', 210, 55, 0.16, 0.08 * g);
+        break;
+      case 'pickup_fish':
+        this.tone('square', 523, 784, 0.08, 0.06 * g);
+        this.tone('square', 784, 1046, 0.1, 0.05 * g, 0.07);
+        break;
+      case 'pickup_catnip':
+        this.tone('triangle', 523, 1046, 0.12, 0.06 * g);
+        this.tone('triangle', 659, 1318, 0.16, 0.06 * g, 0.09);
+        break;
+      case 'pickup_can':
+        this.tone('square', 440, 659, 0.08, 0.065 * g);
+        this.tone('square', 659, 880, 0.1, 0.065 * g, 0.08);
+        this.tone('square', 880, 1174, 0.14, 0.06 * g, 0.16);
+        break;
+      case 'wave_start':
+        this.tone('square', 392, 523, 0.1, 0.06 * g);
+        this.tone('square', 523, 659, 0.12, 0.06 * g, 0.1);
+        break;
+      case 'wave_clear':
+        this.tone('triangle', 523, 659, 0.1, 0.07 * g);
+        this.tone('triangle', 659, 784, 0.1, 0.07 * g, 0.1);
+        this.tone('triangle', 784, 1046, 0.2, 0.075 * g, 0.2);
+        break;
+      case 'robovac_warn':
+        this.tone('square', 780, 560, 0.07, 0.045 * g);
+        this.tone('square', 780, 560, 0.07, 0.045 * g, 0.1);
+        break;
+      case 'gameover':
+        this.tone('sawtooth', 349, 261, 0.18, 0.07 * g);
+        this.tone('sawtooth', 261, 164, 0.28, 0.07 * g, 0.18);
+        break;
+    }
+  }
+}

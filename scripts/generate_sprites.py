@@ -1,0 +1,1668 @@
+# -*- coding: utf-8 -*-
+"""
+《喵星竞技场（Meow Arena）》精细像素精灵表与头像生成管线
+
+- 100% 程序化与像素级手工造型定义，严禁读取或嵌入任何外部原始照片。
+- 严格遵循 docs/ART_BIBLE.md 中的色板、尺寸、选择性深色轮廓线与 2×2 抖动规范。
+- 输出到 public/assets/sprites/，并支持通过参数将 4x 放大预览图输出到指定目录以便人工目检。
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+from typing import Callable, Iterable, Optional, Sequence, Tuple
+
+from PIL import Image
+
+RGBA = Tuple[int, int, int, int]
+Point = Tuple[float, float]
+
+# 2x2 Bayer 有序抖动矩阵（归一化到 0..1 区间边界）
+BAYER_2X2 = (
+    (0.125, 0.625),
+    (0.875, 0.375),
+)
+
+
+def hex_rgba(h: str, a: int = 255) -> RGBA:
+    """将十六进制颜色字符串转换为 RGBA 元组。"""
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
+
+
+# -------------------- 色板定义（与 docs/ART_BIBLE.md 同步） --------------------
+
+HARU = {
+    "outline": hex_rgba("#232934"),
+    "outline_hi": hex_rgba("#384152"),
+    "white_hi": hex_rgba("#F2F4F7"),
+    "white": hex_rgba("#DCE2EA"),
+    "silver_lt": hex_rgba("#B8C1CC"),
+    "silver": hex_rgba("#9AA3AE"),
+    "charcoal": hex_rgba("#6E7782"),
+    "charcoal_dk": hex_rgba("#4A525D"),
+    "paw_dk": hex_rgba("#282E38"),
+    "paw_deep": hex_rgba("#1B2028"),
+    "ear_pink": hex_rgba("#D8B7B4"),
+    "ear_pink_dk": hex_rgba("#B48F8E"),
+    "eye_hi": hex_rgba("#B4C886"),
+    "eye": hex_rgba("#8FA96B"),
+    "eye_dk": hex_rgba("#5C7044"),
+    "liner": hex_rgba("#1A1E24"),
+    "pupil": hex_rgba("#14171C"),
+    "nose": hex_rgba("#B96547"),
+    "nose_hi": hex_rgba("#D48365"),
+    "glint": hex_rgba("#FFFFFF"),
+    "fx_hi": hex_rgba("#FFFFFF"),
+    "fx": hex_rgba("#DCE8F7"),
+    "fx_dk": hex_rgba("#8EA6C2"),
+    "cheek": hex_rgba("#E4D8DB"),
+}
+
+CHUYI = {
+    "outline": hex_rgba("#2B1A10"),
+    "outline_hi": hex_rgba("#4D311E"),
+    "cream_hi": hex_rgba("#FAF5EC"),
+    "cream": hex_rgba("#F4ECE0"),
+    "cream_sh": hex_rgba("#DFCBB0"),
+    "cream_dk": hex_rgba("#C4AC8E"),
+    "gold_hi": hex_rgba("#E6B873"),
+    "gold": hex_rgba("#C6833E"),
+    "amber_dk": hex_rgba("#A36129"),
+    "tabby": hex_rgba("#5B371C"),
+    "tabby_dk": hex_rgba("#332114"),
+    "tuft": hex_rgba("#24160D"),
+    "ear_pink": hex_rgba("#D9AA9E"),
+    "ear_pink_dk": hex_rgba("#B58074"),
+    "eye_hi": hex_rgba("#C4E38E"),
+    "eye": hex_rgba("#9AC66C"),
+    "eye_dk": hex_rgba("#5E8540"),
+    "liner": hex_rgba("#1F1611"),
+    "pupil": hex_rgba("#14120F"),
+    "nose": hex_rgba("#C8724B"),
+    "nose_hi": hex_rgba("#E0946E"),
+    "mouth_dk": hex_rgba("#6E2836"),
+    "tongue": hex_rgba("#D97882"),
+    "tongue_hi": hex_rgba("#F0A1A8"),
+    "fang": hex_rgba("#FFFDF7"),
+    "glint": hex_rgba("#FFFFFF"),
+}
+
+
+# -------------------- 像素画布基础工具 --------------------
+
+class PixelCanvas:
+    """支持像素级绘制、有序抖动填充、选择性深色轮廓线与阴影合成的画布。"""
+
+    def __init__(self, w: int, h: int):
+        self.w = w
+        self.h = h
+        self.img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        self.px = self.img.load()
+
+    def set(self, x: int, y: int, c: RGBA) -> None:
+        ix, iy = int(round(x)), int(round(y))
+        if 0 <= ix < self.w and 0 <= iy < self.h and c[3] > 0:
+            self.px[ix, iy] = c
+
+    def get(self, x: int, y: int) -> RGBA:
+        if 0 <= x < self.w and 0 <= y < self.h:
+            return self.px[x, y]
+        return (0, 0, 0, 0)
+
+    def clear_px(self, x: int, y: int) -> None:
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.px[x, y] = (0, 0, 0, 0)
+
+    def dither(self, x: int, y: int, t: float, c_a: RGBA, c_b: RGBA) -> RGBA:
+        """按 2×2 Bayer 抖动阈值在两色之间自然过渡（t=0 全 c_a，t=1 全 c_b）。"""
+        threshold = BAYER_2X2[y & 1][x & 1]
+        return c_b if t > threshold else c_a
+
+    def fill_ellipse(
+        self,
+        cx: float,
+        cy: float,
+        rx: float,
+        ry: float,
+        shader: Callable[[int, int, float, float], Optional[RGBA]],
+        rot: float = 0.0,
+    ) -> None:
+        """绘制带自定义逐像素着色器的椭圆。shader 接收 (x, y, nx, ny)。"""
+        cos_r = math.cos(-rot)
+        sin_r = math.sin(-rot)
+        pad = int(max(rx, ry)) + 2
+        x0 = max(0, int(math.floor(cx - pad)))
+        x1 = min(self.w - 1, int(math.ceil(cx + pad)))
+        y0 = max(0, int(math.floor(cy - pad)))
+        y1 = min(self.h - 1, int(math.ceil(cy + pad)))
+        rx2 = max(rx, 0.5)
+        ry2 = max(ry, 0.5)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                dx = x - cx
+                dy = y - cy
+                lx = dx * cos_r - dy * sin_r
+                ly = dx * sin_r + dy * cos_r
+                nx = lx / rx2
+                ny = ly / ry2
+                if nx * nx + ny * ny <= 1.0:
+                    c = shader(x, y, nx, ny)
+                    if c is not None:
+                        self.set(x, y, c)
+
+    def fill_capsule(
+        self,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        r: float,
+        shader: Callable[[int, int, float, float], Optional[RGBA]],
+    ) -> None:
+        """绘制带自定义着色器的胶囊线段（用于尾巴、四肢、耳簇与毛发束）。"""
+        min_x = max(0, int(math.floor(min(x0, x1) - r - 1)))
+        max_x = min(self.w - 1, int(math.ceil(max(x0, x1) + r + 1)))
+        min_y = max(0, int(math.floor(min(y0, y1) - r - 1)))
+        max_y = min(self.h - 1, int(math.ceil(max(y0, y1) + r + 1)))
+        vx, vy = x1 - x0, y1 - y0
+        vv = vx * vx + vy * vy
+        for y in range(min_y, max_y + 1):
+            for x in range(min_x, max_x + 1):
+                if vv < 1e-6:
+                    t = 0.0
+                    px_c, py_c = x0, y0
+                else:
+                    t = max(0.0, min(1.0, ((x - x0) * vx + (y - y0) * vy) / vv))
+                    px_c = x0 + t * vx
+                    py_c = y0 + t * vy
+                d = math.hypot(x - px_c, y - py_c)
+                if d <= r:
+                    c = shader(x, y, t, d / max(r, 0.5))
+                    if c is not None:
+                        self.set(x, y, c)
+
+    def fill_poly(
+        self,
+        pts: Sequence[Point],
+        shader: Callable[[int, int], Optional[RGBA]],
+    ) -> None:
+        """扫描线填充多边形（用于耳朵、鬃毛簇、纸箱切面等）。"""
+        ys = [p[1] for p in pts]
+        xs = [p[0] for p in pts]
+        y0 = max(0, int(math.floor(min(ys))))
+        y1 = min(self.h - 1, int(math.ceil(max(ys))))
+        x0 = max(0, int(math.floor(min(xs))))
+        x1 = min(self.w - 1, int(math.ceil(max(xs))))
+        n = len(pts)
+        for y in range(y0, y1 + 1):
+            py = y + 0.1
+            for x in range(x0, x1 + 1):
+                px = x + 0.1
+                inside = False
+                j = n - 1
+                for i in range(n):
+                    xi, yi = pts[i]
+                    xj, yj = pts[j]
+                    if ((yi > py) != (yj > py)) and (
+                        px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi
+                    ):
+                        inside = not inside
+                    j = i
+                if inside:
+                    c = shader(x, y)
+                    if c is not None:
+                        self.set(x, y, c)
+
+    def draw_line(self, x0: int, y0: int, x1: int, y1: int, c: RGBA) -> None:
+        """Bresenham 整数像素直线。"""
+        dx = abs(x1 - x0)
+        dy = -abs(y1 - y0)
+        sx = 1 if x0 < x1 else -1
+        sy = 1 if y0 < y1 else -1
+        err = dx + dy
+        x, y = x0, y0
+        while True:
+            self.set(x, y, c)
+            if x == x1 and y == y1:
+                break
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                x += sx
+            if e2 <= dx:
+                err += dx
+                y += sy
+
+    def fill_rect(self, x: int, y: int, w: int, h: int, c: RGBA) -> None:
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                self.set(xx, yy, c)
+
+    def apply_outline(self, dark: RGBA, light: Optional[RGBA] = None, skip_colors: Iterable[RGBA] = ()) -> None:
+        """
+        对所有不透明像素的 4 邻接透明像素添加选择性深色轮廓线。
+        若提供 light，则顶部轮廓自动提亮一阶，增强体积感。
+        """
+        skip = set(skip_colors)
+        src = self.img.copy().load()
+        for y in range(self.h):
+            for x in range(self.w):
+                if src[x, y][3] > 0:
+                    continue
+                has_below = y + 1 < self.h and src[x, y + 1][3] > 0 and src[x, y + 1] not in skip
+                has_above = y - 1 >= 0 and src[x, y - 1][3] > 0 and src[x, y - 1] not in skip
+                has_left = x - 1 >= 0 and src[x - 1, y][3] > 0 and src[x - 1, y] not in skip
+                has_right = x + 1 < self.w and src[x + 1, y][3] > 0 and src[x + 1, y] not in skip
+                if has_below or has_above or has_left or has_right:
+                    if light is not None and has_below and not has_above and not has_left and not has_right:
+                        self.px[x, y] = light
+                    else:
+                        self.px[x, y] = dark
+
+    def composite_over(self, other: "PixelCanvas", ox: int = 0, oy: int = 0) -> None:
+        self.img.alpha_composite(other.img, (ox, oy))
+        self.px = self.img.load()
+
+
+def draw_curve_tail(
+    cv: PixelCanvas,
+    pts: Sequence[Point],
+    r_start: float,
+    r_end: float,
+    shader: Callable[[int, int, float, float], Optional[RGBA]],
+) -> None:
+    """沿折线路径绘制渐变粗细的蓬松尾巴。"""
+    total = max(1, len(pts) - 1)
+    for i in range(total):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        t0 = i / total
+        t1 = (i + 1) / total
+        r = r_start * (1 - (t0 + t1) * 0.5) + r_end * ((t0 + t1) * 0.5)
+        cv.fill_capsule(
+            x0,
+            y0,
+            x1,
+            y1,
+            r,
+            lambda x, y, seg_t, dr, _t0=t0, _t1=t1: shader(
+                x, y, _t0 + (_t1 - _t0) * seg_t, dr
+            ),
+        )
+
+
+# -------------------- 主角 1：Haru（48×48 银渐层英短） --------------------
+
+def draw_haru_frame(pose: str, frame: int) -> Image.Image:
+    """绘制 Haru 单帧 48×48 像素精灵（默认朝右 3/4 视角，脚底基准 y≈42）。"""
+    cv = PixelCanvas(48, 48)
+    P = HARU
+
+    # 基础呼吸与姿态位移参数
+    body_ox, body_oy = 0, 0
+    head_ox, head_oy = 0, 0
+    body_rx, body_ry = 9.5, 6.8
+    body_rot = 0.0
+    head_rx, head_ry = 9.2, 8.2
+    ear_tilt = 0.0
+    blink = False
+    squint = False
+    happy = False
+    show_hind_kick = False
+    slam_pose = False
+    slash_dir = 0  # 1 左爪前伸, 2 右爪上挑
+    tail_wave = 0.0
+
+    # 四肢偏移：(back_l, back_r, front_l, front_r) -> (dx, dy)
+    bl, br, fl, fr = (0, 0), (0, 0), (0, 0), (0, 0)
+
+    if pose == "idle":
+        bob = (0, 1, 1, 0)[frame % 4]
+        body_oy += bob
+        head_oy += bob
+        tail_wave = (0, 1.5, 0, -1.5)[frame % 4]
+        if frame % 4 == 3:
+            blink = True
+    elif pose == "run":
+        phase = frame % 6
+        stride = (-4, -2, 2, 4, 2, -2)[phase]
+        lift = (0, -2, -1, 0, -2, -1)[phase]
+        body_oy += (0, -2, -1, 0, -2, -1)[phase]
+        head_oy += (0, -2, -1, 0, -2, -1)[phase] + 1
+        head_ox += 2
+        body_rx = 10.6
+        body_ry = 6.2
+        body_rot = (-0.08, -0.04, 0.06, 0.08, 0.03, -0.05)[phase]
+        ear_tilt = 1.2
+        tail_wave = math.sin(phase * 1.05) * 2.5
+        bl = (-stride, -max(0, -lift))
+        br = (stride, 0 if lift == 0 else -1)
+        fl = (stride, -max(0, lift + 1))
+        fr = (-stride, -1)
+    elif pose == "attack":
+        if frame in (0, 1):
+            # 第一段：前爪银光横扫
+            head_ox += 2 + frame
+            body_ox += 1 + frame
+            body_oy += 0
+            fl = (6 + frame * 2, -4)
+            fr = (-1, 0)
+            bl = (-3, 0)
+            slash_dir = 1
+            ear_tilt = 0.8
+        elif frame in (2, 3):
+            # 第二段：另一前爪反手连斩
+            head_ox += 3
+            body_ox += 2
+            body_oy += -1
+            fr = (7 + (frame - 2) * 2, -6)
+            fl = (0, 1)
+            br = (-3, 0)
+            slash_dir = 2
+            ear_tilt = 1.2
+        else:
+            # 第三段招牌技：双黑后爪凌空蹬踢！（致敬标志性黑爪垫）
+            show_hind_kick = True
+            body_ox -= 2
+            body_oy -= 4
+            head_ox -= 5
+            head_oy -= 3
+            body_rot = -0.35
+            ear_tilt = 1.8
+            tail_wave = -3.0
+    elif pose == "dodge":
+        # 敦实银球压缩前扑滚翻感
+        t = frame % 4
+        body_rx = 11.2 if t in (1, 2) else 9.8
+        body_ry = 5.4 if t in (1, 2) else 6.0
+        body_oy += 2 if t in (1, 2) else 0
+        head_ox += 3
+        head_oy += 3
+        ear_tilt = 2.6
+        bl = (-5, -2)
+        br = (-3, -3)
+        fl = (5, -2)
+        fr = (4, -1)
+        tail_wave = -2.0
+    elif pose == "ult":
+        if frame == 0:
+            # 蓄力深蹲
+            body_oy += 2
+            head_oy += 3
+            body_ry = 6.0
+            ear_tilt = 2.2
+            squint = True
+        elif frame == 1:
+            # 跃起蓄势露出双黑后爪
+            body_oy -= 7
+            head_oy -= 8
+            show_hind_kick = True
+            body_rot = -0.25
+        else:
+            # 重爪震地定格！双黑爪重踏 + 银霜怒目
+            slam_pose = True
+            body_oy += 2
+            head_oy += 2
+            body_rx = 11.2
+            body_ry = 6.0
+            fl = (4, 1)
+            fr = (7, 1)
+            bl = (-5, 1)
+            br = (-2, 1)
+            ear_tilt = 1.5
+    elif pose == "hurt":
+        if frame < 3:
+            # 飞机耳眯眼受击后仰
+            squint = True
+            ear_tilt = 3.2
+            body_ox -= (2, 1, 2)[frame]
+            head_ox -= (2, 2, 1)[frame]
+            body_oy += (0, -2, 0)[frame]
+            head_oy += (0, -2, 1)[frame]
+            fl = (2, -2)
+            fr = (4, -1)
+            tail_wave = 3.0
+        else:
+            # frame 3：胜利乖巧坐姿微眨
+            happy = True
+            body_rx = 8.4
+            body_ry = 8.2
+            body_oy -= 1
+            head_oy -= 3
+            head_ox -= 1
+            fl = (0, 0)
+            fr = (3, 0)
+
+    # 1) 蓬松粗圆尾（银灰渐变至深炭灰尾尖）
+    tail_base_x = 12 + body_ox
+    tail_base_y = 32 + body_oy
+    if show_hind_kick:
+        tail_pts = [
+            (tail_base_x - 2, tail_base_y),
+            (tail_base_x - 6, tail_base_y + 1),
+            (tail_base_x - 9, tail_base_y - 2 + tail_wave),
+            (tail_base_x - 8, tail_base_y - 7 + tail_wave),
+        ]
+    else:
+        tail_pts = [
+            (tail_base_x, tail_base_y),
+            (tail_base_x - 5, tail_base_y - 2 + tail_wave * 0.3),
+            (tail_base_x - 8, tail_base_y - 8 + tail_wave * 0.7),
+            (tail_base_x - 6, tail_base_y - 13 + tail_wave),
+        ]
+
+    def tail_shader(x: int, y: int, t: float, dr: float) -> RGBA:
+        # 尾尖明显加深为标志性炭灰，背面偏深、腹面银白
+        if t > 0.74:
+            return cv.dither(x, y, (t - 0.74) / 0.26, P["charcoal"], P["charcoal_dk"])
+        if dr > 0.62:
+            return P["charcoal"]
+        return cv.dither(x, y, t * 0.8 + dr * 0.3, P["silver_lt"], P["silver"])
+
+    draw_curve_tail(cv, tail_pts, 3.6, 3.2, tail_shader)
+
+    # 2) 后侧远端腿（暗一阶）
+    def leg_far_shader(x: int, y: int, t: float, dr: float) -> RGBA:
+        # 后腿带深灰环纹与深炭黑脚底
+        if t > 0.78:
+            return P["paw_dk"]
+        if 0.38 < t < 0.56:
+            return P["silver"]
+        return cv.dither(x, y, dr * 0.7, P["white"], P["silver_lt"])
+
+    if not show_hind_kick:
+        # 远端后腿
+        cv.fill_capsule(17 + body_ox, 33 + body_oy, 17 + body_ox + br[0], 41 + body_oy + br[1], 2.8, leg_far_shader)
+        # 远端前腿（银白带灰环）
+        cv.fill_capsule(28 + body_ox, 33 + body_oy, 28 + body_ox + fr[0], 41 + body_oy + fr[1], 2.7,
+                        lambda x, y, t, dr: P["silver"] if 0.35 < t < 0.52 else cv.dither(x, y, t * 0.5, P["white"], P["silver_lt"]))
+
+    # 3) 敦实圆润躯干（背部银灰/炭灰毛尖抖动，胸腹洁净银白）
+    bx = 22 + body_ox
+    by = 31 + body_oy
+
+    def body_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+        # 背部毛尖深灰渐变 + 胸腹纯白
+        back_factor = (-ny * 0.9 - nx * 0.35 + 0.15)
+        if back_factor > 0.52:
+            return cv.dither(x, y, (back_factor - 0.52) / 0.45, P["charcoal"], P["charcoal_dk"])
+        if back_factor > 0.12:
+            return cv.dither(x, y, (back_factor - 0.12) / 0.40, P["silver"], P["charcoal"])
+        if back_factor > -0.18:
+            return cv.dither(x, y, (back_factor + 0.18) / 0.30, P["white"], P["silver_lt"])
+        # 洁净银白胸腹
+        return cv.dither(x, y, max(0.0, ny - 0.3) * 0.8, P["white_hi"], P["white"])
+
+    cv.fill_ellipse(bx, by, body_rx, body_ry, body_shader, rot=body_rot)
+
+    # 4) 前侧近端腿 & Haru 标志性深炭黑后爪垫
+    if show_hind_kick:
+        # 双后爪高踢向右侧！超大突出深炭黑爪垫 + 肉垫细节
+        for idx, (kx, ky, rad) in enumerate(((30, 29, 3.6), (34, 34, 4.0))):
+            def kick_leg_shader(x: int, y: int, t: float, dr: float) -> RGBA:
+                if t > 0.72:
+                    return P["paw_deep"] if dr > 0.55 else P["paw_dk"]
+                return cv.dither(x, y, t * 0.85, P["white"], P["silver"])
+            cv.fill_capsule(20 + body_ox, 31 + body_oy + idx * 2, kx + body_ox, ky + body_oy, 2.7, kick_leg_shader)
+            # 标志性圆圆黑脚底与三颗清晰灰白轮廓肉垫高光点
+            cv.fill_ellipse(kx + body_ox + 1.5, ky + body_oy, rad, rad * 0.92,
+                            lambda x, y, nx, ny: P["paw_dk"] if nx * nx + ny * ny < 0.72 else P["paw_deep"])
+            cv.set(kx + body_ox + 1, ky + body_oy - 2, P["silver"])
+            cv.set(kx + body_ox + 3, ky + body_oy - 1, P["silver"])
+            cv.set(kx + body_ox + 3, ky + body_oy + 2, P["silver"])
+            cv.set(kx + body_ox + 1, ky + body_oy + 1, P["charcoal"])
+            cv.set(kx + body_ox + 2, ky + body_oy + 1, P["charcoal"])
+    else:
+        # 近端后腿（带标志性炭黑后爪底面）
+        cv.fill_capsule(14 + body_ox, 32 + body_oy, 14 + body_ox + bl[0], 41 + body_oy + bl[1], 3.0,
+                        lambda x, y, t, dr: P["paw_deep"] if t > 0.84 else (P["paw_dk"] if t > 0.68 else (P["charcoal"] if 0.36 < t < 0.50 else cv.dither(x, y, dr * 0.5, P["white"], P["silver_lt"]))))
+        # 脚趾底缘深炭黑点缀
+        cv.fill_ellipse(15 + body_ox + bl[0], 42 + body_oy + bl[1], 2.8, 1.5, lambda x, y, nx, ny: P["paw_deep"])
+        # 近端前腿（银白带两道浅灰环纹）
+        cv.fill_capsule(24 + body_ox, 33 + body_oy, 25 + body_ox + fl[0], 41 + body_oy + fl[1], 2.8,
+                        lambda x, y, t, dr: P["silver"] if (0.30 < t < 0.44 or 0.58 < t < 0.68) else cv.dither(x, y, t * 0.4, P["white_hi"], P["white"]))
+        # 小圆前爪
+        cv.fill_ellipse(26 + body_ox + fl[0], 41.5 + body_oy + fl[1], 2.8, 1.6, lambda x, y, nx, ny: P["white_hi"] if ny < 0 else P["silver_lt"])
+
+    # 5) 头部（圆润发腮英短大脸！）
+    hx = 26 + head_ox
+    hy = 20 + head_oy
+
+    # 后耳（远端）
+    e_back = [
+        (hx + 2, hy - 5),
+        (hx + 4, hy - 12 + ear_tilt),
+        (hx + 8, hy - 5),
+    ]
+    cv.fill_poly(e_back, lambda x, y: P["charcoal_dk"] if y < hy - 9 + ear_tilt else P["silver"])
+    cv.set(hx + 5, hy - 8 + ear_tilt, P["ear_pink_dk"])
+    cv.set(hx + 5, hy - 7 + ear_tilt, P["ear_pink_dk"])
+
+    # 前耳（近端）
+    e_front = [
+        (hx - 7, hy - 5),
+        (hx - 8 - ear_tilt * 0.9, hy - 12 + ear_tilt * 1.1),
+        (hx - 1, hy - 6),
+    ]
+    cv.fill_poly(e_front, lambda x, y: P["charcoal_dk"] if y < hy - 9 + ear_tilt else P["silver"])
+    cv.fill_poly(
+        [
+            (hx - 6, hy - 6),
+            (hx - 6 - ear_tilt * 0.4, hy - 10 + ear_tilt),
+            (hx - 2.8, hy - 6.5),
+        ],
+        lambda x, y: P["ear_pink"] if x > hx - 5 else P["ear_pink_dk"],
+    )
+
+    # 圆润发腮脸庞（额顶与脸颊带银灰毛尖，下巴/嘴套/胸前洁白）
+    def head_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+        # 下腮明显发腮加宽感
+        if ny > 0.25 and nx > -0.25:
+            return cv.dither(x, y, max(0.0, ny - 0.55) * 0.7, P["white_hi"], P["white"])
+        top_shade = (-ny * 0.85 - nx * 0.25)
+        if top_shade > 0.62:
+            return cv.dither(x, y, (top_shade - 0.62) / 0.35, P["charcoal"], P["charcoal_dk"])
+        if top_shade > 0.22:
+            return cv.dither(x, y, (top_shade - 0.22) / 0.40, P["silver_lt"], P["charcoal"])
+        if ny < 0.1 and nx < -0.35:
+            return cv.dither(x, y, (-nx - 0.35) / 0.65, P["white"], P["silver"])
+        return cv.dither(x, y, (0.35 - ny) * 0.6, P["white_hi"], P["white"])
+
+    cv.fill_ellipse(hx, hy, head_rx, head_ry, head_shader)
+    # 两侧鼓鼓腮帮子高光
+    cv.fill_ellipse(hx - 5.2, hy + 2.8, 4.6, 3.6, lambda x, y, nx, ny: cv.dither(x, y, max(0.0, -nx * 0.5), P["white_hi"], P["silver_lt"]))
+    cv.fill_ellipse(hx + 5.0, hy + 2.8, 4.0, 3.2, lambda x, y, nx, ny: P["white_hi"] if ny < 0.2 else P["white"])
+
+    # 额头标志性淡炭灰 M 字纹
+    m_col = P["charcoal"]
+    cv.set(hx + 1, hy - 6, m_col)
+    cv.set(hx + 1, hy - 5, m_col)
+    cv.set(hx + 3, hy - 6, m_col)
+    cv.set(hx + 3, hy - 5, P["charcoal_dk"])
+    cv.set(hx + 5, hy - 6, m_col)
+    cv.set(hx + 2, hy - 4, P["silver"])
+    cv.set(hx + 4, hy - 4, P["silver"])
+    # 脸侧浅灰虎斑小纹
+    cv.set(hx - 6, hy - 1, P["silver"])
+    cv.set(hx - 5, hy, P["silver"])
+    cv.set(hx - 6, hy + 1, P["silver_lt"])
+
+    # 6) 橄榄绿圆眼 + 清晰黑眼线 + 砖红鼻头 + 严肃微撇小嘴
+    ex1, ex2 = hx - 0.5, hx + 5.5
+    ey = hy - 0.5
+    if blink or squint:
+        # 眯眼/受击紧闭线
+        for ex in (int(ex1), int(ex2)):
+            if squint:
+                cv.draw_line(ex - 1, int(ey - 1), ex + 1, int(ey + 1), P["liner"])
+                cv.draw_line(ex - 1, int(ey + 1), ex + 1, int(ey), P["liner"])
+            else:
+                cv.set(ex - 1, int(ey), P["liner"])
+                cv.set(ex, int(ey + 1), P["liner"])
+                cv.set(ex + 1, int(ey), P["liner"])
+    elif happy:
+        # 胜利满足眯笑弧
+        for ex in (int(ex1), int(ex2)):
+            cv.set(ex - 1, ey + 1, P["liner"])
+            cv.set(ex, ey, P["liner"])
+            cv.set(ex + 1, ey + 1, P["liner"])
+    else:
+        # 近端左眼（较大，4×3）
+        cv.fill_rect(int(ex1 - 1), int(ey - 1), 4, 3, P["eye"])
+        cv.set(int(ex1 - 1), int(ey + 1), P["eye_hi"])
+        cv.set(int(ex1), int(ey + 1), P["eye_hi"])
+        cv.set(int(ex1 + 1), int(ey - 1), P["eye_dk"])
+        # 黑眼线顶弧与下弧
+        for xx in range(int(ex1 - 1), int(ex1 + 3)):
+            cv.set(xx, int(ey - 2), P["liner"])
+        cv.set(int(ex1 - 2), int(ey - 1), P["liner"])
+        cv.set(int(ex1 + 3), int(ey - 1), P["liner"])
+        # 竖瞳与白高光
+        cv.set(int(ex1 + 1), int(ey), P["pupil"])
+        cv.set(int(ex1 + 1), int(ey + 1), P["pupil"])
+        cv.set(int(ex1), int(ey - 1), P["glint"])
+
+        # 远端右眼（稍窄，3×3）
+        cv.fill_rect(int(ex2), int(ey - 1), 3, 3, P["eye"])
+        cv.set(int(ex2), int(ey + 1), P["eye_hi"])
+        for xx in range(int(ex2), int(ex2 + 3)):
+            cv.set(xx, int(ey - 2), P["liner"])
+        cv.set(int(ex2 + 2), int(ey), P["pupil"])
+        cv.set(int(ex2 + 2), int(ey + 1), P["pupil"])
+        cv.set(int(ex2 + 1), int(ey - 1), P["glint"])
+
+    # 砖红小鼻头（带黑边）
+    nx, ny = int(hx + 3), int(hy + 2)
+    cv.set(nx, ny, P["nose_hi"])
+    cv.set(nx + 1, ny, P["nose"])
+    cv.set(nx, ny + 1, P["outline"])
+    cv.set(nx + 1, ny + 1, P["outline"])
+    # 严肃微撇小嘴（Haru 的灵魂！）
+    cv.set(nx - 1, ny + 2, P["outline_hi"])
+    cv.set(nx + 2, ny + 2, P["outline_hi"])
+
+    # 7) 攻击/震地特效叠加（先轮廓化主体，再叠加发光爪痕避免被描边压灰）
+    cv.apply_outline(P["outline"], light=P["outline_hi"])
+
+    if slash_dir == 1:
+        cv.draw_line(35, 22, 42, 26, P["fx"])
+        cv.draw_line(37, 25, 44, 30, P["fx_hi"])
+        cv.draw_line(34, 28, 41, 33, P["fx_dk"])
+    elif slash_dir == 2:
+        cv.draw_line(34, 30, 42, 18, P["fx"])
+        cv.draw_line(37, 32, 44, 20, P["fx_hi"])
+        cv.draw_line(39, 34, 46, 24, P["fx_dk"])
+    elif show_hind_kick:
+        cv.draw_line(39, 24, 44, 22, P["fx_hi"])
+        cv.draw_line(40, 29, 46, 29, P["fx"])
+        cv.draw_line(39, 34, 44, 37, P["fx_dk"])
+    elif slam_pose:
+        cv.draw_line(6, 42, 16, 42, P["fx"])
+        cv.draw_line(32, 42, 43, 42, P["fx"])
+        cv.set(8, 39, P["fx_hi"])
+        cv.set(41, 39, P["fx_hi"])
+
+    return cv.img
+
+
+# -------------------- 主角 2：Chuyi（48×48 金棕虎斑长毛猫） --------------------
+
+def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
+    """绘制 Chuyi 单帧 48×48 像素精灵（标志性奶油狮鬃、黑色耳尖毛簇、超蓬松大扫把尾）。"""
+    cv = PixelCanvas(48, 48)
+    P = CHUYI
+
+    body_ox, body_oy = 0, 0
+    head_ox, head_oy = 0, 0
+    body_rx, body_ry = 9.2, 6.4
+    body_rot = 0.0
+    head_rx, head_ry = 8.4, 7.6
+    ear_tilt = 0.0
+    blink = False
+    squint = False
+    roar = False
+    happy = False
+    mane_flare = 0.0
+    tail_wave = 0.0
+    cast_spark = False
+
+    bl, br, fl, fr = (0, 0), (0, 0), (0, 0), (0, 0)
+
+    if pose == "idle":
+        bob = (0, 1, 1, 0)[frame % 4]
+        body_oy += bob
+        head_oy += bob
+        mane_flare = (0, 0.8, 0.4, 0)[frame % 4]
+        tail_wave = (0, 2.0, 0.8, -1.5)[frame % 4]
+        if frame % 4 == 3:
+            blink = True
+    elif pose == "run":
+        phase = frame % 6
+        stride = (-5, -2, 3, 5, 2, -2)[phase]
+        lift = (-1, -3, -1, 0, -3, -1)[phase]
+        body_oy += (0, -2, -1, 0, -2, -1)[phase]
+        head_oy += (0, -2, -1, 0, -2, -1)[phase]
+        head_ox += 2
+        body_rx = 10.4
+        body_ry = 5.8
+        ear_tilt = 1.0
+        mane_flare = 1.0
+        tail_wave = math.sin(phase * 1.1) * 3.0
+        bl = (-stride, lift)
+        br = (stride, -1)
+        fl = (stride, lift)
+        fr = (-stride, -1)
+    elif pose == "attack":
+        if frame in (0, 1):
+            head_ox += 2
+            body_ox += 1
+            fl = (6 + frame, -3)
+            mane_flare = 1.2
+            cast_spark = True
+        elif frame in (2, 3):
+            head_ox += 3
+            body_ox += 2
+            body_oy -= 1
+            fr = (7, -5)
+            tail_wave = -3.0
+            mane_flare = 1.4
+            cast_spark = True
+        else:
+            # 甩尾金色星弹施法！大尾巴高扬
+            body_ox += 1
+            body_oy -= 2
+            head_ox += 2
+            tail_wave = -5.0
+            mane_flare = 2.0
+            cast_spark = True
+            fl = (5, -2)
+    elif pose == "dodge":
+        t = frame % 4
+        body_rx = 11.4
+        body_ry = 5.0
+        body_oy += 2 if t in (1, 2) else 0
+        head_ox += 4
+        head_oy += 2
+        ear_tilt = 2.4
+        mane_flare = 1.5
+        bl = (-6, -2)
+        br = (-4, -3)
+        fl = (6, -2)
+        fr = (4, -1)
+        tail_wave = -3.5
+    elif pose == "ult":
+        # 招牌大招：霸气大哈欠「狮鬃咆哮波」！！
+        if frame == 0:
+            body_oy += 1
+            head_oy += 2
+            mane_flare = 1.2
+            squint = True
+        else:
+            roar = True
+            squint = True
+            head_ox += 3
+            head_oy -= 2
+            body_ox -= 1
+            body_oy += 0
+            mane_flare = 3.2 if frame in (1, 2) else 2.2
+            tail_wave = -4.0
+            fl = (4, 0)
+            fr = (6, -1)
+    elif pose == "hurt":
+        if frame < 3:
+            squint = True
+            ear_tilt = 3.0
+            body_ox -= (2, 1, 2)[frame]
+            head_ox -= (2, 2, 1)[frame]
+            body_oy += (0, -2, 0)[frame]
+            mane_flare = 1.8
+            tail_wave = 3.5
+        else:
+            happy = True
+            body_rx = 8.0
+            body_ry = 7.8
+            body_oy -= 1
+            head_oy -= 3
+            head_ox -= 1
+            mane_flare = 0.8
+
+    # 1) 超蓬松大扫把长尾（羽毛状金棕/奶油过渡）
+    tail_base_x = 12 + body_ox
+    tail_base_y = 32 + body_oy
+    tail_pts = [
+        (tail_base_x, tail_base_y),
+        (tail_base_x - 5, tail_base_y - 3 + tail_wave * 0.3),
+        (tail_base_x - 9, tail_base_y - 10 + tail_wave * 0.7),
+        (tail_base_x - 7, tail_base_y - 17 + tail_wave),
+        (tail_base_x - 3, tail_base_y - 20 + tail_wave),
+    ]
+
+    def plume_shader(x: int, y: int, t: float, dr: float) -> RGBA:
+        # 上缘金棕虎斑、下缘蓬松奶油米白
+        if (x + y) % 5 == 0 and 0.2 < t < 0.75 and dr < 0.5:
+            return P["tabby"]
+        if dr > 0.62 and (x + y * 2) % 3 == 0:
+            return P["cream_sh"]
+        if t > 0.65:
+            return cv.dither(x, y, dr * 0.85, P["cream"], P["gold_hi"])
+        return cv.dither(x, y, dr * 0.75 + t * 0.2, P["gold_hi"], P["gold"])
+
+    draw_curve_tail(cv, tail_pts, 4.2, 4.6, plume_shader)
+    # 羽毛尖毛刺
+    tx_e, ty_e = tail_pts[2]
+    cv.set(tx_e - 4, ty_e + 1, P["cream"])
+    cv.set(tx_e - 5, ty_e + 2, P["cream_sh"])
+    tx_e2, ty_e2 = tail_pts[3]
+    cv.set(tx_e2 - 4, ty_e2, P["gold_hi"])
+    cv.set(tx_e2 - 5, ty_e2 - 1, P["cream"])
+
+    # 2) 四肢（暖金棕带深栗斑纹 + 小白袜爪尖！）
+    def c_leg_shader(x: int, y: int, t: float, dr: float) -> RGBA:
+        if t > 0.78:
+            return P["cream_hi"] if dr < 0.6 else P["cream"]
+        if 0.32 < t < 0.48:
+            return P["tabby"]
+        return cv.dither(x, y, dr * 0.6, P["gold_hi"], P["gold"])
+
+    cv.fill_capsule(17 + body_ox, 33 + body_oy, 17 + body_ox + br[0], 41 + body_oy + br[1], 2.5, c_leg_shader)
+    cv.fill_capsule(28 + body_ox, 33 + body_oy, 28 + body_ox + fr[0], 41 + body_oy + fr[1], 2.4, c_leg_shader)
+
+    # 3) 长毛蓬松躯干（暖金棕 + 深栗虎斑背纹 + 蓬松下腹奶油毛）
+    bx = 21 + body_ox
+    by = 31 + body_oy
+
+    def c_body_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+        # 经典深栗背脊与斜向虎斑条纹
+        stripe = math.sin(nx * 5.2 - ny * 1.4)
+        if ny < 0.05 and (ny < -0.58 or stripe > 0.68):
+            return cv.dither(x, y, 0.5, P["tabby"], P["tabby_dk"])
+        if ny > 0.28:
+            return cv.dither(x, y, (ny - 0.28) / 0.7, P["cream_sh"], P["cream"])
+        if ny > -0.15:
+            return cv.dither(x, y, (ny + 0.15) / 0.43, P["gold"], P["gold_hi"])
+        return cv.dither(x, y, max(0.0, -ny - 0.15), P["gold"], P["amber_dk"])
+
+    cv.fill_ellipse(bx, by, body_rx, body_ry, c_body_shader, rot=body_rot)
+
+    # 近端前后腿（小白袜清晰可见）
+    cv.fill_capsule(14 + body_ox, 32 + body_oy, 14 + body_ox + bl[0], 41 + body_oy + bl[1], 2.7, c_leg_shader)
+    cv.fill_ellipse(15 + body_ox + bl[0], 41.5 + body_oy + bl[1], 2.5, 1.5, lambda x, y, nx, ny: P["cream_hi"])
+    cv.fill_capsule(24 + body_ox, 33 + body_oy, 25 + body_ox + fl[0], 41 + body_oy + fl[1], 2.5, c_leg_shader)
+    cv.fill_ellipse(26 + body_ox + fl[0], 41.5 + body_oy + fl[1], 2.5, 1.5, lambda x, y, nx, ny: P["cream_hi"])
+
+    # 4) 标志性超大蓬松奶油米白「狮鬃围脖」（在头部下方炸开！）
+    hx = 26 + head_ox
+    hy = 20 + head_oy
+    mx = hx - 1
+    my = hy + 7
+
+    def mane_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+        # 上部偏奶油亮白，下垂毛尖带温润米色阴影与少量浅金过渡
+        ruffle = (x + y * 2) % 3 == 0
+        if ny > 0.45:
+            return P["cream_dk"] if ruffle else P["cream_sh"]
+        if ny > 0.05:
+            return cv.dither(x, y, ny, P["cream"], P["cream_sh"])
+        return cv.dither(x, y, max(0.0, -ny), P["cream_hi"], P["cream"])
+
+    cv.fill_ellipse(mx, my, 9.6 + mane_flare * 0.9, 6.2 + mane_flare * 0.5, mane_shader)
+    # 狮鬃尖刺绒毛簇（自然下垂蓬松围脖，避免横向突出过尖）
+    for sx, sy in ((-8, 2), (-5, 5), (-1, 6), (3, 6), (6, 4), (7, 1)):
+        px_m = mx + sx + (sx * 0.14 * mane_flare)
+        py_m = my + sy + (sy * 0.14 * mane_flare)
+        cv.fill_poly(
+            [(mx + sx * 0.55, my + sy * 0.35), (px_m + 1.0, py_m - 0.5), (px_m + (1.0 if sx > 0 else -1.0), py_m + 3.0)],
+            lambda x, y, _sy=sy: P["cream_sh"] if _sy > 3 else P["cream_hi"],
+        )
+
+    # 5) 尖耳朵 + 标志性黑色猞猁耳尖毛簇（ear tufts）！
+    eb_tip = (hx + 4, hy - 13 + ear_tilt)
+    cv.fill_poly([(hx + 1, hy - 5), eb_tip, (hx + 7, hy - 5)], lambda x, y: P["tabby"] if y < hy - 9 + ear_tilt else P["gold"])
+    cv.set(hx + 4, hy - 8 + ear_tilt, P["ear_pink_dk"])
+    # 黑色耳尖毛簇（远端）
+    cv.set(eb_tip[0], eb_tip[1] - 1, P["tuft"])
+    cv.set(eb_tip[0] + 1, eb_tip[1] - 2, P["tuft"])
+
+    ef_tip = (hx - 7 - ear_tilt * 0.8, hy - 14 + ear_tilt)
+    cv.fill_poly([(hx - 7, hy - 5), ef_tip, (hx - 1, hy - 6)], lambda x, y: P["tabby"] if y < hy - 10 + ear_tilt else P["gold_hi"])
+    cv.fill_poly([(hx - 5.5, hy - 6), (ef_tip[0] + 0.8, ef_tip[1] + 2.5), (hx - 2.5, hy - 6.5)],
+                 lambda x, y: P["ear_pink"] if x > hx - 5 else P["ear_pink_dk"])
+    # 黑色耳尖毛簇（近端，清晰 3 像素！）
+    cv.set(ef_tip[0], ef_tip[1] - 1, P["tuft"])
+    cv.set(ef_tip[0] - 1, ef_tip[1] - 2, P["tuft"])
+    cv.set(ef_tip[0], ef_tip[1] - 2, P["tabby_dk"])
+
+    # 6) 头部（琥珀金棕 + 深栗虎斑 + 圆润纯白嘴套）
+    def c_head_shader(x: int, y: int, nx: float, ny: float) -> RGBA:
+        if ny > 0.30 and nx > -0.20:
+            return P["cream_hi"] if ny < 0.65 else P["cream"]
+        if ny < -0.58:
+            return cv.dither(x, y, (-ny - 0.58) / 0.4, P["gold"], P["tabby"])
+        if nx < -0.35 and ny > -0.2:
+            return cv.dither(x, y, (-nx - 0.35), P["gold_hi"], P["amber_dk"])
+        return cv.dither(x, y, max(0.0, ny + 0.3), P["gold_hi"], P["gold"])
+
+    cv.fill_ellipse(hx, hy, head_rx, head_ry, c_head_shader)
+    # 脸侧虎斑纹与额头 M 纹
+    for mx_off in (0, 2, 4):
+        cv.set(hx + mx_off, hy - 6, P["tabby_dk"])
+        cv.set(hx + mx_off, hy - 5, P["tabby"])
+    cv.set(hx - 6, hy - 2, P["tabby_dk"])
+    cv.set(hx - 5, hy - 1, P["tabby"])
+    cv.set(hx - 6, hy + 1, P["tabby"])
+    cv.set(hx - 4, hy + 2, P["tabby_dk"])
+
+    # 圆润纯白嘴套
+    if not roar:
+        cv.fill_ellipse(hx + 3.5, hy + 3.0, 4.2, 2.5, lambda x, y, nx, ny: P["cream_hi"] if ny < 0.3 else P["cream"])
+
+    # 7) 翡翠绿大眼 / 霸气狮吼大哈欠名场面！
+    ex1, ex2 = hx - 0.8, hx + 5.2
+    ey = hy - 0.5
+    if roar:
+        # 霸气眯眼挤眉
+        cv.draw_line(int(ex1 - 1), int(ey - 1), int(ex1 + 2), int(ey), P["liner"])
+        cv.draw_line(int(ex2), int(ey), int(ex2 + 2), int(ey - 1), P["liner"])
+        # 标志性大哈欠吼叫张嘴！（白尖牙 + 深红口腔 + 粉红卷舌！）
+        cv.fill_ellipse(hx + 4.5, hy + 4.0, 5.2, 4.8, lambda x, y, nx, ny: P["mouth_dk"])
+        # 粉红卷舌
+        cv.fill_ellipse(hx + 5.2, hy + 5.4, 3.0, 2.4, lambda x, y, nx, ny: P["tongue_hi"] if ny < 0 else P["tongue"])
+        # 上排尖锐虎牙（白！）
+        cv.set(hx + 2, hy + 1, P["fang"])
+        cv.set(hx + 2, hy + 2, P["fang"])
+        cv.set(hx + 7, hy + 1, P["fang"])
+        cv.set(hx + 7, hy + 2, P["fang"])
+        # 下排小尖牙
+        cv.set(hx + 3, hy + 7, P["fang"])
+        cv.set(hx + 6, hy + 7, P["fang"])
+        # 鼻子上扬
+        cv.set(hx + 4, hy, P["nose_hi"])
+        cv.set(hx + 5, hy, P["nose"])
+    elif squint or blink:
+        for ex in (int(ex1), int(ex2)):
+            if squint:
+                cv.draw_line(ex - 1, int(ey - 1), ex + 1, int(ey + 1), P["liner"])
+            else:
+                # 清晰弯弯闭眼睫毛线
+                cv.set(ex - 1, int(ey), P["liner"])
+                cv.set(ex, int(ey + 1), P["liner"])
+                cv.set(ex + 1, int(ey), P["liner"])
+    elif happy:
+        for ex in (int(ex1), int(ex2)):
+            cv.set(ex - 1, ey + 1, P["liner"])
+            cv.set(ex, ey, P["liner"])
+            cv.set(ex + 1, ey + 1, P["liner"])
+    else:
+        # 通透翡翠绿大眼
+        cv.fill_rect(int(ex1 - 1), int(ey - 1), 4, 3, P["eye"])
+        cv.set(int(ex1 - 1), int(ey + 1), P["eye_hi"])
+        cv.set(int(ex1), int(ey + 1), P["eye_hi"])
+        cv.set(int(ex1 + 1), int(ey - 1), P["eye_dk"])
+        for xx in range(int(ex1 - 1), int(ex1 + 3)):
+            cv.set(xx, int(ey - 2), P["liner"])
+        cv.set(int(ex1 - 2), int(ey - 1), P["liner"])
+        cv.set(int(ex1 + 3), int(ey - 1), P["liner"])
+        cv.set(int(ex1 + 1), int(ey), P["pupil"])
+        cv.set(int(ex1 + 1), int(ey + 1), P["pupil"])
+        cv.set(int(ex1), int(ey - 1), P["glint"])
+
+        cv.fill_rect(int(ex2), int(ey - 1), 3, 3, P["eye"])
+        cv.set(int(ex2), int(ey + 1), P["eye_hi"])
+        for xx in range(int(ex2), int(ex2 + 3)):
+            cv.set(xx, int(ey - 2), P["liner"])
+        cv.set(int(ex2 + 2), int(ey), P["pupil"])
+        cv.set(int(ex2 + 2), int(ey + 1), P["pupil"])
+        cv.set(int(ex2 + 1), int(ey - 1), P["glint"])
+
+    if not roar:
+        nx, ny = int(hx + 3), int(hy + 2)
+        cv.set(nx, ny, P["nose_hi"])
+        cv.set(nx + 1, ny, P["nose"])
+        cv.set(nx, ny + 1, P["outline"])
+        cv.set(nx + 1, ny + 1, P["outline"])
+        # 温和俏皮小猫嘴
+        cv.set(nx - 1, ny + 2, P["outline_hi"])
+        cv.set(nx + 2, ny + 2, P["outline_hi"])
+
+    # 选择性暖浓缩咖轮廓线
+    cv.apply_outline(P["outline"], light=P["outline_hi"])
+
+    # 8) 金色火花/狮吼声波外描细节
+    if cast_spark:
+        sp = ((38, 22), (41, 20), (43, 24), (40, 27), (44, 18))
+        for i, (sx, sy) in enumerate(sp):
+            cv.set(sx, sy, hex_rgba("#FFF5C2") if i % 2 == 0 else hex_rgba("#FFBE4F"))
+        if frame >= 4:
+            cv.set(42, 14, hex_rgba("#FFF5C2"))
+            cv.set(43, 14, hex_rgba("#FFBE4F"))
+            cv.set(42, 15, hex_rgba("#FFBE4F"))
+    if roar:
+        # 张嘴前方两道金色声波小弧
+        for yy in range(18, 29):
+            dist = abs(yy - 23)
+            cv.set(42 - dist // 3, yy, hex_rgba("#FFF5C2") if dist < 3 else hex_rgba("#FFC857"))
+        for yy in range(16, 31):
+            dist = abs(yy - 23)
+            if yy % 2 == 0:
+                cv.set(45 - dist // 4, yy, hex_rgba("#FFB23F"))
+
+    return cv.img
+
+
+def build_cat_sheet(draw_fn: Callable[[str, int], Image.Image]) -> Image.Image:
+    """构建 288×288（6 列 × 6 行，单帧 48×48）的主角精灵表。"""
+    sheet = Image.new("RGBA", (48 * 6, 48 * 6), (0, 0, 0, 0))
+    rows = [
+        ("idle", 4),
+        ("run", 6),
+        ("attack", 6),
+        ("dodge", 4),
+        ("ult", 4),
+        ("hurt", 4),
+    ]
+    for r_idx, (pose, count) in enumerate(rows):
+        for c_idx in range(count):
+            sheet.alpha_composite(draw_fn(pose, c_idx), (c_idx * 48, r_idx * 48))
+    return sheet
+
+
+# -------------------- 64×64 精细像素头像立绘 --------------------
+
+def draw_portrait_bg(cv: PixelCanvas, c_top: RGBA, c_mid: RGBA, c_bot: RGBA, border_hi: RGBA, border_dk: RGBA) -> None:
+    """绘制像素风渐变背景与倒角复古街机边框。"""
+    for y in range(64):
+        t = y / 63.0
+        for x in range(64):
+            if t < 0.5:
+                c = cv.dither(x, y, t * 2.0, c_top, c_mid)
+            else:
+                c = cv.dither(x, y, (t - 0.5) * 2.0, c_mid, c_bot)
+            cv.set(x, y, c)
+    # 柔和光晕菱形点缀
+    for y in range(64):
+        for x in range(64):
+            if abs(x - 32) + abs(y - 30) < 22 and (x + y) % 4 == 0:
+                bg = cv.get(x, y)
+                cv.set(x, y, (min(255, bg[0] + 14), min(255, bg[1] + 14), min(255, bg[2] + 14), 255))
+    # 边框稍后统一覆盖，确保角色不被盖住边缘时层次清晰
+    _ = border_hi, border_dk
+
+
+def apply_portrait_frame(cv: PixelCanvas, outer: RGBA, hi: RGBA, dk: RGBA) -> None:
+    """为 64×64 头像加上复古金属像素倒角边框。"""
+    for i in range(64):
+        cv.set(i, 0, outer)
+        cv.set(i, 63, outer)
+        cv.set(0, i, outer)
+        cv.set(63, i, outer)
+    for i in range(1, 63):
+        cv.set(i, 1, hi)
+        cv.set(1, i, hi)
+        cv.set(i, 62, dk)
+        cv.set(62, i, dk)
+    # 四角铆钉装饰
+    for cx, cy in ((2, 2), (61, 2), (2, 61), (61, 61)):
+        cv.set(cx, cy, outer)
+
+
+def build_haru_portrait() -> Image.Image:
+    """绘制 Haru 64×64 精细正脸头像（圆润发腮、银灰额纹、橄榄绿眼、严肃小嘴）。"""
+    bg = PixelCanvas(64, 64)
+    draw_portrait_bg(
+        bg,
+        hex_rgba("#384B66"),
+        hex_rgba("#27354A"),
+        hex_rgba("#1B2433"),
+        hex_rgba("#B8C9DF"),
+        hex_rgba("#141922"),
+    )
+    fg = PixelCanvas(64, 64)
+    P = HARU
+
+    # 洁净银白胸膛（自然圆弧肩线）
+    fg.fill_ellipse(32, 57, 23, 15, lambda x, y, nx, ny: (
+        fg.dither(x, y, abs(nx) - 0.58, P["white"], P["silver_lt"])
+        if abs(nx) > 0.58
+        else fg.dither(x, y, max(0.0, ny + 0.35), P["white_hi"], P["white"])
+    ))
+    # 胸口轻柔蓬松绒毛层次
+    for sx, sy in ((25, 55), (30, 58), (35, 57), (39, 55)):
+        fg.set(sx, sy, P["silver_lt"])
+        fg.set(sx + 1, sy + 1, P["silver_lt"])
+    # 双肩微露银灰毛尖（更圆润自然）
+    fg.fill_ellipse(16, 59, 6.5, 8.5, lambda x, y, nx, ny: fg.dither(x, y, -nx * 0.55, P["silver"], P["charcoal"]))
+    fg.fill_ellipse(48, 59, 6.5, 8.5, lambda x, y, nx, ny: fg.dither(x, y, nx * 0.55, P["silver"], P["charcoal"]))
+
+    # 双耳（外炭灰渐变、内柔和粉白）
+    for side in (-1, 1):
+        cx_e = 32 + side * 14
+        fg.fill_poly(
+            [(cx_e - side * 6, 20), (cx_e + side * 5, 7), (cx_e + side * 9, 25)],
+            lambda x, y: P["charcoal_dk"] if y < 13 else fg.dither(x, y, (24 - y) / 14.0, P["silver_lt"], P["charcoal"]),
+        )
+        fg.fill_poly(
+            [(cx_e - side * 3, 21), (cx_e + side * 3.5, 11), (cx_e + side * 6, 23)],
+            lambda x, y: P["ear_pink"] if y > 16 else P["ear_pink_dk"],
+        )
+        # 耳内绒毛白簇
+        fg.set(cx_e - side * 1, 20, P["white_hi"])
+        fg.set(cx_e, 19, P["white"])
+
+    # 圆润大脸发腮轮廓
+    def face_sh(x: int, y: int, nx: float, ny: float) -> RGBA:
+        if ny < -0.35:
+            return fg.dither(x, y, (-ny - 0.35) / 0.65, P["silver_lt"], P["charcoal"])
+        if abs(nx) > 0.72 and ny < 0.25:
+            return fg.dither(x, y, (abs(nx) - 0.72) / 0.28, P["silver"], P["charcoal"])
+        if ny > 0.18:
+            return fg.dither(x, y, max(0.0, ny - 0.55), P["white_hi"], P["white"])
+        return fg.dither(x, y, max(0.0, -ny), P["white_hi"], P["silver_lt"])
+
+    fg.fill_ellipse(32, 34, 21, 17, face_sh)
+    # 两侧鼓鼓发腮
+    fg.fill_ellipse(16, 39, 8.5, 7.5, lambda x, y, nx, ny: fg.dither(x, y, max(0.0, -nx), P["white_hi"], P["silver_lt"]))
+    fg.fill_ellipse(48, 39, 8.5, 7.5, lambda x, y, nx, ny: fg.dither(x, y, max(0.0, nx), P["white_hi"], P["silver_lt"]))
+
+    # 额头经典炭灰 M 字纹
+    for dx in (-6, -2, 2, 6):
+        fg.draw_line(32 + dx, 18, 32 + dx + (1 if dx > 0 else -1 if dx < 0 else 0), 25, P["charcoal"])
+    fg.set(32, 20, P["charcoal_dk"])
+    fg.set(32, 21, P["charcoal"])
+    fg.draw_line(26, 20, 29, 23, P["charcoal_dk"])
+    fg.draw_line(38, 20, 35, 23, P["charcoal_dk"])
+    # 脸颊淡淡灰斑纹
+    for side in (-1, 1):
+        fg.draw_line(32 + side * 14, 34, 32 + side * 19, 32, P["silver"])
+        fg.draw_line(32 + side * 14, 37, 32 + side * 19, 37, P["silver_lt"])
+
+    # 标志性圆大橄榄绿双眼 + 厚黑眼线
+    for side in (-1, 1):
+        ex = 32 + side * 9
+        ey = 32
+        fg.fill_ellipse(ex, ey, 4.8, 4.2, lambda x, y, nx, ny: (
+            P["eye_dk"] if ny < -0.3 else (P["eye_hi"] if ny > 0.35 else P["eye"])
+        ))
+        # 黑眼线全包边（英短灵魂！）
+        for ang_i in range(24):
+            a = ang_i * math.tau / 24
+            lx = int(round(ex + math.cos(a) * 5.0))
+            ly = int(round(ey + math.sin(a) * 4.4))
+            fg.set(lx, ly, P["liner"])
+        # 上眼线加粗（严肃眼神）
+        for xx in range(ex - 4, ex + 5):
+            fg.set(xx, ey - 4, P["liner"])
+        # 黑圆瞳 +  crisp 高光
+        fg.fill_ellipse(ex, ey, 2.0, 2.6, lambda x, y, nx, ny: P["pupil"])
+        fg.set(ex - 2, ey - 1, P["glint"])
+        fg.set(ex - 1, ey - 1, P["glint"])
+        fg.set(ex + 2, ey + 2, P["eye_hi"])
+
+    # 砖红带黑边小鼻头
+    fg.fill_ellipse(32, 39, 2.8, 1.8, lambda x, y, nx, ny: P["nose_hi"] if ny < 0 else P["nose"])
+    fg.draw_line(29, 38, 30, 40, P["outline"])
+    fg.draw_line(35, 38, 34, 40, P["outline"])
+    fg.draw_line(30, 41, 34, 41, P["outline"])
+
+    # 严肃微撇倒八字小嘴（Haru 的招牌表情）
+    fg.set(32, 42, P["outline"])
+    fg.set(31, 43, P["outline"])
+    fg.set(33, 43, P["outline"])
+    fg.set(29, 44, P["outline_hi"])
+    fg.set(30, 44, P["outline"])
+    fg.set(34, 44, P["outline"])
+    fg.set(35, 44, P["outline_hi"])
+
+    # 轮廓线 + 白色细胡须
+    fg.apply_outline(P["outline"], light=P["outline_hi"])
+    for side in (-1, 1):
+        fg.draw_line(32 + side * 6, 41, 32 + side * 16, 40, P["white_hi"])
+        fg.draw_line(32 + side * 6, 43, 32 + side * 17, 44, P["white"])
+
+    bg.composite_over(fg)
+    # 右下角小银星徽章
+    bg.set(55, 8, hex_rgba("#DCE8F7"))
+    bg.set(55, 7, hex_rgba("#FFFFFF"))
+    bg.set(54, 8, hex_rgba("#FFFFFF"))
+    bg.set(56, 8, hex_rgba("#FFFFFF"))
+    bg.set(55, 9, hex_rgba("#9AA3AE"))
+    apply_portrait_frame(bg, P["outline"], hex_rgba("#C8D4E3"), hex_rgba("#384457"))
+    return bg.img
+
+
+def build_chuyi_portrait() -> Image.Image:
+    """绘制 Chuyi 64×64 精细正脸头像（超大奶油狮鬃、黑色猞猁耳尖毛簇、翡翠绿大眼、白嘴套）。"""
+    bg = PixelCanvas(64, 64)
+    draw_portrait_bg(
+        bg,
+        hex_rgba("#6E4425"),
+        hex_rgba("#4A2B18"),
+        hex_rgba("#2E1A10"),
+        hex_rgba("#F2CA8A"),
+        hex_rgba("#1F120A"),
+    )
+    fg = PixelCanvas(64, 64)
+    P = CHUYI
+
+    # 超大奶油米白狮鬃围脖底座（自然交错的长毛绒簇层次）
+    def mane_sh(x: int, y: int, nx: float, ny: float) -> RGBA:
+        # 柔和的斜向毛束波纹，取代死板的竖条栅格
+        tuft_wave = math.sin((x - 32) * 0.55 + (y - 46) * 0.35)
+        if ny > 0.42:
+            return P["cream_dk"] if tuft_wave > 0.35 else P["cream_sh"]
+        if ny > -0.08:
+            return P["cream_hi"] if tuft_wave > 0.55 else fg.dither(x, y, ny + 0.12, P["cream"], P["cream_sh"])
+        return fg.dither(x, y, max(0.0, -ny), P["cream_hi"], P["cream"])
+
+    fg.fill_ellipse(32, 53, 25, 16, mane_sh)
+    # 狮鬃交错 V 形蓬松长毛簇
+    for idx, (sx, sy) in enumerate(((12, 51), (19, 54), (26, 56), (32, 57), (38, 56), (45, 54), (52, 51))):
+        fg.fill_poly(
+            [(sx - 3, sy - 6), (sx + 3, sy - 6), (sx + (1 if sx < 32 else -1), sy + 5 + (idx % 2))],
+            lambda x, y, _sy=sy: P["cream_hi"] if y < _sy - 2 else (P["cream_dk"] if y > _sy + 2 else P["cream"]),
+        )
+        fg.set(sx - 2, sy, P["cream_sh"])
+        fg.set(sx + 1, sy + 2, P["cream_sh"])
+
+    # 双尖耳 + 黑色猞猁耳尖毛簇（超显眼！）
+    for side in (-1, 1):
+        cx_e = 32 + side * 13
+        tip = (cx_e + side * 5, 7)
+        fg.fill_poly(
+            [(cx_e - side * 5, 22), tip, (cx_e + side * 9, 25)],
+            lambda x, y: P["tabby"] if y < 14 else fg.dither(x, y, (25 - y) / 14.0, P["gold"], P["amber_dk"]),
+        )
+        fg.fill_poly(
+            [(cx_e - side * 2, 21), (cx_e + side * 3, 12), (cx_e + side * 6, 23)],
+            lambda x, y: P["ear_pink"] if y > 17 else P["ear_pink_dk"],
+        )
+        # 黑色猞猁耳尖毛簇！
+        fg.set(tip[0], tip[1] - 1, P["tuft"])
+        fg.set(tip[0] + side, tip[1] - 2, P["tuft"])
+        fg.set(tip[0], tip[1] - 2, P["tabby_dk"])
+        fg.set(tip[0] + side * 2, tip[1] - 3, P["tuft"])
+
+    # 蓬松金棕虎斑头型
+    def c_face_sh(x: int, y: int, nx: float, ny: float) -> RGBA:
+        if ny < -0.3:
+            return fg.dither(x, y, (-ny - 0.3) / 0.7, P["gold"], P["tabby"])
+        if abs(nx) > 0.72:
+            return fg.dither(x, y, (abs(nx) - 0.72) / 0.28, P["gold"], P["cream_sh"])
+        if ny > 0.28:
+            return fg.dither(x, y, max(0.0, ny - 0.28), P["cream_hi"], P["cream"])
+        return fg.dither(x, y, max(0.0, -ny), P["gold_hi"], P["gold"])
+
+    fg.fill_ellipse(32, 33, 19, 15.5, c_face_sh)
+    # 脸侧蓬松鬃毛绒耳颊
+    for side in (-1, 1):
+        fg.fill_ellipse(32 + side * 16, 40, 7.5, 7.5,
+                        lambda x, y, nx, ny: fg.dither(x, y, abs(nx) * 0.6, P["cream_hi"], P["cream_sh"]))
+
+    # 深栗经典虎斑 M 额纹
+    for dx in (-6, -2, 2, 6):
+        fg.draw_line(32 + dx, 19, 32 + dx + (1 if dx > 0 else -1 if dx < 0 else 0), 26, P["tabby_dk"])
+    fg.draw_line(26, 21, 30, 25, P["tabby"])
+    fg.draw_line(38, 21, 34, 25, P["tabby"])
+    # 脸颊琥珀深纹
+    for side in (-1, 1):
+        fg.draw_line(32 + side * 11, 33, 32 + side * 17, 31, P["tabby_dk"])
+        fg.draw_line(32 + side * 12, 36, 32 + side * 18, 36, P["tabby"])
+
+    # 圆润明亮纯白嘴套
+    fg.fill_ellipse(32, 41, 8.8, 5.4, lambda x, y, nx, ny: P["cream_hi"] if ny < 0.2 else P["cream"])
+
+    # 通透翡翠绿大眼 + 黑眼线
+    for side in (-1, 1):
+        ex = 32 + side * 8
+        ey = 32
+        fg.fill_ellipse(ex, ey, 4.9, 4.5, lambda x, y, nx, ny: (
+            P["eye_dk"] if ny < -0.35 else (P["eye_hi"] if ny > 0.25 else P["eye"])
+        ))
+        for ang_i in range(24):
+            a = ang_i * math.tau / 24
+            lx = int(round(ex + math.cos(a) * 5.1))
+            ly = int(round(ey + math.sin(a) * 4.7))
+            fg.set(lx, ly, P["liner"])
+        for xx in range(ex - 4, ex + 5):
+            fg.set(xx, ey - 4, P["liner"])
+        fg.fill_ellipse(ex, ey, 2.0, 2.7, lambda x, y, nx, ny: P["pupil"])
+        fg.set(ex - 2, ey - 1, P["glint"])
+        fg.set(ex - 1, ey - 1, P["glint"])
+        fg.set(ex + 2, ey + 2, P["eye_hi"])
+
+    # 砖橘小鼻头 + 黑边
+    fg.fill_ellipse(32, 39, 2.8, 1.8, lambda x, y, nx, ny: P["nose_hi"] if ny < 0 else P["nose"])
+    fg.draw_line(29, 38, 30, 40, P["outline"])
+    fg.draw_line(35, 38, 34, 40, P["outline"])
+    fg.draw_line(30, 41, 34, 41, P["outline"])
+    # 柔和俏皮 ω 嘴
+    fg.set(32, 42, P["outline"])
+    fg.set(30, 43, P["outline"])
+    fg.set(31, 43, P["outline"])
+    fg.set(33, 43, P["outline"])
+    fg.set(34, 43, P["outline"])
+    fg.set(29, 42, P["outline_hi"])
+    fg.set(35, 42, P["outline_hi"])
+
+    fg.apply_outline(P["outline"], light=P["outline_hi"])
+    for side in (-1, 1):
+        fg.draw_line(32 + side * 6, 41, 32 + side * 17, 39, P["cream_hi"])
+        fg.draw_line(32 + side * 6, 43, 32 + side * 18, 44, P["cream"])
+
+    bg.composite_over(fg)
+    # 右下角小金火花徽章
+    bg.set(55, 8, hex_rgba("#FFD56B"))
+    bg.set(55, 7, hex_rgba("#FFF5C2"))
+    bg.set(54, 8, hex_rgba("#FFF5C2"))
+    bg.set(56, 8, hex_rgba("#FFF5C2"))
+    bg.set(55, 9, hex_rgba("#D9822B"))
+    apply_portrait_frame(bg, P["outline"], hex_rgba("#EAB86D"), hex_rgba("#52321A"))
+    return bg.img
+
+
+# -------------------- 敌人精灵表 --------------------
+
+def build_mouse_sheet() -> Image.Image:
+    """发条机械鼠 96×24（4 帧 × 24×24）。"""
+    sheet = Image.new("RGBA", (96, 24), (0, 0, 0, 0))
+    steel_hi = hex_rgba("#D2DAE6")
+    steel = hex_rgba("#8D99AA")
+    steel_dk = hex_rgba("#566070")
+    brass_hi = hex_rgba("#F7D56B")
+    brass = hex_rgba("#C8942E")
+    eye_red = hex_rgba("#FF4D5A")
+    eye_hi = hex_rgba("#FFBCC2")
+    outline = hex_rgba("#1E2430")
+
+    for f in range(4):
+        cv = PixelCanvas(24, 24)
+        bob = (0, -1, 0, -1)[f]
+        key_open = f in (0, 2)
+        # 弹簧尾
+        cv.draw_line(2, 16 + bob, 5, 14 + bob, steel_dk)
+        cv.draw_line(5, 14 + bob, 6, 17 + bob, steel)
+        # 背后旋转黄铜发条钥匙
+        cv.draw_line(9, 10 + bob, 9, 6 + bob, brass)
+        if key_open:
+            cv.fill_ellipse(7, 5 + bob, 2.0, 2.0, lambda x, y, nx, ny: brass_hi if ny < 0 else brass)
+            cv.fill_ellipse(11, 5 + bob, 2.0, 2.0, lambda x, y, nx, ny: brass_hi if ny < 0 else brass)
+        else:
+            cv.fill_rect(8, 3 + bob, 3, 4, brass_hi)
+        # 机械鼠圆身
+        cv.fill_ellipse(12, 15 + bob, 6.2, 4.4, lambda x, y, nx, ny: (
+            steel_hi if ny < -0.35 else (steel_dk if ny > 0.38 else cv.dither(x, y, nx * 0.4 + 0.5, steel, steel_hi))
+        ))
+        # 尖鼻子与圆耳
+        cv.fill_poly([(17, 14 + bob), (21, 16 + bob), (17, 18 + bob)], lambda x, y: steel_hi if y < 16 + bob else steel)
+        cv.fill_ellipse(15, 11 + bob, 2.0, 2.0, lambda x, y, nx, ny: hex_rgba("#D69AA6") if nx < 0.2 else steel)
+        # 铆钉线
+        cv.set(10, 14 + bob, steel_dk)
+        cv.set(12, 13 + bob, steel_dk)
+        # 红灯电子眼
+        cv.set(17, 14 + bob, eye_red)
+        cv.set(17, 13 + bob, eye_hi)
+        # 底部小滚轮
+        w_off = (0, 1, 0, -1)[f]
+        cv.fill_ellipse(8 + w_off, 19, 1.8, 1.5, lambda x, y, nx, ny: steel_dk)
+        cv.fill_ellipse(15 - w_off, 19, 1.8, 1.5, lambda x, y, nx, ny: steel_dk)
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 24, 0))
+    return sheet
+
+
+def build_yarn_sheet() -> Image.Image:
+    """失控毛线怪 112×28（4 帧 × 28×28）。"""
+    sheet = Image.new("RGBA", (112, 28), (0, 0, 0, 0))
+    hi = hex_rgba("#FF7A6E")
+    mid = hex_rgba("#D64045")
+    dk = hex_rgba("#8F2131")
+    gold = hex_rgba("#FFD56B")
+    eye_dark = hex_rgba("#2B0E17")
+    outline = hex_rgba("#2A1219")
+
+    for f in range(4):
+        cv = PixelCanvas(28, 28)
+        bob = (0, -2, -1, 0)[f]
+        # 飘荡毛线头
+        tx = 3 if f % 2 == 0 else 2
+        cv.draw_line(tx, 18 + bob, 8, 20 + bob, mid)
+        cv.draw_line(tx, 18 + bob, tx + 2, 14 + bob, hi)
+        # 主体毛线球（带交叉缠绕纹理！）
+        def y_sh(x: int, y: int, nx: float, ny: float) -> RGBA:
+            band = (int((x + y + f * 2) / 3) % 2 == 0)
+            band2 = (int((x - y - f) / 4) % 2 == 0)
+            if ny < -0.45 and nx < 0.2:
+                return hi if band else mid
+            if ny > 0.35 or nx > 0.55:
+                return dk if band2 else mid
+            return hi if (band and band2) else (dk if not band and not band2 else mid)
+
+        cv.fill_ellipse(14, 15 + bob, 9.2, 8.2, y_sh)
+        # 怒目金眼 + 倒八眉
+        for ex in (12, 18):
+            cv.fill_rect(ex - 1, 13 + bob, 3, 3, gold)
+            cv.set(ex + 1, 14 + bob, eye_dark)
+        cv.draw_line(10, 11 + bob, 13, 12 + bob, eye_dark)
+        cv.draw_line(17, 12 + bob, 20, 11 + bob, eye_dark)
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 28, 0))
+    return sheet
+
+
+def build_robovac_sheet() -> Image.Image:
+    """扫地机器人先锋 144×36（4 帧 × 36×36）。"""
+    sheet = Image.new("RGBA", (144, 36), (0, 0, 0, 0))
+    top_hi = hex_rgba("#6E7A8C")
+    top = hex_rgba("#465061")
+    side = hex_rgba("#2D3442")
+    cyan_hi = hex_rgba("#9CF5FF")
+    cyan = hex_rgba("#29C9DE")
+    warn = hex_rgba("#FF5A4E")
+    brush = hex_rgba("#E0E8F2")
+    outline = hex_rgba("#161B24")
+
+    for f in range(4):
+        cv = PixelCanvas(36, 36)
+        bob = (0, -1, 0, 1)[f]
+        # 旋转侧边扫刷
+        ang = f * 0.8
+        for bx_o in (-10, 10):
+            for k in range(3):
+                a = ang + k * (math.tau / 3)
+                sx = int(round(18 + bx_o + math.cos(a) * 4.5))
+                sy = int(round(27 + math.sin(a) * 2.0))
+                cv.draw_line(18 + bx_o, 27, sx, sy, brush)
+        # 底部机身厚度
+        cv.fill_ellipse(18, 22 + bob, 13.5, 8.2, lambda x, y, nx, ny: (
+            cyan if abs(ny - 0.15) < 0.22 and nx > -0.6 else side
+        ))
+        # 顶部哑光外壳
+        cv.fill_ellipse(18, 18 + bob, 13.2, 7.6, lambda x, y, nx, ny: (
+            top_hi if ny < -0.4 else cv.dither(x, y, max(0.0, ny + 0.4), top, side)
+        ))
+        # 激光雷达顶盖
+        cv.fill_ellipse(17, 15 + bob, 5.2, 3.2, lambda x, y, nx, ny: (
+            top_hi if ny < 0 else side
+        ))
+        # 危险红灯环（每两帧闪烁）
+        led_c = warn if f % 2 == 0 else cyan_hi
+        cv.fill_rect(15, 14 + bob, 5, 2, led_c)
+        # 前方缓冲灯带（青色发光）
+        for x in range(11, 26):
+            cv.set(x, 22 + bob, cyan_hi if 16 <= x <= 20 else cyan)
+        # 恶搞怒目小面罩
+        cv.draw_line(12, 19 + bob, 15, 20 + bob, warn)
+        cv.draw_line(24, 19 + bob, 21, 20 + bob, warn)
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 36, 0))
+    return sheet
+
+
+# -------------------- 场景障碍与道具 --------------------
+
+def build_props_sheet() -> Image.Image:
+    """
+    场景道具精灵表 160×48：
+    - (0, 16, 32, 32)：完整纸箱
+    - (32, 16, 32, 32)：破损纸箱
+    - (64, 0, 40, 48)：猫爬架
+    - (104, 28, 20, 20)：毛线球装饰障碍
+    - (124, 20, 36, 28)：猫窝
+    """
+    sheet = Image.new("RGBA", (160, 48), (0, 0, 0, 0))
+    outline = hex_rgba("#302016")
+
+    def draw_box(damaged: bool) -> Image.Image:
+        cv = PixelCanvas(32, 32)
+        c_top = hex_rgba("#DEB37D")
+        c_front = hex_rgba("#BE8A52")
+        c_side = hex_rgba("#9A693A")
+        tape = hex_rgba("#F2DFBA")
+        tape_dk = hex_rgba("#CEB485")
+        # 顶面
+        cv.fill_rect(4, 6, 24, 9, c_top)
+        # 前面
+        cv.fill_rect(4, 15, 24, 14, c_front)
+        cv.fill_rect(4, 26, 24, 3, c_side)
+        # 顶面封箱折缝与胶带
+        cv.draw_line(4, 10, 27, 10, c_side)
+        cv.fill_rect(14, 6, 4, 14, tape)
+        cv.fill_rect(14, 15, 4, 5, tape_dk)
+        # 小猫爪印刷标志
+        cv.set(9, 21, c_side)
+        cv.set(10, 20, c_side)
+        cv.set(11, 21, c_side)
+        cv.set(10, 22, c_side)
+        cv.set(9, 22, c_side)
+        if damaged:
+            # 撕裂口与抓痕
+            cv.draw_line(6, 7, 11, 13, outline)
+            cv.draw_line(20, 17, 25, 23, outline)
+            cv.draw_line(22, 16, 26, 21, outline)
+            cv.fill_rect(22, 6, 6, 4, (0, 0, 0, 0))
+            cv.draw_line(20, 10, 25, 13, c_top)
+        cv.apply_outline(outline)
+        return cv.img
+
+    # 猫爬架 40×48
+    tower = PixelCanvas(40, 48)
+    wood_hi = hex_rgba("#E0BF93")
+    wood = hex_rgba("#BC9161")
+    wood_dk = hex_rgba("#8E643B")
+    sisal = hex_rgba("#D6BE96")
+    sisal_dk = hex_rgba("#AD9269")
+    plush_hi = hex_rgba("#F2E5D5")
+    plush = hex_rgba("#D7C3AB")
+    pom = hex_rgba("#E06D65")
+    # 底座
+    tower.fill_rect(4, 37, 32, 8, wood)
+    tower.fill_rect(4, 42, 32, 3, wood_dk)
+    tower.fill_rect(4, 37, 32, 2, plush_hi)
+    # 麻绳立柱（左右双柱）
+    for px in (9, 26):
+        tower.fill_rect(px, 14, 5, 23, sisal)
+        for yy in range(15, 37, 2):
+            tower.draw_line(px, yy, px + 4, yy, sisal_dk)
+    # 中间平台
+    tower.fill_rect(6, 24, 18, 4, plush)
+    tower.fill_rect(6, 26, 18, 2, wood_dk)
+    # 顶部圆窝
+    tower.fill_rect(12, 8, 22, 7, plush)
+    tower.fill_rect(14, 7, 18, 3, plush_hi)
+    tower.fill_rect(12, 13, 22, 2, wood_dk)
+    # 悬挂毛球
+    tower.draw_line(28, 15, 28, 21, outline)
+    tower.fill_ellipse(28, 22, 2.5, 2.5, lambda x, y, nx, ny: hex_rgba("#FF9B92") if ny < 0 else pom)
+    tower.apply_outline(outline)
+
+    # 场景毛线球 20×20
+    yarn = PixelCanvas(20, 20)
+    yarn.fill_ellipse(10, 10, 7.2, 7.0, lambda x, y, nx, ny: (
+        hex_rgba("#76C1A6") if (x + y) % 4 == 0 else (hex_rgba("#3D8B74") if ny > 0.35 else hex_rgba("#52A68C"))
+    ))
+    yarn.draw_line(3, 15, 1, 18, hex_rgba("#52A68C"))
+    yarn.apply_outline(hex_rgba("#1F3F36"))
+
+    # 猫窝 36×28
+    bed = PixelCanvas(36, 28)
+    bed.fill_ellipse(18, 16, 15.2, 9.8, lambda x, y, nx, ny: (
+        hex_rgba("#D66E5E") if ny > 0.25 else hex_rgba("#EB9482")
+    ))
+    bed.fill_ellipse(18, 15, 10.6, 5.8, lambda x, y, nx, ny: (
+        hex_rgba("#F2E5D2") if ny < 0 else hex_rgba("#DAC8B0")
+    ))
+    bed.apply_outline(outline)
+
+    sheet.alpha_composite(draw_box(False), (0, 16))
+    sheet.alpha_composite(draw_box(True), (32, 16))
+    sheet.alpha_composite(tower.img, (64, 0))
+    sheet.alpha_composite(yarn.img, (104, 28))
+    sheet.alpha_composite(bed.img, (124, 20))
+    return sheet
+
+
+def build_items_sheet() -> Image.Image:
+    """掉落道具表 48×16（小鱼干、猫薄荷、罐头，各 16×16）。"""
+    sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+
+    # 0: 小鱼干（金银香脆）
+    fish = PixelCanvas(16, 16)
+    fish.fill_ellipse(7, 8, 4.8, 3.0, lambda x, y, nx, ny: (
+        hex_rgba("#FFE9B0") if ny < -0.2 else (hex_rgba("#E0A44A") if ny < 0.4 else hex_rgba("#AD7129"))
+    ))
+    fish.fill_poly([(11, 8), (14, 5), (14, 11)], lambda x, y: hex_rgba("#E0A44A") if y < 8 else hex_rgba("#AD7129"))
+    fish.set(4, 7, hex_rgba("#2B1A10"))
+    fish.set(6, 7, hex_rgba("#FFF9E0"))
+    fish.apply_outline(hex_rgba("#382210"))
+
+    # 1: 猫薄荷（翠绿叶）
+    nip = PixelCanvas(16, 16)
+    nip.fill_ellipse(8, 8, 4.6, 3.8, lambda x, y, nx, ny: (
+        hex_rgba("#A8F088") if ny < -0.2 else (hex_rgba("#5AC458") if ny < 0.4 else hex_rgba("#2F8A3A"))
+    ), rot=-0.5)
+    nip.draw_line(4, 12, 11, 5, hex_rgba("#D6FFB8"))
+    nip.set(12, 3, hex_rgba("#FFFFFF"))
+    nip.set(3, 5, hex_rgba("#FFF599"))
+    nip.apply_outline(hex_rgba("#1A3D22"))
+
+    # 2: 金枪鱼罐头
+    can = PixelCanvas(16, 16)
+    can.fill_rect(3, 6, 10, 7, hex_rgba("#2C8EB5"))
+    can.fill_rect(3, 10, 10, 3, hex_rgba("#1C6382"))
+    can.fill_rect(5, 8, 6, 2, hex_rgba("#FFD56B"))
+    can.fill_ellipse(8, 6, 5.0, 2.5, lambda x, y, nx, ny: hex_rgba("#F2929C") if ny > -0.2 else hex_rgba("#F7BAC0"))
+    # 掀开拉环盖
+    can.draw_line(4, 4, 10, 2, hex_rgba("#DCE4F0"))
+    can.draw_line(4, 5, 11, 3, hex_rgba("#A4B0C2"))
+    can.apply_outline(hex_rgba("#192633"))
+
+    sheet.alpha_composite(fish.img, (0, 0))
+    sheet.alpha_composite(nip.img, (16, 0))
+    sheet.alpha_composite(can.img, (32, 0))
+    return sheet
+
+
+# -------------------- 生成与预览输出 --------------------
+
+def make_preview(out_path: str, assets_dir: str) -> None:
+    """将所有精灵表按 3x 最近邻放大拼成一张检查图，方便人工目检像素细节。"""
+    scale = 3
+    haru = Image.open(os.path.join(assets_dir, "haru_sheet.png"))
+    chuyi = Image.open(os.path.join(assets_dir, "chuyi_sheet.png"))
+    hp = Image.open(os.path.join(assets_dir, "haru_portrait.png"))
+    cp = Image.open(os.path.join(assets_dir, "chuyi_portrait.png"))
+    mouse = Image.open(os.path.join(assets_dir, "mouse_sheet.png"))
+    yarn = Image.open(os.path.join(assets_dir, "yarn_sheet.png"))
+    robo = Image.open(os.path.join(assets_dir, "robovac_sheet.png"))
+    props = Image.open(os.path.join(assets_dir, "props_sheet.png"))
+    items = Image.open(os.path.join(assets_dir, "items_sheet.png"))
+
+    canvas = Image.new("RGBA", (1800, 1280), hex_rgba("#2B303A"))
+    def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
+        up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
+        canvas.alpha_composite(up, (x, y))
+
+    paste_s(haru, 16, 16, 3)
+    paste_s(chuyi, 910, 16, 3)
+    paste_s(hp, 16, 900, 4)
+    paste_s(cp, 300, 900, 4)
+    paste_s(mouse, 590, 910, 3)
+    paste_s(yarn, 590, 1000, 3)
+    paste_s(robo, 590, 1100, 3)
+    paste_s(props, 1080, 910, 3)
+    paste_s(items, 1080, 1090, 4)
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    canvas.save(out_path)
+
+
+def main() -> None:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out_dir = os.path.join(root, "public", "assets", "sprites")
+    os.makedirs(out_dir, exist_ok=True)
+
+    assets = {
+        "haru_sheet.png": build_cat_sheet(draw_haru_frame),
+        "chuyi_sheet.png": build_cat_sheet(draw_chuyi_frame),
+        "haru_portrait.png": build_haru_portrait(),
+        "chuyi_portrait.png": build_chuyi_portrait(),
+        "mouse_sheet.png": build_mouse_sheet(),
+        "yarn_sheet.png": build_yarn_sheet(),
+        "robovac_sheet.png": build_robovac_sheet(),
+        "props_sheet.png": build_props_sheet(),
+        "items_sheet.png": build_items_sheet(),
+    }
+
+    for name, img in assets.items():
+        img.save(os.path.join(out_dir, name))
+        print(f"[sprites] generated {name} ({img.width}x{img.height})")
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "--preview":
+        make_preview(sys.argv[2], out_dir)
+        print(f"[sprites] preview saved to {sys.argv[2]}")
+
+
+if __name__ == "__main__":
+    main()

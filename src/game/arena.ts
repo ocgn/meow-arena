@@ -1,0 +1,116 @@
+/**
+ * 客厅竞技场障碍物布局与波次刷怪配置
+ */
+
+import type { EnemyKind, GameState, Obstacle } from './types';
+
+/** 装饰性地面物件位置（无碰撞，仅用于统一渲染层 Y-sort 与背景搭配） */
+export const ARENA_DECOR = {
+  catBed: { x: 64, y: 88 },
+  yarnProp: { x: 422, y: 224 },
+  rug: { x: 132, y: 108, w: 216, h: 100 },
+} as const;
+
+/** 预设可破坏纸箱刷新槽位（避开出生点中心 240,160 与猫爬架） */
+export const BOX_SLOTS = [
+  { x: 104, y: 118 },
+  { x: 376, y: 118 },
+  { x: 108, y: 212 },
+  { x: 372, y: 210 },
+] as const;
+
+/** 猫爬架固定坐标（右上区偏中，形成有趣掩体） */
+export const CAT_TOWER_POS = { x: 404, y: 92 } as const;
+
+/** 创建初始竞技场障碍物集合 */
+export function createInitialObstacles(nextId: () => number): Obstacle[] {
+  const list: Obstacle[] = [
+    {
+      id: nextId(),
+      kind: 'catTower',
+      x: CAT_TOWER_POS.x,
+      y: CAT_TOWER_POS.y,
+      halfW: 16,
+      halfH: 10,
+      hp: 9999,
+      maxHp: 9999,
+      flashTimer: 0,
+      destructible: false,
+    },
+  ];
+  for (const slot of BOX_SLOTS) {
+    list.push({
+      id: nextId(),
+      kind: 'box',
+      x: slot.x,
+      y: slot.y,
+      halfW: 13,
+      halfH: 9,
+      hp: 36,
+      maxHp: 36,
+      flashTimer: 0,
+      destructible: true,
+    });
+  }
+  return list;
+}
+
+/** 每两波补充空缺的可破坏纸箱，避免玩家离得太近直接卡住 */
+export function replenishBoxes(state: GameState): void {
+  const existingBoxes = state.obstacles.filter((o) => o.kind === 'box');
+  for (const slot of BOX_SLOTS) {
+    const occupied = existingBoxes.some((b) => Math.hypot(b.x - slot.x, b.y - slot.y) < 18);
+    if (occupied) continue;
+    const tooCloseToPlayer = Math.hypot(state.player.x - slot.x, state.player.y - slot.y) < 28;
+    if (tooCloseToPlayer) continue;
+    state.obstacles.push({
+      id: state.nextEntityId++,
+      kind: 'box',
+      x: slot.x,
+      y: slot.y,
+      halfW: 13,
+      halfH: 9,
+      hp: 36,
+      maxHp: 36,
+      flashTimer: 0,
+      destructible: true,
+    });
+  }
+}
+
+/** 敌方基础属性模板（随波次微幅缩放血量与得分） */
+export const ENEMY_TEMPLATES: Record<
+  EnemyKind,
+  { radius: number; hp: number; speed: number; damage: number; score: number }
+> = {
+  mouse: { radius: 8, hp: 30, speed: 56, damage: 9, score: 100 },
+  yarn: { radius: 10, hp: 52, speed: 40, damage: 12, score: 160 },
+  robovac: { radius: 13, hp: 96, speed: 34, damage: 16, score: 260 },
+};
+
+/** 生成指定波次的敌人队列（平滑递增曲线） */
+export function buildWaveQueue(wave: number): EnemyKind[] {
+  const queue: EnemyKind[] = [];
+  if (wave === 1) {
+    return ['mouse', 'mouse', 'mouse', 'yarn'];
+  }
+  if (wave === 2) {
+    return ['mouse', 'mouse', 'yarn', 'mouse', 'yarn', 'mouse'];
+  }
+  if (wave === 3) {
+    return ['mouse', 'yarn', 'robovac', 'mouse', 'mouse', 'yarn'];
+  }
+
+  const mouseCount = Math.min(10, 3 + Math.floor(wave * 1.1));
+  const yarnCount = Math.min(7, 1 + Math.floor(wave * 0.7));
+  const vacCount = Math.min(4, Math.floor((wave - 1) / 2));
+
+  // 交错入场，节奏更有层次
+  const maxLen = Math.max(mouseCount, yarnCount, vacCount);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < mouseCount) queue.push('mouse');
+    if (i < yarnCount) queue.push('yarn');
+    if (i < vacCount) queue.push('robovac');
+  }
+  return queue;
+}

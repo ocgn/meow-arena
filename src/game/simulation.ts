@@ -1,0 +1,1428 @@
+/**
+ * 《喵星竞技场（Meow Arena）》核心固定步长模拟引擎
+ *
+ * 严格与渲染层、DOM、Web Audio 解耦：
+ * - 全部状态集中保存在 GameState
+ * - 每帧由 tickGame(state, input, dt) 推进
+ * - 通过 audioEvents 与 particles/floatingTexts 向表现层输出事件
+ */
+
+import {
+  buildWaveQueue,
+  createInitialObstacles,
+  ENEMY_TEMPLATES,
+  replenishBoxes,
+} from './arena';
+import {
+  BENCH_REGEN_PER_SEC,
+  CAT_CONFIGS,
+  CATNIP_DURATION,
+  getPartnerCat,
+  SWAP_COOLDOWN,
+} from './characters';
+import {
+  circlesOverlap,
+  clamp,
+  clampToArena,
+  isCircleInArc,
+  resolveCircleObstacle,
+  separateCircles,
+} from './collision';
+import { nextRand, randRange } from './rng';
+import {
+  ARENA_BOUNDS,
+  type AudioEventType,
+  type CatId,
+  type Enemy,
+  type EnemyKind,
+  type GameState,
+  type HighScoreData,
+  type InputState,
+  type Obstacle,
+  type PickupKind,
+  type PlayerState,
+} from './types';
+
+/** 空输入快照（测试与标题画面默认复用） */
+export function createEmptyInput(): InputState {
+  return {
+    moveX: 0,
+    moveY: 0,
+    aimX: 300,
+    aimY: 160,
+    hasAim: false,
+    attackPressed: false,
+    attackHeld: false,
+    dodgePressed: false,
+    ultPressed: false,
+    swapPressed: false,
+  };
+}
+
+/** 创建初始角色状态 */
+function createInitialPlayer(startCat: CatId): PlayerState {
+  const haruCfg = CAT_CONFIGS.haru;
+  const chuyiCfg = CAT_CONFIGS.chuyi;
+  const activeCfg = CAT_CONFIGS[startCat];
+  return {
+    activeCat: startCat,
+    x: 240,
+    y: 160,
+    vx: 0,
+    vy: 0,
+    aimAngle: 0,
+    facing: 1,
+    radius: activeCfg.radius,
+    anim: 'idle',
+    animTime: 0,
+    comboStep: 0,
+    attackTimer: 0,
+    attackDuration: 0.22,
+    attackHitDone: false,
+    comboWindowTimer: 0,
+    attackBuffered: false,
+    dodgeTimer: 0,
+    dodgeCooldown: 0,
+    dodgeDirX: 1,
+    dodgeDirY: 0,
+    ultTimer: 0,
+    ultPulseCount: 0,
+    invulnTimer: 0,
+    hurtTimer: 0,
+    flashTimer: 0,
+    swapCooldown: 0,
+    catnipTimer: 0,
+    roster: {
+      haru: {
+        id: 'haru',
+        hp: haruCfg.maxHp,
+        maxHp: haruCfg.maxHp,
+        energy: 35,
+        maxEnergy: haruCfg.maxEnergy,
+        fainted: false,
+      },
+      chuyi: {
+        id: 'chuyi',
+        hp: chuyiCfg.maxHp,
+        maxHp: chuyiCfg.maxHp,
+        energy: 35,
+        maxEnergy: chuyiCfg.maxEnergy,
+        fainted: false,
+      },
+    },
+  };
+}
+
+/** 创建全新游戏世界状态（初始位于 title 界面） */
+export function createGameState(
+  highScore: HighScoreData = { bestScore: 0, bestWave: 0, bestCombo: 0 },
+  seed = 20261231,
+): GameState {
+  let idCounter = 1;
+  const state: GameState = {
+    phase: 'title',
+    selectedStartCat: 'haru',
+    time: 0,
+    player: createInitialPlayer('haru'),
+    enemies: [],
+    projectiles: [],
+    obstacles: createInitialObstacles(() => idCounter++),
+    pickups: [],
+    particles: [],
+    floatingTexts: [],
+    audioEvents: [],
+    wave: 1,
+    waveState: 'intro',
+    waveTimer: 1.1,
+    pendingSpawns: [],
+    spawnTimer: 0,
+    score: 0,
+    kills: 0,
+    combo: 0,
+    comboTimer: 0,
+    maxCombo: 0,
+    hitstopTimer: 0,
+    shakeTimer: 0,
+    shakeMagnitude: 0,
+    ultSpotlightTimer: 0,
+    bannerText: '',
+    bannerTimer: 0,
+    highScore: { ...highScore },
+    newBestScore: false,
+    nextEntityId: idCounter,
+    rngState: seed | 0,
+  };
+  return state;
+}
+
+/** 记录离散音效事件 */
+function emitAudio(state: GameState, type: AudioEventType, gain = 1): void {
+  state.audioEvents.push({ type, gain });
+}
+
+/** 添加像素伤害/提示跳字 */
+function addFloatingText(
+  state: GameState,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+  scale = 1,
+  life = 0.65,
+): void {
+  state.floatingTexts.push({
+    text,
+    x,
+    y,
+    vy: -26,
+    color,
+    life,
+    maxLife: life,
+    scale,
+  });
+}
+
+/** 触发屏幕震动 */
+function addShake(state: GameState, magnitude: number, duration: number): void {
+  if (magnitude >= state.shakeMagnitude || state.shakeTimer <= 0) {
+    state.shakeMagnitude = magnitude;
+    state.shakeTimer = Math.max(state.shakeTimer, duration);
+  }
+}
+
+/** 选择初始出战猫咪 */
+export function selectStartCat(state: GameState, catId: CatId): void {
+  state.selectedStartCat = catId;
+  state.player.activeCat = catId;
+  emitAudio(state, 'select', 0.85);
+}
+
+/** 正式开始一局新游戏 */
+export function startNewGame(state: GameState, catId?: CatId): void {
+  const chosen = catId ?? state.selectedStartCat;
+  state.selectedStartCat = chosen;
+  state.phase = 'playing';
+  state.time = 0;
+  state.nextEntityId = 1;
+  state.player = createInitialPlayer(chosen);
+  state.enemies = [];
+  state.projectiles = [];
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++);
+  state.pickups = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.wave = 1;
+  state.waveState = 'intro';
+  state.waveTimer = 1.05;
+  state.pendingSpawns = buildWaveQueue(1);
+  state.spawnTimer = 0.25;
+  state.score = 0;
+  state.kills = 0;
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.maxCombo = 0;
+  state.hitstopTimer = 0;
+  state.shakeTimer = 0;
+  state.shakeMagnitude = 0;
+  state.ultSpotlightTimer = 0;
+  state.bannerText = 'WAVE 1';
+  state.bannerTimer = 1.15;
+  state.newBestScore = false;
+  emitAudio(state, 'wave_start', 1);
+}
+
+/** 切换暂停状态 */
+export function togglePause(state: GameState): void {
+  if (state.phase === 'playing') {
+    state.phase = 'paused';
+  } else if (state.phase === 'paused') {
+    state.phase = 'playing';
+  }
+}
+
+/** 回到标题/选角画面 */
+export function returnToTitle(state: GameState): void {
+  state.phase = 'title';
+  state.enemies = [];
+  state.projectiles = [];
+  state.pickups = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.bannerTimer = 0;
+  state.hitstopTimer = 0;
+  state.shakeTimer = 0;
+  state.ultSpotlightTimer = 0;
+  state.player = createInitialPlayer(state.selectedStartCat);
+}
+
+/** 递增连击并刷新计时器 */
+function bumpCombo(state: GameState, amount = 1): void {
+  state.combo += amount;
+  state.comboTimer = 3.2;
+  if (state.combo > state.maxCombo) {
+    state.maxCombo = state.combo;
+  }
+}
+
+/** 给指定猫咪补充能量（受猫薄荷增益影响） */
+function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
+  const vital = state.player.roster[catId];
+  if (vital.fainted) return;
+  const mult = state.player.catnipTimer > 0 ? 1.5 : 1;
+  vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
+}
+
+/** 生成一批毛絮/火星粒子 */
+function spawnBurst(
+  state: GameState,
+  kind: 'spark' | 'fur_silver' | 'fur_gold' | 'wood_chip' | 'dust',
+  x: number,
+  y: number,
+  count: number,
+  color: string,
+  colorAlt?: string,
+  speedMin = 24,
+  speedMax = 88,
+): void {
+  for (let i = 0; i < count; i++) {
+    const angle = randRange(state, 0, Math.PI * 2);
+    const speed = randRange(state, speedMin, speedMax);
+    const maxLife = randRange(state, 0.22, 0.48);
+    state.particles.push({
+      kind,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (kind === 'wood_chip' ? 28 : 8),
+      size: randRange(state, 2, 4),
+      color: i % 2 === 0 || !colorAlt ? color : colorAlt,
+      angle,
+      life: maxLife,
+      maxLife,
+    });
+  }
+}
+
+/** 在指定位置生成掉落物 */
+export function spawnPickup(state: GameState, kind: PickupKind, x: number, y: number): void {
+  const clamped = { x, y, radius: 7 };
+  clampToArena(clamped);
+  state.pickups.push({
+    id: state.nextEntityId++,
+    kind,
+    x: clamped.x,
+    y: clamped.y,
+    bobPhase: randRange(state, 0, Math.PI * 2),
+    life: 16,
+  });
+}
+
+/** 对单个障碍物造成伤害（可破坏纸箱会裂开并在归零时炸裂掉落） */
+function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
+  if (!obs.destructible || obs.hp <= 0) return;
+  obs.hp -= damage;
+  obs.flashTimer = 0.09;
+  emitAudio(state, 'box_hit', 0.8);
+  spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
+
+  if (obs.hp <= 0) {
+    emitAudio(state, 'box_break', 1);
+    addShake(state, 2.5, 0.12);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 8, 12, '#A8733B', '#F0D2A2', 30, 105);
+    state.score += 50;
+    addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFE38E', 0.9, 0.6);
+
+    const roll = nextRand(state);
+    if (roll < 0.65) {
+      spawnPickup(state, 'fish', obs.x, obs.y);
+    } else if (roll < 0.85) {
+      spawnPickup(state, 'catnip', obs.x, obs.y);
+    } else {
+      spawnPickup(state, 'can', obs.x, obs.y);
+    }
+  }
+}
+
+/** 对敌人造成伤害、击退、顿帧与结算掉落 */
+function damageEnemy(
+  state: GameState,
+  enemy: Enemy,
+  damage: number,
+  knockX: number,
+  knockY: number,
+  stunDuration = 0.14,
+  isHeavy = false,
+): void {
+  if (enemy.hp <= 0) return;
+  const finalDmg = Math.max(1, Math.round(damage));
+  enemy.hp -= finalDmg;
+  enemy.flashTimer = 0.1;
+  enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration);
+  // 扫地机器人在重击下会打断蓄力
+  if (isHeavy && enemy.behavior === 'windup') {
+    enemy.behavior = 'recover';
+    enemy.behaviorTimer = 0.45;
+  }
+
+  const kbScale = enemy.kind === 'robovac' ? 0.45 : enemy.kind === 'yarn' ? 0.85 : 1.0;
+  enemy.vx += knockX * kbScale;
+  enemy.vy += knockY * kbScale;
+
+  bumpCombo(state, 1);
+  addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
+  emitAudio(state, 'hit_enemy', isHeavy ? 1.0 : 0.78);
+
+  const color = isHeavy ? '#FFE066' : '#FFFFFF';
+  addFloatingText(
+    state,
+    String(finalDmg),
+    enemy.x + randRange(state, -5, 5),
+    enemy.y - 16,
+    color,
+    isHeavy ? 1.25 : 1.0,
+    0.58,
+  );
+
+  if (state.player.activeCat === 'haru') {
+    spawnBurst(state, 'fur_silver', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#DCE2EA', '#6E7782', 28, 92);
+  } else {
+    spawnBurst(state, 'fur_gold', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#F4ECE0', '#E6B873', 28, 92);
+  }
+
+  if (enemy.hp <= 0) {
+    state.kills += 1;
+    const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
+    const gained = Math.round(enemy.scoreValue * comboBonus);
+    state.score += gained;
+    emitAudio(state, 'enemy_ko', 0.95);
+    addShake(state, isHeavy ? 4.2 : 2.6, 0.14);
+    spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
+
+    // 敌人掉落逻辑
+    const dropChance = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
+    if (nextRand(state) < dropChance) {
+      const r = nextRand(state);
+      if (enemy.kind === 'robovac' && r < 0.4) {
+        spawnPickup(state, 'can', enemy.x, enemy.y);
+      } else if (r < 0.72) {
+        spawnPickup(state, 'fish', enemy.x, enemy.y);
+      } else {
+        spawnPickup(state, 'catnip', enemy.x, enemy.y);
+      }
+    }
+  }
+}
+
+/** 生成一只指定类型敌人（沿竞技场边缘安全入场） */
+export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: number; y: number }): Enemy {
+  const tpl = ENEMY_TEMPLATES[kind];
+  const waveScale = 1 + (state.wave - 1) * 0.12;
+
+  let x = customPos?.x ?? ARENA_BOUNDS.left + 20;
+  let y = customPos?.y ?? 150;
+  if (!customPos) {
+    // 避开玩家附近，从左/右/下三侧边缘入场
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const side = Math.floor(nextRand(state) * 3);
+      if (side === 0) {
+        x = ARENA_BOUNDS.left + 16;
+        y = randRange(state, ARENA_BOUNDS.top + 18, ARENA_BOUNDS.bottom - 18);
+      } else if (side === 1) {
+        x = ARENA_BOUNDS.right - 16;
+        y = randRange(state, ARENA_BOUNDS.top + 18, ARENA_BOUNDS.bottom - 18);
+      } else {
+        x = randRange(state, ARENA_BOUNDS.left + 32, ARENA_BOUNDS.right - 32);
+        y = ARENA_BOUNDS.bottom - 16;
+      }
+      if (Math.hypot(x - state.player.x, y - state.player.y) > 88) break;
+    }
+  }
+
+  const maxHp = Math.round(tpl.hp * waveScale);
+  const enemy: Enemy = {
+    id: state.nextEntityId++,
+    kind,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    radius: tpl.radius,
+    hp: maxHp,
+    maxHp,
+    speed: tpl.speed * (1 + Math.min(0.32, (state.wave - 1) * 0.03)),
+    damage: tpl.damage,
+    scoreValue: tpl.score,
+    facing: x > state.player.x ? -1 : 1,
+    behavior: 'chase',
+    behaviorTimer: randRange(state, 1.0, 2.0),
+    dashDirX: 0,
+    dashDirY: 0,
+    animTime: randRange(state, 0, 1),
+    flashTimer: 0,
+    stunTimer: 0,
+    attackCooldown: randRange(state, 0.7, 1.3),
+    telegraphAngle: 0,
+  };
+  state.enemies.push(enemy);
+  spawnBurst(state, 'dust', x, y, 6, '#DCD4C8', '#A69D8E', 14, 42);
+  return enemy;
+}
+
+/** 发起玩家三段连招的下一段 */
+function beginComboAttack(state: GameState): void {
+  const p = state.player;
+  const cfg = CAT_CONFIGS[p.activeCat];
+  const nextStep: 1 | 2 | 3 =
+    p.comboWindowTimer > 0 && p.comboStep > 0 && p.comboStep < 3
+      ? ((p.comboStep + 1) as 1 | 2 | 3)
+      : 1;
+  const haste = p.catnipTimer > 0 ? 0.78 : 1.0;
+
+  p.comboStep = nextStep;
+  p.attackDuration = cfg.comboDuration[nextStep - 1] * haste;
+  p.attackTimer = p.attackDuration;
+  p.attackHitDone = false;
+  p.comboWindowTimer = 0.56;
+  p.attackBuffered = false;
+  p.anim = 'attack';
+  p.animTime = 0;
+
+  // 轻微突进惯性，近战打击感更干脆
+  const lunge = p.activeCat === 'haru' ? (nextStep === 3 ? 130 : 62) : nextStep === 3 ? 52 : 34;
+  p.vx += Math.cos(p.aimAngle) * lunge;
+  p.vy += Math.sin(p.aimAngle) * lunge;
+}
+
+/** 触发当前段位的近战爪痕或法战毛球弹 */
+function executeAttackHit(state: GameState): void {
+  const p = state.player;
+  const cfg = CAT_CONFIGS[p.activeCat];
+  const stepIdx = Math.max(0, p.comboStep - 1) as 0 | 1 | 2;
+  const baseDmg = cfg.comboDamage[stepIdx] * (p.catnipTimer > 0 ? 1.25 : 1);
+  const range = cfg.comboRange[stepIdx];
+  const angle = p.aimAngle;
+
+  if (p.activeCat === 'haru') {
+    const isKick = p.comboStep === 3;
+    emitAudio(state, isKick ? 'kick_haru' : 'slash_haru', 1);
+
+    // 爪痕/黑爪踢击特效
+    if (isKick) {
+      state.particles.push({
+        kind: 'kick_ring',
+        x: p.x + Math.cos(angle) * 20,
+        y: p.y - 4 + Math.sin(angle) * 14,
+        vx: Math.cos(angle) * 28,
+        vy: Math.sin(angle) * 28,
+        size: 26,
+        color: '#DCE2EA',
+        colorAlt: '#232934',
+        angle,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      addShake(state, 4.2, 0.14);
+    } else {
+      state.particles.push({
+        kind: 'slash',
+        x: p.x + Math.cos(angle) * 18,
+        y: p.y - 6 + Math.sin(angle) * 14,
+        vx: 0,
+        vy: 0,
+        size: stepIdx === 1 ? 24 : 21,
+        color: '#F2F4F7',
+        colorAlt: '#8EA6C2',
+        angle,
+        life: 0.18,
+        maxLife: 0.18,
+      });
+    }
+
+    const spread = isKick ? 1.38 : 1.15;
+    let hitAny = false;
+    for (const enemy of state.enemies) {
+      if (isCircleInArc(p.x, p.y, angle, range, spread, enemy.x, enemy.y, enemy.radius)) {
+        const kb = isKick ? 235 : 105;
+        damageEnemy(
+          state,
+          enemy,
+          baseDmg,
+          Math.cos(angle) * kb,
+          Math.sin(angle) * kb,
+          isKick ? 0.36 : 0.16,
+          isKick,
+        );
+        hitAny = true;
+      }
+    }
+    for (const obs of state.obstacles) {
+      if (
+        obs.destructible &&
+        isCircleInArc(p.x, p.y, angle, range, spread, obs.x, obs.y, Math.max(obs.halfW, obs.halfH))
+      ) {
+        damageObstacle(state, obs, baseDmg);
+      }
+    }
+    if (hitAny) {
+      state.hitstopTimer = Math.max(state.hitstopTimer, isKick ? 0.065 : 0.032);
+    }
+  } else {
+    // Chuyi：短距金爪挥击 + 金色星火 / 甩尾毛球弹
+    const isStarball = p.comboStep === 3;
+    emitAudio(state, isStarball ? 'star_chuyi' : 'slash_chuyi', 1);
+
+    state.particles.push({
+      kind: 'slash',
+      x: p.x + Math.cos(angle) * 15,
+      y: p.y - 6 + Math.sin(angle) * 12,
+      vx: 0,
+      vy: 0,
+      size: isStarball ? 22 : 17,
+      color: '#FAF5EC',
+      colorAlt: '#E6B873',
+      angle,
+      life: 0.16,
+      maxLife: 0.16,
+    });
+
+    // 近身防贴脸挥爪
+    for (const enemy of state.enemies) {
+      if (isCircleInArc(p.x, p.y, angle, range, 1.0, enemy.x, enemy.y, enemy.radius)) {
+        damageEnemy(
+          state,
+          enemy,
+          baseDmg * 0.55,
+          Math.cos(angle) * 70,
+          Math.sin(angle) * 70,
+          0.12,
+          false,
+        );
+      }
+    }
+
+    if (p.comboStep === 1) {
+      spawnProjectile(state, 'chuyi', 'spark', angle, 215, baseDmg, 62, 0.72, 1, 5);
+    } else if (p.comboStep === 2) {
+      spawnProjectile(state, 'chuyi', 'spark', angle - 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5);
+      spawnProjectile(state, 'chuyi', 'spark', angle + 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5);
+    } else {
+      spawnProjectile(state, 'chuyi', 'starball', angle, 200, baseDmg, 145, 0.95, 3, 9);
+      addShake(state, 2.2, 0.1);
+    }
+  }
+}
+
+/** 发射一枚玩家投射物 */
+function spawnProjectile(
+  state: GameState,
+  ownerCat: CatId,
+  kind: 'spark' | 'starball' | 'roarwave',
+  angle: number,
+  speed: number,
+  damage: number,
+  knockback: number,
+  maxLife: number,
+  pierceLeft: number,
+  radius: number,
+): void {
+  const p = state.player;
+  state.projectiles.push({
+    id: state.nextEntityId++,
+    ownerCat,
+    kind,
+    x: p.x + Math.cos(angle) * 14,
+    y: p.y - 6 + Math.sin(angle) * 10,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    angle,
+    radius,
+    damage,
+    knockback,
+    life: maxLife,
+    maxLife,
+    pierceLeft,
+    hitEnemyIds: [],
+    hitObstacleIds: [],
+  });
+}
+
+/** 释放当前出战猫咪的专属大招（Q） */
+function castUltimate(state: GameState): void {
+  const p = state.player;
+  const vital = p.roster[p.activeCat];
+  const cfg = CAT_CONFIGS[p.activeCat];
+  if (vital.energy < vital.maxEnergy || p.ultTimer > 0) return;
+
+  vital.energy = 0;
+  p.ultTimer = cfg.ultDuration;
+  p.ultPulseCount = 0;
+  p.dodgeTimer = 0;
+  p.attackTimer = 0;
+  p.invulnTimer = Math.max(p.invulnTimer, cfg.ultDuration + 0.18);
+  p.anim = 'ult';
+  p.animTime = 0;
+  state.ultSpotlightTimer = cfg.ultDuration + 0.08;
+
+  if (p.activeCat === 'haru') {
+    state.bannerText = '银霜震地重拍!';
+    state.bannerTimer = 0.85;
+    p.vx += Math.cos(p.aimAngle) * 65;
+    p.vy += Math.sin(p.aimAngle) * 65;
+  } else {
+    state.bannerText = '狮鬃咆哮波!';
+    state.bannerTimer = 0.9;
+  }
+}
+
+/** 更新大招演出与多段判定 */
+function updateUltimate(state: GameState, dt: number): void {
+  const p = state.player;
+  p.ultTimer -= dt;
+  const elapsed = CAT_CONFIGS[p.activeCat].ultDuration - p.ultTimer;
+
+  if (p.activeCat === 'haru') {
+    // 跃起蓄力 0.22s 后以双黑爪重踏震地
+    if (p.ultPulseCount === 0 && elapsed >= 0.22) {
+      p.ultPulseCount = 1;
+      emitAudio(state, 'slam_haru', 1);
+      addShake(state, 7.0, 0.28);
+      state.hitstopTimer = 0.085;
+      state.particles.push({
+        kind: 'slam_ring',
+        x: p.x,
+        y: p.y + 2,
+        vx: 0,
+        vy: 0,
+        size: 74,
+        color: '#DCE2EA',
+        colorAlt: '#232934',
+        angle: 0,
+        life: 0.42,
+        maxLife: 0.42,
+      });
+      spawnBurst(state, 'fur_silver', p.x, p.y - 4, 16, '#F2F4F7', '#4A525D', 45, 130);
+
+      for (const enemy of state.enemies) {
+        const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
+        if (d <= 76 + enemy.radius) {
+          const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+          damageEnemy(state, enemy, 70, Math.cos(ang) * 260, Math.sin(ang) * 260, 0.58, true);
+        }
+      }
+      for (const obs of state.obstacles) {
+        if (obs.destructible && Math.hypot(obs.x - p.x, obs.y - p.y) <= 78) {
+          damageObstacle(state, obs, 40);
+        }
+      }
+    }
+  } else {
+    // Chuyi：大张嘴三连发扇形金色狮吼声波
+    const triggers = [0.08, 0.25, 0.42];
+    if (p.ultPulseCount < triggers.length && elapsed >= triggers[p.ultPulseCount]) {
+      const idx = p.ultPulseCount;
+      p.ultPulseCount += 1;
+      if (idx === 0) emitAudio(state, 'roar_chuyi', 1);
+      addShake(state, 4.6, 0.16);
+      state.particles.push({
+        kind: 'roar_arc',
+        x: p.x + Math.cos(p.aimAngle) * 16,
+        y: p.y - 8 + Math.sin(p.aimAngle) * 12,
+        vx: Math.cos(p.aimAngle) * 180,
+        vy: Math.sin(p.aimAngle) * 180,
+        size: 36 + idx * 10,
+        color: '#FAF5EC',
+        colorAlt: '#E6B873',
+        angle: p.aimAngle,
+        life: 0.44,
+        maxLife: 0.44,
+      });
+      spawnBurst(state, 'fur_gold', p.x + Math.cos(p.aimAngle) * 12, p.y - 8, 8, '#FAF5EC', '#E6B873', 55, 135);
+
+      // 发射穿刺声波判定弹体
+      for (const offset of [-0.28, 0, 0.28]) {
+        spawnProjectile(
+          state,
+          'chuyi',
+          'roarwave',
+          p.aimAngle + offset,
+          235,
+          26,
+          175,
+          0.56,
+          8,
+          14,
+        );
+      }
+    }
+  }
+
+  if (p.ultTimer <= 0) {
+    p.ultTimer = 0;
+  }
+}
+
+/** 切换出战猫并触发入场援护技（E/Tab 或伙伴濒危自动接力） */
+export function triggerCatSwap(state: GameState, forced = false): boolean {
+  const p = state.player;
+  const partnerId = getPartnerCat(p.activeCat);
+  const partnerVital = p.roster[partnerId];
+  if (partnerVital.fainted) return false;
+  if (!forced && (p.swapCooldown > 0 || p.ultTimer > 0)) return false;
+
+  p.activeCat = partnerId;
+  p.radius = CAT_CONFIGS[partnerId].radius;
+  p.swapCooldown = SWAP_COOLDOWN;
+  p.attackTimer = 0;
+  p.dodgeTimer = 0;
+  p.hurtTimer = 0;
+  p.comboStep = 0;
+  p.invulnTimer = Math.max(p.invulnTimer, forced ? 0.9 : 0.42);
+  p.flashTimer = 0.14;
+  emitAudio(state, 'swap', 1);
+
+  if (partnerId === 'haru') {
+    state.bannerText = forced ? 'Haru 救场重砸!' : 'Haru 援护登场!';
+    state.bannerTimer = 0.9;
+    state.particles.push({
+      kind: 'slam_ring',
+      x: p.x,
+      y: p.y + 2,
+      vx: 0,
+      vy: 0,
+      size: 48,
+      color: '#DCE2EA',
+      colorAlt: '#232934',
+      angle: 0,
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    spawnBurst(state, 'fur_silver', p.x, p.y - 6, 12, '#F2F4F7', '#6E7782', 35, 105);
+    for (const enemy of state.enemies) {
+      const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
+      if (d <= 52 + enemy.radius) {
+        const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+        damageEnemy(state, enemy, 24, Math.cos(ang) * 195, Math.sin(ang) * 195, 0.35, true);
+      }
+    }
+    addShake(state, 3.6, 0.16);
+  } else {
+    state.bannerText = forced ? 'Chuyi 救场疾驰!' : 'Chuyi 援护登场!';
+    state.bannerTimer = 0.9;
+    spawnBurst(state, 'fur_gold', p.x, p.y - 6, 12, '#FAF5EC', '#C6833E', 35, 110);
+    for (const offset of [-0.36, 0, 0.36]) {
+      spawnProjectile(state, 'chuyi', 'spark', p.aimAngle + offset, 225, 15, 70, 0.72, 2, 6);
+    }
+    // 短暂疾步加持
+    p.catnipTimer = Math.max(p.catnipTimer, 1.8);
+  }
+  return true;
+}
+
+/** 玩家受击处理 */
+function damagePlayer(state: GameState, damage: number, fromX: number, fromY: number): void {
+  const p = state.player;
+  if (p.invulnTimer > 0 || state.phase !== 'playing') return;
+
+  const vital = p.roster[p.activeCat];
+  const cfg = CAT_CONFIGS[p.activeCat];
+  vital.hp = Math.max(0, vital.hp - damage);
+  p.invulnTimer = 0.62;
+  p.hurtTimer = 0.2;
+  p.flashTimer = 0.16;
+  p.attackTimer = 0;
+
+  // 清零当前连击，保持紧张感
+  state.combo = 0;
+  state.comboTimer = 0;
+
+  const ang = Math.atan2(p.y - fromY, p.x - fromX);
+  const kb = 140 * (1 - cfg.knockbackResist);
+  p.vx += Math.cos(ang) * kb;
+  p.vy += Math.sin(ang) * kb;
+
+  emitAudio(state, 'player_hurt', 1);
+  addShake(state, 4.5, 0.18);
+  addFloatingText(state, `-${damage}`, p.x, p.y - 20, '#FF7B7B', 1.15, 0.65);
+
+  if (vital.hp <= 0) {
+    vital.fainted = true;
+    // 若另一只猫仍健康，自动接力救场
+    if (triggerCatSwap(state, true)) {
+      return;
+    }
+    // 双猫皆倒下，结算并更新本地最高纪录
+    state.phase = 'gameover';
+    state.bannerText = '';
+    emitAudio(state, 'gameover', 1);
+    if (state.score > state.highScore.bestScore) {
+      state.highScore.bestScore = state.score;
+      state.newBestScore = true;
+    }
+    if (state.wave > state.highScore.bestWave) {
+      state.highScore.bestWave = state.wave;
+    }
+    if (state.maxCombo > state.highScore.bestCombo) {
+      state.highScore.bestCombo = state.maxCombo;
+    }
+  }
+}
+
+/** 更新玩家移动、攻击、闪避、大招与切换 */
+function updatePlayer(state: GameState, input: InputState, dt: number): void {
+  const p = state.player;
+  const cfg = CAT_CONFIGS[p.activeCat];
+
+  // 离场伙伴缓缓回血
+  const partnerId = getPartnerCat(p.activeCat);
+  const partnerVital = p.roster[partnerId];
+  if (!partnerVital.fainted && partnerVital.hp < partnerVital.maxHp) {
+    partnerVital.hp = Math.min(partnerVital.maxHp, partnerVital.hp + BENCH_REGEN_PER_SEC * dt);
+  }
+
+  // 计时器递减
+  p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+  p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+  p.flashTimer = Math.max(0, p.flashTimer - dt);
+  p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
+  p.swapCooldown = Math.max(0, p.swapCooldown - dt);
+  p.comboWindowTimer = Math.max(0, p.comboWindowTimer - dt);
+  p.catnipTimer = Math.max(0, p.catnipTimer - dt);
+
+  if (p.comboWindowTimer <= 0 && p.attackTimer <= 0) {
+    p.comboStep = 0;
+  }
+
+  // 更新瞄准方向（鼠标优先，无鼠标时跟随移动向量）
+  const moveLen = Math.hypot(input.moveX, input.moveY);
+  const mx = moveLen > 0.01 ? input.moveX / moveLen : 0;
+  const my = moveLen > 0.01 ? input.moveY / moveLen : 0;
+
+  if (input.hasAim) {
+    p.aimAngle = Math.atan2(input.aimY - (p.y - 6), input.aimX - p.x);
+  } else if (moveLen > 0.1) {
+    p.aimAngle = Math.atan2(my, mx);
+  }
+  if (Math.cos(p.aimAngle) < -0.05) p.facing = -1;
+  else if (Math.cos(p.aimAngle) > 0.05) p.facing = 1;
+
+  // 切换援护（E / Tab）
+  if (input.swapPressed) {
+    triggerCatSwap(state, false);
+  }
+
+  // 释放专属大招（Q）
+  if (input.ultPressed) {
+    castUltimate(state);
+  }
+
+  if (p.ultTimer > 0) {
+    updateUltimate(state, dt);
+    p.vx *= Math.pow(0.08, dt);
+    p.vy *= Math.pow(0.08, dt);
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    resolvePlayerCollisions(state);
+    p.anim = 'ult';
+    p.animTime += dt;
+    return;
+  }
+
+  // 闪避输入（Space / 右键）
+  if (input.dodgePressed && p.dodgeTimer <= 0 && p.dodgeCooldown <= 0) {
+    const dx = moveLen > 0.05 ? mx : Math.cos(p.aimAngle);
+    const dy = moveLen > 0.05 ? my : Math.sin(p.aimAngle);
+    p.dodgeDirX = dx;
+    p.dodgeDirY = dy;
+    p.dodgeTimer = cfg.dodgeDuration;
+    p.dodgeCooldown = cfg.dodgeCooldown;
+    p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames);
+    p.attackTimer = 0;
+    p.anim = 'dodge';
+    p.animTime = 0;
+    emitAudio(state, 'dodge', 0.9);
+    spawnBurst(state, 'dust', p.x, p.y + 2, 5, '#E4D8C6', '#AFA494', 18, 52);
+  }
+
+  if (p.dodgeTimer > 0) {
+    p.dodgeTimer -= dt;
+    p.vx = p.dodgeDirX * cfg.dodgeSpeed;
+    p.vy = p.dodgeDirY * cfg.dodgeSpeed;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    // 生成像素残影
+    if (nextRand(state) < 0.72) {
+      state.particles.push({
+        kind: 'afterimage',
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 1,
+        color: p.activeCat === 'haru' ? '#B8C1CC' : '#E6B873',
+        angle: 0,
+        life: 0.16,
+        maxLife: 0.16,
+        catId: p.activeCat,
+        anim: 'dodge',
+        animTime: p.animTime,
+        facing: p.facing,
+      });
+    }
+    resolvePlayerCollisions(state);
+    p.anim = 'dodge';
+    p.animTime += dt;
+    return;
+  }
+
+  // 攻击输入缓冲
+  if (input.attackPressed || (input.attackHeld && p.attackTimer <= 0.03)) {
+    if (p.attackTimer <= 0) {
+      beginComboAttack(state);
+    } else if (p.attackTimer < p.attackDuration * 0.6) {
+      p.attackBuffered = true;
+    }
+  }
+
+  // 正常移动速度计算
+  const speedBoost = p.catnipTimer > 0 ? 1.26 : 1.0;
+  const moveFactor = p.attackTimer > 0 ? 0.42 : 1.0;
+  const targetVx = mx * cfg.moveSpeed * speedBoost * moveFactor;
+  const targetVy = my * cfg.moveSpeed * speedBoost * moveFactor;
+  const accel = 1 - Math.exp(-16 * dt);
+  p.vx += (targetVx - p.vx) * accel;
+  p.vy += (targetVy - p.vy) * accel;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  resolvePlayerCollisions(state);
+
+  // 更新攻击状态
+  if (p.attackTimer > 0) {
+    p.attackTimer -= dt;
+    const progress = 1 - p.attackTimer / p.attackDuration;
+    if (!p.attackHitDone && progress >= 0.34) {
+      p.attackHitDone = true;
+      executeAttackHit(state);
+    }
+    if (p.attackTimer <= 0) {
+      p.attackTimer = 0;
+      if (p.attackBuffered || input.attackHeld) {
+        beginComboAttack(state);
+      }
+    }
+  }
+
+  // 选择当前动画状态
+  if (p.hurtTimer > 0) {
+    p.anim = 'hurt';
+  } else if (p.attackTimer > 0) {
+    p.anim = 'attack';
+  } else if (state.waveState === 'clear') {
+    p.anim = 'victory';
+  } else if (moveLen > 0.08) {
+    p.anim = 'run';
+  } else {
+    p.anim = 'idle';
+  }
+  p.animTime += dt;
+}
+
+/** 玩家与墙体、障碍物碰撞修正 */
+function resolvePlayerCollisions(state: GameState): void {
+  const p = state.player;
+  for (const obs of state.obstacles) {
+    const push = resolveCircleObstacle(p.x, p.y, p.radius, obs);
+    if (push) {
+      p.x += push.x;
+      p.y += push.y;
+    }
+  }
+  clampToArena(p);
+}
+
+/** 更新敌人 AI、攻击预警、冲刺与碰撞 */
+function updateEnemies(state: GameState, dt: number): void {
+  const p = state.player;
+
+  for (const e of state.enemies) {
+    e.animTime += dt;
+    e.flashTimer = Math.max(0, e.flashTimer - dt);
+    e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const nx = dx / d;
+    const ny = dy / d;
+
+    if (e.stunTimer > 0) {
+      e.stunTimer -= dt;
+      e.vx *= Math.pow(0.06, dt);
+      e.vy *= Math.pow(0.06, dt);
+    } else if (e.behavior === 'windup') {
+      e.behaviorTimer -= dt;
+      e.vx *= Math.pow(0.04, dt);
+      e.vy *= Math.pow(0.04, dt);
+      if (e.kind !== 'robovac') {
+        e.telegraphAngle = Math.atan2(dy, dx);
+        e.dashDirX = Math.cos(e.telegraphAngle);
+        e.dashDirY = Math.sin(e.telegraphAngle);
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'dash';
+        e.behaviorTimer = e.kind === 'robovac' ? 0.72 : e.kind === 'yarn' ? 0.42 : 0.28;
+        const dashSpeed = e.kind === 'robovac' ? 196 : e.kind === 'yarn' ? 124 : 148;
+        e.vx = e.dashDirX * dashSpeed;
+        e.vy = e.dashDirY * dashSpeed;
+        spawnBurst(state, 'dust', e.x, e.y + 4, 4, '#DFD7C8', '#A69D8E', 14, 44);
+      }
+    } else if (e.behavior === 'dash') {
+      e.behaviorTimer -= dt;
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'recover';
+        e.behaviorTimer = e.kind === 'robovac' ? 0.85 : 0.36;
+      }
+    } else if (e.behavior === 'recover') {
+      e.behaviorTimer -= dt;
+      e.vx *= Math.pow(0.06, dt);
+      e.vy *= Math.pow(0.06, dt);
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'chase';
+        e.attackCooldown = e.kind === 'robovac' ? 1.5 : 1.05;
+      }
+    } else {
+      // chase 追击态
+      const wobble = e.kind === 'yarn' ? Math.sin(e.animTime * 9 + e.id) * 18 : 0;
+      const targetVx = nx * e.speed - ny * wobble;
+      const targetVy = ny * e.speed + nx * wobble;
+      const blend = 1 - Math.exp(-8 * dt);
+      e.vx += (targetVx - e.vx) * blend;
+      e.vy += (targetVy - e.vy) * blend;
+
+      if (e.attackCooldown <= 0) {
+        if (e.kind === 'robovac' && d < 165) {
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.65;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+          emitAudio(state, 'robovac_warn', 0.9);
+        } else if (e.kind === 'yarn' && d < 82) {
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.34;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+        } else if (e.kind === 'mouse' && d < 68) {
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.22;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+        }
+      }
+    }
+
+    if (e.vx < -4) e.facing = -1;
+    else if (e.vx > 4) e.facing = 1;
+
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+
+    // 撞到障碍物处理（扫地机器人冲刺会撞裂纸箱并反弹）
+    for (const obs of state.obstacles) {
+      const push = resolveCircleObstacle(e.x, e.y, e.radius, obs);
+      if (push) {
+        e.x += push.x;
+        e.y += push.y;
+        if (e.kind === 'robovac' && e.behavior === 'dash') {
+          if (obs.destructible) damageObstacle(state, obs, 24);
+          e.behavior = 'recover';
+          e.behaviorTimer = 0.72;
+          e.vx *= -0.25;
+          e.vy *= -0.25;
+          addShake(state, 3.0, 0.12);
+          spawnBurst(state, 'spark', e.x, e.y, 6, '#6CE5FF', '#FFFFFF', 30, 88);
+        }
+      }
+    }
+
+    const hitWall = clampToArena(e);
+    if (hitWall && e.kind === 'robovac' && e.behavior === 'dash') {
+      e.behavior = 'recover';
+      e.behaviorTimer = 0.75;
+      e.vx *= -0.25;
+      e.vy *= -0.25;
+      addShake(state, 2.8, 0.12);
+      spawnBurst(state, 'spark', e.x, e.y, 7, '#6CE5FF', '#FFFFFF', 28, 92);
+    }
+
+    // 与玩家接触伤害
+    if (circlesOverlap(p.x, p.y, p.radius - 1, e.x, e.y, e.radius - 1)) {
+      damagePlayer(state, e.damage, e.x, e.y);
+      separateCircles(p, e, 0.35);
+      clampToArena(p);
+      clampToArena(e);
+    }
+  }
+
+  // 敌人之间相互软分离，防止叠成一团
+  for (let i = 0; i < state.enemies.length; i++) {
+    for (let j = i + 1; j < state.enemies.length; j++) {
+      separateCircles(state.enemies[i], state.enemies[j], 0.5);
+    }
+  }
+
+  // 清理阵亡敌人与破碎障碍物
+  state.enemies = state.enemies.filter((e) => e.hp > 0);
+  state.obstacles = state.obstacles.filter((o) => !o.destructible || o.hp > 0);
+}
+
+/** 更新玩家投射物与碰撞 */
+function updateProjectiles(state: GameState, dt: number): void {
+  const survivors = [];
+  for (const proj of state.projectiles) {
+    proj.life -= dt;
+    proj.x += proj.vx * dt;
+    proj.y += proj.vy * dt;
+
+    // 边界检查（狮吼波可略微飞出边界更气派）
+    const pad = proj.kind === 'roarwave' ? 28 : 4;
+    if (
+      proj.life <= 0 ||
+      proj.x < ARENA_BOUNDS.left - pad ||
+      proj.x > ARENA_BOUNDS.right + pad ||
+      proj.y < ARENA_BOUNDS.top - pad ||
+      proj.y > ARENA_BOUNDS.bottom + pad
+    ) {
+      continue;
+    }
+
+    let consumed = false;
+
+    // 击中障碍物（狮吼波无视并震碎纸箱）
+    for (const obs of state.obstacles) {
+      if (proj.hitObstacleIds.includes(obs.id)) continue;
+      if (resolveCircleObstacle(proj.x, proj.y, proj.radius * 0.75, obs)) {
+        proj.hitObstacleIds.push(obs.id);
+        if (obs.destructible) {
+          damageObstacle(state, obs, proj.damage);
+        }
+        if (proj.kind !== 'roarwave') {
+          spawnBurst(state, 'spark', proj.x, proj.y, 4, '#FAF5EC', '#E6B873', 20, 62);
+          consumed = true;
+          break;
+        }
+      }
+    }
+    if (consumed) continue;
+
+    // 击中敌人
+    for (const enemy of state.enemies) {
+      if (enemy.hp <= 0 || proj.hitEnemyIds.includes(enemy.id)) continue;
+      if (circlesOverlap(proj.x, proj.y, proj.radius, enemy.x, enemy.y, enemy.radius)) {
+        proj.hitEnemyIds.push(enemy.id);
+        const dirLen = Math.hypot(proj.vx, proj.vy) || 1;
+        const kx = (proj.vx / dirLen) * proj.knockback;
+        const ky = (proj.vy / dirLen) * proj.knockback;
+        damageEnemy(
+          state,
+          enemy,
+          proj.damage,
+          kx,
+          ky,
+          proj.kind === 'roarwave' ? 0.34 : 0.14,
+          proj.kind !== 'spark',
+        );
+        proj.pierceLeft -= 1;
+        if (proj.pierceLeft <= 0) {
+          consumed = true;
+          break;
+        }
+      }
+    }
+
+    if (!consumed) survivors.push(proj);
+  }
+  state.projectiles = survivors;
+  state.enemies = state.enemies.filter((e) => e.hp > 0);
+  state.obstacles = state.obstacles.filter((o) => !o.destructible || o.hp > 0);
+}
+
+/** 更新掉落道具吸附与拾取 */
+function updatePickups(state: GameState, dt: number): void {
+  const p = state.player;
+  const vital = p.roster[p.activeCat];
+  const alive = [];
+
+  for (const item of state.pickups) {
+    item.life -= dt;
+    item.bobPhase += dt * 4.5;
+    if (item.life <= 0) continue;
+
+    const dx = p.x - item.x;
+    const dy = p.y - item.y;
+    const d = Math.hypot(dx, dy);
+
+    // 靠近自动轻微磁吸
+    if (d < 46 && d > 1) {
+      const pull = (1 - d / 46) * 140;
+      item.x += (dx / d) * pull * dt;
+      item.y += (dy / d) * pull * dt;
+    }
+
+    if (d <= p.radius + 10) {
+      if (item.kind === 'fish') {
+        const heal = 16;
+        vital.hp = Math.min(vital.maxHp, vital.hp + heal);
+        addEnergy(state, p.activeCat, 10);
+        state.score += 60;
+        emitAudio(state, 'pickup_fish', 0.9);
+        addFloatingText(state, `+${heal} HP`, item.x, item.y - 12, '#A8F088', 0.95, 0.7);
+      } else if (item.kind === 'catnip') {
+        p.catnipTimer = CATNIP_DURATION;
+        addEnergy(state, p.activeCat, 28);
+        state.score += 100;
+        emitAudio(state, 'pickup_catnip', 1);
+        addFloatingText(state, '猫薄荷狂暴!', item.x, item.y - 14, '#7FF58F', 1.05, 0.95);
+        spawnBurst(state, 'spark', p.x, p.y - 8, 10, '#A8F088', '#FFFFFF', 28, 86);
+      } else {
+        // 金枪鱼罐头：大回血并同时抚慰离场伙伴
+        vital.hp = Math.min(vital.maxHp, vital.hp + 38);
+        const partner = p.roster[getPartnerCat(p.activeCat)];
+        if (!partner.fainted) {
+          partner.hp = Math.min(partner.maxHp, partner.hp + 20);
+        }
+        addEnergy(state, p.activeCat, 24);
+        state.score += 150;
+        emitAudio(state, 'pickup_can', 1);
+        addFloatingText(state, '大罐头 +38!', item.x, item.y - 14, '#FFD56B', 1.1, 0.95);
+      }
+      continue;
+    }
+
+    alive.push(item);
+  }
+  state.pickups = alive;
+}
+
+/** 更新粒子、跳字与障碍物闪白 */
+function updateEffects(state: GameState, dt: number): void {
+  for (const obs of state.obstacles) {
+    obs.flashTimer = Math.max(0, obs.flashTimer - dt);
+  }
+
+  state.particles = state.particles.filter((pt) => {
+    pt.life -= dt;
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    if (pt.kind === 'wood_chip' || pt.kind === 'fur_silver' || pt.kind === 'fur_gold') {
+      pt.vy += 120 * dt;
+    } else {
+      pt.vx *= Math.pow(0.25, dt);
+      pt.vy *= Math.pow(0.25, dt);
+    }
+    return pt.life > 0;
+  });
+
+  state.floatingTexts = state.floatingTexts.filter((ft) => {
+    ft.life -= dt;
+    ft.y += ft.vy * dt;
+    ft.vy *= Math.pow(0.35, dt);
+    return ft.life > 0;
+  });
+}
+
+/** 推进波次状态机 */
+function updateWaves(state: GameState, dt: number): void {
+  if (state.waveState === 'intro') {
+    state.waveTimer -= dt;
+    if (state.waveTimer <= 0) {
+      state.waveState = 'fighting';
+      state.spawnTimer = 0.05;
+    }
+    return;
+  }
+
+  if (state.waveState === 'fighting') {
+    if (state.pendingSpawns.length > 0) {
+      state.spawnTimer -= dt;
+      const cap = Math.min(9, 4 + Math.floor(state.wave * 0.8));
+      if (state.spawnTimer <= 0 && state.enemies.length < cap) {
+        const nextKind = state.pendingSpawns.shift()!;
+        spawnEnemy(state, nextKind);
+        state.spawnTimer = Math.max(0.42, 0.95 - state.wave * 0.04);
+      }
+    } else if (state.enemies.length === 0) {
+      state.waveState = 'clear';
+      state.waveTimer = 1.65;
+      state.score += state.wave * 150;
+      const vital = state.player.roster[state.player.activeCat];
+      vital.hp = Math.min(vital.maxHp, vital.hp + 15);
+      state.bannerText = `WAVE ${state.wave} CLEAR!`;
+      state.bannerTimer = 1.4;
+      emitAudio(state, 'wave_clear', 1);
+    }
+    return;
+  }
+
+  if (state.waveState === 'clear') {
+    state.waveTimer -= dt;
+    if (state.waveTimer <= 0) {
+      state.wave += 1;
+      if (state.wave % 2 === 1) {
+        replenishBoxes(state);
+      }
+      state.pendingSpawns = buildWaveQueue(state.wave);
+      state.waveState = 'intro';
+      state.waveTimer = 1.05;
+      state.bannerText = `WAVE ${state.wave}`;
+      state.bannerTimer = 1.15;
+      emitAudio(state, 'wave_start', 1);
+    }
+  }
+}
+
+/**
+ * 推进游戏世界一帧（纯函数风格就地更新 state）
+ * @param state 游戏状态
+ * @param input 本帧输入快照
+ * @param rawDt 帧间隔（秒），内部钳制到 0.05s 防止切屏爆炸
+ */
+export function tickGame(state: GameState, input: InputState, rawDt: number): void {
+  const dt = clamp(rawDt, 0, 0.05);
+  state.time += dt;
+
+  // 标题与结算界面保留轻微待机动画
+  if (state.phase === 'title') {
+    state.player.anim = 'idle';
+    state.player.animTime += dt;
+    return;
+  }
+  if (state.phase === 'paused' || state.phase === 'gameover') {
+    updateEffects(state, dt * 0.5);
+    return;
+  }
+
+  state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+  if (state.shakeTimer <= 0) state.shakeMagnitude = 0;
+  state.ultSpotlightTimer = Math.max(0, state.ultSpotlightTimer - dt);
+  state.bannerTimer = Math.max(0, state.bannerTimer - dt);
+
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) state.combo = 0;
+  }
+
+  // 命中顿帧（仍缓慢更新震动/粒子让打击更有分量）
+  if (state.hitstopTimer > 0) {
+    state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+    return;
+  }
+
+  updatePlayer(state, input, dt);
+  updateProjectiles(state, dt);
+  updateEnemies(state, dt);
+  updatePickups(state, dt);
+  updateEffects(state, dt);
+  updateWaves(state, dt);
+}

@@ -1,0 +1,213 @@
+/**
+ * 标题/选角、暂停、结算与静音悬浮 UI 管理层
+ * 仅在宏观 phase 或选中角色变化时更新 DOM，避免每帧重绘抖动。
+ */
+
+import { CAT_CONFIGS } from '../game/characters';
+import type { CatId, GamePhase, GameState } from '../game/types';
+import { getPortraitUrl } from '../render/assets';
+
+export interface OverlayCallbacks {
+  onSelectCat: (catId: CatId) => void;
+  onStart: (catId: CatId) => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onReturnTitle: () => void;
+  onToggleMute: () => boolean;
+}
+
+/** 渲染 5 格像素属性条 */
+function renderStatBar(label: string, value: number, accentClass: string): string {
+  let pips = '';
+  for (let i = 1; i <= 5; i++) {
+    pips += `<span class="stat-pip ${i <= value ? `filled ${accentClass}` : ''}"></span>`;
+  }
+  return `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-pips">${pips}</span></div>`;
+}
+
+/** 渲染单张主角选角卡片 */
+function renderCatCard(catId: CatId, selected: boolean): string {
+  const cfg = CAT_CONFIGS[catId];
+  const portUrl = getPortraitUrl(catId);
+  return `
+    <button
+      type="button"
+      class="cat-card cat-${catId} ${selected ? 'selected' : ''}"
+      data-select-cat="${catId}"
+      aria-pressed="${selected ? 'true' : 'false'}"
+    >
+      <div class="cat-portrait-frame">
+        <img src="${portUrl}" width="64" height="64" alt="${cfg.name} 像素头像" class="pixel-portrait" />
+        ${selected ? '<span class="pick-tag">出战</span>' : ''}
+      </div>
+      <div class="cat-info">
+        <div class="cat-name-row">
+          <span class="cat-name">${cfg.name}</span>
+          <span class="cat-title">${cfg.title}</span>
+        </div>
+        <div class="cat-sub">${cfg.subtitle}</div>
+        <div class="stat-grid">
+          ${renderStatBar('生命', cfg.stats.hp, catId)}
+          ${renderStatBar('攻击', cfg.stats.atk, catId)}
+          ${renderStatBar('速度', cfg.stats.spd, catId)}
+          ${renderStatBar('射程', cfg.stats.rng, catId)}
+        </div>
+        <div class="skill-desc"><strong>连招：</strong>${cfg.basicDesc}</div>
+        <div class="skill-desc"><strong>大招：</strong>${cfg.ultName}</div>
+        <div class="skill-desc"><strong>援护：</strong>${cfg.assistDesc}</div>
+      </div>
+    </button>
+  `;
+}
+
+export class UiOverlay {
+  private readonly root: HTMLElement;
+  private readonly callbacks: OverlayCallbacks;
+  private lastKey = '';
+  private muted: boolean;
+
+  constructor(root: HTMLElement, callbacks: OverlayCallbacks, initialMuted: boolean) {
+    this.root = root;
+    this.callbacks = callbacks;
+    this.muted = initialMuted;
+
+    // 统一事件委托
+    this.root.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+
+      const selectBtn = target.closest<HTMLElement>('[data-select-cat]');
+      if (selectBtn) {
+        const catId = selectBtn.dataset.selectCat as CatId;
+        this.callbacks.onSelectCat(catId);
+        return;
+      }
+
+      const actionBtn = target.closest<HTMLElement>('[data-action]');
+      if (!actionBtn) return;
+      const action = actionBtn.dataset.action;
+      if (action === 'start') {
+        const active = this.root.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
+        this.callbacks.onStart(active ?? 'haru');
+      } else if (action === 'resume') {
+        this.callbacks.onResume();
+      } else if (action === 'restart') {
+        this.callbacks.onRestart();
+      } else if (action === 'title') {
+        this.callbacks.onReturnTitle();
+      } else if (action === 'mute') {
+        this.muted = this.callbacks.onToggleMute();
+        this.lastKey = '';
+      }
+    });
+  }
+
+  /** 同步静音图标状态 */
+  public setMuted(muted: boolean): void {
+    if (this.muted !== muted) {
+      this.muted = muted;
+      this.lastKey = '';
+    }
+  }
+
+  /** 根据游戏状态按需更新覆盖层 */
+  public sync(state: GameState): void {
+    const key =
+      state.phase === 'playing'
+        ? `playing|${this.muted ? 1 : 0}`
+        : [
+            state.phase,
+            state.selectedStartCat,
+            this.muted ? 1 : 0,
+            state.score,
+            state.wave,
+            state.kills,
+            state.maxCombo,
+            state.highScore.bestScore,
+            state.highScore.bestWave,
+            state.newBestScore ? 1 : 0,
+          ].join('|');
+
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+
+    const muteBtn = `
+      <button type="button" class="mute-btn" data-action="mute" title="静音/开启音效 (M)">
+        ${this.muted ? '🔇 静音' : '🔊 音效'}
+      </button>
+    `;
+
+    if (state.phase === 'title') {
+      this.root.dataset.phase = 'title';
+      this.root.innerHTML = `
+        ${muteBtn}
+        <div class="panel title-panel">
+          <div class="title-header">
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.1</div>
+            <h1 class="game-title">喵星竞技场</h1>
+            <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的客厅大乱斗</div>
+          </div>
+          <div class="cat-select-grid">
+            ${renderCatCard('haru', state.selectedStartCat === 'haru')}
+            ${renderCatCard('chuyi', state.selectedStartCat === 'chuyi')}
+          </div>
+          <div class="title-footer">
+            <div class="record-bar">
+              <span>最佳得分 <strong>${state.highScore.bestScore}</strong></span>
+              <span>最高波次 <strong>${state.highScore.bestWave}</strong></span>
+              <span>最高连击 <strong>${state.highScore.bestCombo}</strong></span>
+            </div>
+            <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
+          </div>
+          <div class="controls-hint">
+            WASD/方向键 移动 · 鼠标/左键/J 连招 · 空格/右键 闪避 · Q 大招 · E/Tab 双猫切换援护
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.phase === 'paused') {
+      this.root.dataset.phase = 'paused';
+      this.root.innerHTML = `
+        ${muteBtn}
+        <div class="panel modal-panel">
+          <h2 class="modal-title">已暂停</h2>
+          <p class="modal-desc">休息一下，给两只小猫顺顺毛吧</p>
+          <div class="modal-actions">
+            <button type="button" class="primary-btn" data-action="resume">继续战斗 [P]</button>
+            <button type="button" class="secondary-btn" data-action="restart">重新开局</button>
+            <button type="button" class="secondary-btn" data-action="title">返回选角</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.phase === 'gameover') {
+      this.root.dataset.phase = 'gameover';
+      this.root.innerHTML = `
+        ${muteBtn}
+        <div class="panel modal-panel">
+          <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
+          <h2 class="modal-title">双猫歇业中</h2>
+          <div class="summary-grid">
+            <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
+            <div class="summary-item"><span>抵达波次</span><strong>${state.wave}</strong></div>
+            <div class="summary-item"><span>击退敌人</span><strong>${state.kills}</strong></div>
+            <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
+            <button type="button" class="secondary-btn" data-action="title">切换主角</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // playing 态仅保留极轻量静音按钮，完全不挡战斗视线
+    this.root.dataset.phase = 'playing' as GamePhase;
+    this.root.innerHTML = muteBtn;
+  }
+}
