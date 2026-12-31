@@ -164,8 +164,36 @@ export interface PlayerState {
   catnipTimer: number;
   /** 当前剩余静电蓬毛护盾层数（每波自动补满） */
   shieldCharges: number;
+  /** 双猫合体协同值（0..maxSynergy） */
+  synergy: number;
+  maxSynergy: number;
   /** 各猫独立生命与能量 */
   roster: Record<CatId, CatVitalState>;
+}
+
+/** 双猫合体连携技「银霜狮吼交响」同屏演出状态 */
+export interface DuoUltState {
+  active: boolean;
+  /** 伙伴阵亡时触发的绝境「羁绊唤醒」模式 */
+  reviveMode: boolean;
+  timer: number;
+  duration: number;
+  centerX: number;
+  centerY: number;
+  aimAngle: number;
+  haruX: number;
+  haruY: number;
+  haruJump: number;
+  haruFacing: 1 | -1;
+  haruAnim: CatAnimState;
+  haruAnimTime: number;
+  chuyiX: number;
+  chuyiY: number;
+  chuyiFacing: 1 | -1;
+  chuyiAnim: CatAnimState;
+  chuyiAnimTime: number;
+  /** 阶段触发位掩码：1=Haru重砸，2=Chuyi狮吼fan，4=双猫终结共鸣环 */
+  phaseFlags: number;
 }
 
 /** 敌人行为状态 */
@@ -198,11 +226,11 @@ export interface Enemy {
   telegraphAngle: number;
 }
 
-/** 投射物（Chuyi 金色毛球/星弹、狮吼声波等） */
+/** 投射物（Chuyi 金色毛球/星弹、狮吼声波、双猫共鸣波等） */
 export interface Projectile {
   id: number;
   ownerCat: CatId;
-  kind: 'spark' | 'starball' | 'roarwave';
+  kind: 'spark' | 'starball' | 'roarwave' | 'duo_wave';
   x: number;
   y: number;
   vx: number;
@@ -257,7 +285,8 @@ export type ParticleKind =
   | 'afterimage'
   | 'roar_arc'
   | 'static_arc'
-  | 'crit_star';
+  | 'crit_star'
+  | 'duo_ring';
 
 export interface Particle {
   kind: ParticleKind;
@@ -315,7 +344,10 @@ export type AudioEventType =
   | 'crit_hit'
   | 'shield_block'
   | 'upgrade_open'
-  | 'upgrade_pick';
+  | 'upgrade_pick'
+  | 'duo_start'
+  | 'duo_finale'
+  | 'duo_revive';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -336,6 +368,7 @@ export interface InputState {
   dodgePressed: boolean;
   ultPressed: boolean;
   swapPressed: boolean;
+  duoUltPressed: boolean;
 }
 
 /** 最高记录持久化结构 */
@@ -376,6 +409,8 @@ export interface GameState {
   shakeMagnitude: number;
   /** 仅用于大招瞬间聚光暗角 */
   ultSpotlightTimer: number;
+  /** 双猫合体连携技同屏演出状态 */
+  duoUlt: DuoUltState;
   /** 切换援护横幅提示计时 */
   bannerText: string;
   bannerTimer: number;

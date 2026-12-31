@@ -189,6 +189,27 @@ export class RetroAudio {
         this.tone('square', 659, 988, 0.08, 0.065 * g);
         this.tone('triangle', 988, 1318, 0.15, 0.07 * g, 0.06);
         break;
+      case 'duo_start':
+        // 双猫合体登场银金交错上行音
+        this.tone('triangle', 440, 659, 0.14, 0.075 * g);
+        this.tone('square', 523, 784, 0.14, 0.06 * g, 0.06);
+        this.tone('triangle', 784, 1046, 0.22, 0.075 * g, 0.14);
+        break;
+      case 'duo_finale':
+        // 银霜狮吼交响终章大三和弦 + 重低音冲击
+        this.tone('sawtooth', 146, 42, 0.36, 0.11 * g);
+        this.tone('square', 523, 523, 0.28, 0.055 * g, 0.02);
+        this.tone('triangle', 659, 659, 0.28, 0.06 * g, 0.02);
+        this.tone('triangle', 784, 784, 0.32, 0.065 * g, 0.05);
+        this.tone('square', 1046, 1318, 0.36, 0.07 * g, 0.08);
+        break;
+      case 'duo_revive':
+        // 羁绊唤醒温暖竖琴上行音
+        this.tone('triangle', 392, 494, 0.12, 0.07 * g);
+        this.tone('triangle', 494, 587, 0.12, 0.07 * g, 0.07);
+        this.tone('triangle', 587, 784, 0.14, 0.075 * g, 0.14);
+        this.tone('triangle', 784, 988, 0.22, 0.08 * g, 0.21);
+        break;
     }
   }
 }

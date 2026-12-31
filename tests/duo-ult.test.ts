@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import {
+  castDuoUlt,
+  createEmptyInput,
+  createGameState,
+  spawnEnemy,
+  spawnPickup,
+  startNewGame,
+  tickGame,
+  triggerCatSwap,
+} from '../src/game/simulation';
+import type { GameState, InputState } from '../src/game/types';
+
+/** 按固定 60fps 推进指定秒数 */
+function advance(state: GameState, seconds: number, inputBuilder?: (i: number) => InputState): void {
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    tickGame(state, inputBuilder ? inputBuilder(i) : createEmptyInput(), 1 / 60);
+  }
+}
+
+describe('duo ult 双猫合体连携技「银霜狮吼交响」', () => {
+  it('切换援护、拾取罐头与清波均会积累协同值，且受双猫默契词条加成', () => {
+    const state = createGameState(undefined, 808);
+    startNewGame(state, 'haru');
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    const startSyn = state.player.synergy;
+    expect(startSyn).toBe(25);
+
+    // 主动切换援护增加协同值
+    expect(triggerCatSwap(state, false)).toBe(true);
+    expect(state.player.synergy).toBe(startSyn + 18);
+
+    // 切换援护赋予 Chuyi 短时猫薄荷疾步（1.25x 协同），叠加双猫默契（1.6x 协同）后拾取罐头
+    // 在场放置一名存活敌人避免空波次立即触发清波加协同
+    spawnEnemy(state, 'robovac', { x: state.player.x + 120, y: state.player.y });
+    state.upgrades.duo_bond = 2; // synergyGainMult = 1.6
+    const beforeCan = state.player.synergy;
+    spawnPickup(state, 'can', state.player.x + 2, state.player.y);
+    advance(state, 0.05);
+    expect(state.player.synergy).toBeCloseTo(beforeCan + 14 * 1.25 * 1.6, 2);
+
+    // 协同未满时无法释放合体技
+    expect(castDuoUlt(state)).toBe(false);
+    expect(state.duoUlt.active).toBe(false);
+  });
+
+  it('满协同释放「银霜狮吼交响」会同屏演出三拍、发射共鸣波并奖励回血与得分', () => {
+    const state = createGameState(undefined, 909);
+    startNewGame(state, 'haru');
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.player.roster.haru.hp = 90;
+    state.player.roster.chuyi.hp = 60;
+    state.player.synergy = state.player.maxSynergy;
+
+    const e1 = spawnEnemy(state, 'robovac', { x: state.player.x + 48, y: state.player.y });
+    const e2 = spawnEnemy(state, 'yarn', { x: state.player.x - 42, y: state.player.y + 8 });
+    const e1StartHp = e1.hp;
+    const e2StartHp = e2.hp;
+    const startScore = state.score;
+
+    // 通过输入按键 F 触发合体技
+    tickGame(
+      state,
+      { ...createEmptyInput(), aimX: e1.x, aimY: e1.y, hasAim: true, duoUltPressed: true },
+      1 / 60,
+    );
+    expect(state.duoUlt.active).toBe(true);
+    expect(state.duoUlt.reviveMode).toBe(false);
+    expect(state.player.synergy).toBe(0);
+    expect(state.audioEvents.some((e) => e.type === 'duo_start')).toBe(true);
+
+    // 推进至终章共鸣拍爆发瞬间（含顿帧），检查银金双层震波与共鸣波均已生成
+    advance(state, 1.0);
+    expect(state.audioEvents.some((e) => e.type === 'slam_haru')).toBe(true);
+    expect(state.audioEvents.some((e) => e.type === 'roar_chuyi')).toBe(true);
+    expect(state.audioEvents.some((e) => e.type === 'duo_finale')).toBe(true);
+    expect(state.particles.some((pt) => pt.kind === 'duo_ring')).toBe(true);
+    expect(state.projectiles.some((pr) => pr.kind === 'duo_wave') || e1.hp <= 0 || e2.hp <= 0).toBe(true);
+
+    // 继续推进至演出完全结束，确认状态复原、双猫各回血 +10 且敌人受重创
+    advance(state, 0.6);
+    expect(state.duoUlt.active).toBe(false);
+    expect(state.player.roster.haru.hp).toBeGreaterThanOrEqual(100);
+    expect(state.player.roster.chuyi.hp).toBeGreaterThanOrEqual(70);
+    expect(e1.hp).toBeLessThan(e1StartHp);
+    expect(e2.hp).toBeLessThan(e2StartHp);
+    expect(state.score).toBeGreaterThanOrEqual(startScore + 120);
+  });
+
+  it('伙伴倒下时满协同释放会触发绝境「羁绊唤醒」复活伙伴并震退敌人', () => {
+    const state = createGameState(undefined, 1010);
+    startNewGame(state, 'haru');
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.player.roster.chuyi.fainted = true;
+    state.player.roster.chuyi.hp = 0;
+    state.player.synergy = state.player.maxSynergy;
+
+    const enemy = spawnEnemy(state, 'robovac', { x: state.player.x + 30, y: state.player.y });
+    const startHp = enemy.hp;
+
+    expect(castDuoUlt(state)).toBe(true);
+    expect(state.duoUlt.active).toBe(true);
+    expect(state.duoUlt.reviveMode).toBe(true);
+    expect(state.player.roster.chuyi.fainted).toBe(false);
+    expect(state.player.roster.chuyi.hp).toBe(Math.round(state.player.roster.chuyi.maxHp * 0.4));
+    expect(state.audioEvents.some((e) => e.type === 'duo_revive')).toBe(true);
+
+    // 先检查 0.45s 苏醒震波爆发瞬间
+    advance(state, 0.45);
+    expect(state.particles.some((pt) => pt.kind === 'duo_ring')).toBe(true);
+    expect(enemy.hp).toBeLessThan(startHp);
+
+    // 再推进至收招完毕
+    advance(state, 0.65);
+    expect(state.duoUlt.active).toBe(false);
+  });
+
+  it('演出中心坐标会被安全钳制在竞技场地板内，避免双猫穿出墙外', () => {
+    const state = createGameState(undefined, 1111);
+    startNewGame(state, 'chuyi');
+    state.player.x = 30;
+    state.player.y = 70;
+    state.player.synergy = state.player.maxSynergy;
+
+    expect(castDuoUlt(state)).toBe(true);
+    expect(state.duoUlt.haruX).toBeGreaterThanOrEqual(24);
+    expect(state.duoUlt.chuyiX).toBeGreaterThanOrEqual(24);
+    expect(state.duoUlt.centerY).toBeGreaterThanOrEqual(88);
+  });
+});

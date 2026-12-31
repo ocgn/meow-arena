@@ -162,7 +162,12 @@ export class GameRenderer {
 
     // 4. 地面震波粒子先画
     for (const pt of state.particles) {
-      if (pt.kind === 'slam_ring' || pt.kind === 'kick_ring' || pt.kind === 'dust') {
+      if (
+        pt.kind === 'slam_ring' ||
+        pt.kind === 'kick_ring' ||
+        pt.kind === 'duo_ring' ||
+        pt.kind === 'dust'
+      ) {
         drawParticle(ctx, pt);
       }
     }
@@ -186,10 +191,13 @@ export class GameRenderer {
       }
     }
 
-    // 6. 大招暗角聚光
+    // 6. 大招暗角聚光（合体连携时稍深并绘制银金共鸣连线）
     if (state.ultSpotlightTimer > 0) {
-      ctx.fillStyle = 'rgba(18, 14, 24, 0.32)';
+      ctx.fillStyle = state.duoUlt.active ? 'rgba(16, 12, 26, 0.46)' : 'rgba(18, 14, 24, 0.32)';
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+    if (state.duoUlt.active) {
+      this.drawDuoTether(state);
     }
 
     // 7. Y-sort 排序主体对象（障碍、掉落物、敌人、主角）
@@ -208,64 +216,126 @@ export class GameRenderer {
     for (const enemy of state.enemies) {
       drawList.push({ sortY: enemy.y, draw: () => this.drawEnemy(enemy) });
     }
-    drawList.push({
-      sortY: state.player.y,
-      draw: () => {
-        const p = state.player;
-        // Haru 震地大招前半段跃起动画偏移
-        let jumpOffset = 0;
-        if (p.ultTimer > 0 && p.activeCat === 'haru') {
-          const elapsed = CAT_CONFIGS.haru.ultDuration - p.ultTimer;
-          if (elapsed < 0.22) {
-            jumpOffset = Math.round(Math.sin((elapsed / 0.22) * Math.PI) * 18);
+    if (state.duoUlt.active) {
+      // 双猫合体连携演出：Haru 与 Chuyi 同屏 Y-sort 齐登场！
+      const duo = state.duoUlt;
+      drawList.push({
+        sortY: duo.haruY,
+        draw: () =>
+          this.drawCatSprite(
+            'haru',
+            duo.haruX,
+            duo.haruY,
+            duo.haruFacing,
+            duo.haruAnim,
+            duo.haruAnimTime,
+            0,
+            false,
+            1,
+            duo.haruJump,
+            true,
+          ),
+      });
+      drawList.push({
+        sortY: duo.chuyiY,
+        draw: () =>
+          this.drawCatSprite(
+            'chuyi',
+            duo.chuyiX,
+            duo.chuyiY,
+            duo.chuyiFacing,
+            duo.chuyiAnim,
+            duo.chuyiAnimTime,
+            0,
+            false,
+            1,
+            0,
+            true,
+          ),
+      });
+    } else {
+      drawList.push({
+        sortY: state.player.y,
+        draw: () => {
+          const p = state.player;
+          // Haru 震地大招前半段跃起动画偏移
+          let jumpOffset = 0;
+          if (p.ultTimer > 0 && p.activeCat === 'haru') {
+            const elapsed = CAT_CONFIGS.haru.ultDuration - p.ultTimer;
+            if (elapsed < 0.22) {
+              jumpOffset = Math.round(Math.sin((elapsed / 0.22) * Math.PI) * 18);
+            }
           }
-        }
-        // 无敌闪烁（但大招期间常显）
-        const blinkSkip =
-          p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0 && Math.floor(state.time * 22) % 2 === 0;
-        if (blinkSkip) return;
+          // 无敌闪烁（但大招期间常显）
+          const blinkSkip =
+            p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0 && Math.floor(state.time * 22) % 2 === 0;
+          if (blinkSkip) return;
 
-        // 猫薄荷狂暴脚下光环
-        if (p.catnipTimer > 0) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(130, 245, 130, 0.72)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 13, 6, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
+          // 猫薄荷狂暴脚下光环
+          if (p.catnipTimer > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130, 245, 130, 0.72)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 13, 6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
 
-        this.drawCatSprite(
-          p.activeCat,
-          p.x,
-          p.y,
-          p.facing,
-          p.anim,
-          p.animTime,
-          p.comboStep,
-          p.flashTimer > 0,
-          1,
-          jumpOffset,
-          true,
-        );
+          this.drawCatSprite(
+            p.activeCat,
+            p.x,
+            p.y,
+            p.facing,
+            p.anim,
+            p.animTime,
+            p.comboStep,
+            p.flashTimer > 0,
+            1,
+            jumpOffset,
+            true,
+          );
 
-        // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
-        if (p.shieldCharges > 0) {
-          this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
-        }
-      },
-    });
+          // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
+          if (p.shieldCharges > 0) {
+            this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
+          }
+        },
+      });
+    }
 
     drawList.sort((a, b) => a.sortY - b.sortY);
     for (const item of drawList) item.draw();
+
+    // 7.5 双猫合体徽章悬空闪烁
+    if (state.duoUlt.active) {
+      const duo = state.duoUlt;
+      const pulseY = Math.round(Math.sin(state.time * 14) * 2);
+      ctx.drawImage(
+        this.assets.duoEmblem,
+        0,
+        0,
+        24,
+        24,
+        Math.round(duo.centerX - 12),
+        Math.round(duo.centerY - 46 + pulseY),
+        24,
+        24,
+      );
+    }
 
     // 8. 投射物与上层战斗特效
     for (const proj of state.projectiles) {
       drawProjectile(ctx, proj, state.time);
     }
     for (const pt of state.particles) {
-      if (pt.kind !== 'slam_ring' && pt.kind !== 'kick_ring' && pt.kind !== 'dust' && pt.kind !== 'afterimage') {
+      if (
+        pt.kind !== 'slam_ring' &&
+        pt.kind !== 'kick_ring' &&
+        pt.kind !== 'duo_ring' &&
+        pt.kind !== 'dust' &&
+        pt.kind !== 'afterimage'
+      ) {
         drawParticle(ctx, pt);
       }
     }
@@ -411,6 +481,30 @@ export class GameRenderer {
       yr.w,
       yr.h,
     );
+    ctx.restore();
+  }
+
+  /** 绘制双猫合体连携时连接的银金像素闪电光带 */
+  private drawDuoTether(state: GameState): void {
+    const ctx = this.ctx;
+    const duo = state.duoUlt;
+    const x1 = duo.haruX;
+    const y1 = duo.haruY - 14 - duo.haruJump * 0.5;
+    const x2 = duo.chuyiX;
+    const y2 = duo.chuyiY - 14;
+    const steps = 8;
+
+    ctx.save();
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const jitter = i === 0 || i === steps - 1 ? 0 : Math.round(Math.sin(state.time * 42 + i * 2.1) * 4);
+      const px = Math.round(x1 + (x2 - x1) * t);
+      const py = Math.round(y1 + (y2 - y1) * t + jitter);
+      ctx.fillStyle = i % 2 === 0 ? '#DCE8F7' : '#FFE88A';
+      ctx.fillRect(px - 2, py - 2, 4, 4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(px - 1, py - 1, 2, 2);
+    }
     ctx.restore();
   }
 
@@ -755,23 +849,74 @@ export class GameRenderer {
       'center',
     );
 
-    // --- 顶部中央：波次与剩余敌人 ---
+    // --- 顶部中央偏左：波次与剩余敌人 ---
     const remain = state.enemies.length + state.pendingSpawns.length;
     ctx.fillStyle = 'rgba(26, 20, 18, 0.84)';
-    ctx.fillRect(198, 6, 84, 24);
+    ctx.fillRect(180, 6, 74, 24);
     ctx.strokeStyle = '#9C7B52';
-    ctx.strokeRect(198.5, 6.5, 83, 23);
-    drawOutlinedText(ctx, `WAVE ${state.wave}`, 240, 8, '#FFE59B', 8, 'center');
-    drawOutlinedText(ctx, `剩余 ${remain}`, 240, 19, '#DCE2EA', 6, 'center');
+    ctx.strokeRect(180.5, 6.5, 73, 23);
+    drawOutlinedText(ctx, `WAVE ${state.wave}`, 217, 8, '#FFE59B', 8, 'center');
+    drawOutlinedText(ctx, `剩余 ${remain}`, 217, 19, '#DCE2EA', 6, 'center');
 
     // 猫薄荷增益倒计时条
     if (p.catnipTimer > 0) {
       const nipPct = Math.min(1, p.catnipTimer / CATNIP_DURATION);
       ctx.fillStyle = 'rgba(20, 32, 22, 0.88)';
-      ctx.fillRect(198, 33, 84, 8);
+      ctx.fillRect(180, 33, 74, 8);
       ctx.fillStyle = '#6AE87A';
-      ctx.fillRect(199, 34, Math.round(82 * nipPct), 6);
-      drawOutlinedText(ctx, '猫薄荷!', 240, 33, '#FFFFFF', 6, 'center');
+      ctx.fillRect(181, 34, Math.round(72 * nipPct), 6);
+      drawOutlinedText(ctx, '猫薄荷!', 217, 33, '#FFFFFF', 6, 'center');
+    }
+
+    // --- 顶部中央偏右：双猫合体协同槽（[F] 银霜狮吼交响 / 羁绊唤醒） ---
+    const synPct = Math.max(0, Math.min(1, p.synergy / p.maxSynergy));
+    const synReady = synPct >= 1;
+    const synBlink = Math.floor(state.time * 10) % 2 === 0;
+    ctx.fillStyle = 'rgba(26, 20, 22, 0.86)';
+    ctx.fillRect(259, 6, 91, 24);
+    ctx.strokeStyle = synReady ? (synBlink ? '#FFE97D' : '#9CEBFF') : '#8A7058';
+    ctx.strokeRect(259.5, 6.5, 90, 23);
+    ctx.drawImage(this.assets.duoEmblem, 0, 0, 24, 24, 262, 10, 16, 16);
+
+    const synLabel = synReady
+      ? partnerVital.fainted
+        ? '[F] 唤醒!'
+        : '[F] 合体技!'
+      : `合体 ${Math.floor(p.synergy)}%`;
+    drawOutlinedText(
+      ctx,
+      synLabel,
+      314,
+      8,
+      synReady ? (synBlink ? '#FFE97D' : '#DCE8F7') : '#F4ECE0',
+      6,
+      'center',
+    );
+    ctx.fillStyle = '#141010';
+    ctx.fillRect(281, 20, 64, 6);
+    const fillW = Math.round(62 * synPct);
+    if (fillW > 0) {
+      if (synReady && synBlink) {
+        ctx.fillStyle = '#FFF5B8';
+        ctx.fillRect(282, 21, fillW, 4);
+      } else {
+        // 像素三段银→淡金→琥珀色阶条，保持锐利像素风格
+        const w1 = Math.min(fillW, 24);
+        const w2 = Math.min(Math.max(0, fillW - 24), 22);
+        const w3 = Math.max(0, fillW - 46);
+        ctx.fillStyle = '#9FB6D1';
+        ctx.fillRect(282, 21, w1, 4);
+        if (w2 > 0) {
+          ctx.fillStyle = '#F5D376';
+          ctx.fillRect(282 + 24, 21, w2, 4);
+        }
+        if (w3 > 0) {
+          ctx.fillStyle = '#E09A4B';
+          ctx.fillRect(282 + 46, 21, w3, 4);
+        }
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(282, 21, fillW, 1);
+      }
     }
 
     // --- 右上：分数、最高分、连击 ---
@@ -802,10 +947,10 @@ export class GameRenderer {
 
     // --- 底部极简键位提示条 ---
     ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-    ctx.fillRect(72, 253, 336, 13);
+    ctx.fillRect(30, 253, 420, 13);
     drawOutlinedText(
       ctx,
-      'WASD移动  左键/J连招  空格/右键闪避  Q大招  E切换  1-3选强化  P暂停  M静音',
+      'WASD移动  左键/J连招  空格/右键闪避  Q大招  E切换  F合体技  1-3选强化  P暂停  M静音',
       240,
       256,
       '#E2D6C5',

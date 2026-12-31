@@ -115,7 +115,7 @@ export const UPGRADE_LIST: readonly UpgradeDef[] = [
     maxStacks: 3,
     iconIndex: 8,
     accentColor: '#F4A261',
-    desc: '切换冷却 -25%、后台回血×2、援护伤害 +40%',
+    desc: '切换冷却 -25%、后台回血×2、援护与合体 +40%、协同 +30%',
   },
 ] as const;
 
@@ -171,6 +171,7 @@ export function computeUpgradeMods(upgrades: Record<UpgradeId, number>) {
     swapCooldownMult: Math.max(0.4, Math.pow(0.75, duoStacks)),
     benchRegenMult: 1 + duoStacks * 1.0,
     assistDamageMult: 1 + duoStacks * 0.4,
+    synergyGainMult: 1 + duoStacks * 0.3,
   };
 }
 

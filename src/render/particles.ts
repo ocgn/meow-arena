@@ -46,6 +46,24 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, 
     const sx = Math.round(Math.cos(rot) * 2);
     const sy = Math.round(Math.sin(rot) * 2);
     ctx.fillRect(x + sx - 1, y + sy - 1, 3, 3);
+  } else if (proj.kind === 'duo_wave') {
+    // 双猫共鸣波：银霜与金鬃双色穿刺月牙弧
+    ctx.translate(x, y);
+    ctx.rotate(proj.angle);
+    const alpha = Math.max(0.32, proj.life / proj.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#232934';
+    ctx.fillRect(-5, -14, 7, 28);
+    ctx.fillStyle = '#C6833E';
+    ctx.fillRect(-4, -13, 6, 13);
+    ctx.fillStyle = '#8EA6C2';
+    ctx.fillRect(-4, 0, 6, 13);
+    ctx.fillStyle = '#FFE88A';
+    ctx.fillRect(-2, -10, 4, 10);
+    ctx.fillStyle = '#DCE8F7';
+    ctx.fillRect(-2, 0, 4, 10);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(1, -8, 3, 16);
   } else {
     // 狮吼波：宽幅金色声波月牙
     ctx.translate(x, y);
@@ -164,6 +182,30 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
       const sy = Math.round(y + Math.sin(a) * r);
       ctx.fillStyle = i % 2 === 0 ? (pt.colorAlt ?? '#FFF4A3') : '#FFFFFF';
       ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+  } else if (pt.kind === 'duo_ring') {
+    // 双猫终极共鸣银金双层透视震波 + 八向星屑
+    const progress = 1 - ratio;
+    const rx = Math.round(pt.size * (0.22 + progress * 0.85));
+    const ry = Math.round(rx * 0.58);
+    ctx.strokeStyle = pt.colorAlt ?? '#FFE066';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(4, rx - 4), Math.max(3, ry - 2), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 8; i++) {
+      const a = progress * 3.5 + (i * Math.PI) / 4;
+      const sx = Math.round(x + Math.cos(a) * rx);
+      const sy = Math.round(y + Math.sin(a) * ry);
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#FFE88A';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
     }
   } else if (pt.kind === 'crit_star') {
     // 磨爪暴击四角闪星

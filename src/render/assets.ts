@@ -14,6 +14,7 @@ export interface SpriteAssets {
   propsSheet: HTMLImageElement;
   itemsSheet: HTMLImageElement;
   upgradesSheet: HTMLImageElement;
+  duoEmblem: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -55,6 +56,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     propsSheet,
     itemsSheet,
     upgradesSheet,
+    duoEmblem,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -66,6 +68,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}props_sheet.png`),
     loadImage(`${base}items_sheet.png`),
     loadImage(`${base}upgrades_sheet.png`),
+    loadImage(`${base}duo_emblem.png`),
   ]);
 
   return {
@@ -79,6 +82,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     propsSheet,
     itemsSheet,
     upgradesSheet,
+    duoEmblem,
   };
 }
 

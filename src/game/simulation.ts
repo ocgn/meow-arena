@@ -35,6 +35,7 @@ import {
   type AudioEventType,
   type CatId,
   type DecorYarnBall,
+  type DuoUltState,
   type Enemy,
   type EnemyKind,
   type GameState,
@@ -65,6 +66,32 @@ export function createEmptyInput(): InputState {
     dodgePressed: false,
     ultPressed: false,
     swapPressed: false,
+    duoUltPressed: false,
+  };
+}
+
+/** 创建初始未激活的双猫合体连携演出状态 */
+function createInitialDuoUlt(): DuoUltState {
+  return {
+    active: false,
+    reviveMode: false,
+    timer: 0,
+    duration: 1.22,
+    centerX: 240,
+    centerY: 160,
+    aimAngle: 0,
+    haruX: 212,
+    haruY: 160,
+    haruJump: 0,
+    haruFacing: 1,
+    haruAnim: 'idle',
+    haruAnimTime: 0,
+    chuyiX: 268,
+    chuyiY: 160,
+    chuyiFacing: -1,
+    chuyiAnim: 'idle',
+    chuyiAnimTime: 0,
+    phaseFlags: 0,
   };
 }
 
@@ -115,6 +142,8 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     swapCooldown: 0,
     catnipTimer: 0,
     shieldCharges: 0,
+    synergy: 25,
+    maxSynergy: 100,
     roster: {
       haru: {
         id: 'haru',
@@ -168,6 +197,7 @@ export function createGameState(
     shakeTimer: 0,
     shakeMagnitude: 0,
     ultSpotlightTimer: 0,
+    duoUlt: createInitialDuoUlt(),
     bannerText: '',
     bannerTimer: 0,
     upgrades: createEmptyUpgrades(),
@@ -252,6 +282,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.shakeTimer = 0;
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
+  state.duoUlt = createInitialDuoUlt();
   state.bannerText = 'WAVE 1';
   state.bannerTimer = 1.15;
   state.upgrades = createEmptyUpgrades();
@@ -283,6 +314,7 @@ export function returnToTitle(state: GameState): void {
   state.hitstopTimer = 0;
   state.shakeTimer = 0;
   state.ultSpotlightTimer = 0;
+  state.duoUlt = createInitialDuoUlt();
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
@@ -306,6 +338,15 @@ function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
   const mods = computeUpgradeMods(state.upgrades);
   const mult = (state.player.catnipTimer > 0 ? 1.5 : 1) * mods.energyGainMult;
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
+}
+
+/** 增长双猫合体协同值（受猫薄荷与「双猫默契羁绊」加成） */
+function addSynergy(state: GameState, baseAmount: number): void {
+  if (state.duoUlt.active) return;
+  const p = state.player;
+  const mods = computeUpgradeMods(state.upgrades);
+  const mult = (p.catnipTimer > 0 ? 1.25 : 1) * mods.synergyGainMult;
+  p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
 /** 生成一批毛絮/火星粒子 */
@@ -416,6 +457,7 @@ function damageEnemy(
 
   bumpCombo(state, 1);
   addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
+  addSynergy(state, isHeavy || isCrit ? 5.5 : 2.8);
   emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 1.0 : 0.78);
 
   const color = isCrit ? '#FFE45E' : isHeavy ? '#FFE066' : '#FFFFFF';
@@ -675,11 +717,11 @@ function executeAttackHit(state: GameState): void {
   }
 }
 
-/** 发射一枚玩家投射物 */
+/** 发射一枚玩家投射物（支持指定发射坐标供合体技多猫同屏齐射） */
 function spawnProjectile(
   state: GameState,
   ownerCat: CatId,
-  kind: 'spark' | 'starball' | 'roarwave',
+  kind: 'spark' | 'starball' | 'roarwave' | 'duo_wave',
   angle: number,
   speed: number,
   damage: number,
@@ -687,14 +729,17 @@ function spawnProjectile(
   maxLife: number,
   pierceLeft: number,
   radius: number,
+  fromPos?: { x: number; y: number },
 ): void {
   const p = state.player;
+  const sx = fromPos?.x ?? p.x;
+  const sy = fromPos?.y ?? p.y;
   state.projectiles.push({
     id: state.nextEntityId++,
     ownerCat,
     kind,
-    x: p.x + Math.cos(angle) * 14,
-    y: p.y - 6 + Math.sin(angle) * 10,
+    x: sx + Math.cos(angle) * 14,
+    y: sy - 6 + Math.sin(angle) * 10,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
     angle,
@@ -824,6 +869,282 @@ function updateUltimate(state: GameState, dt: number): void {
   }
 }
 
+/**
+ * 释放双猫合体连携技（F）：
+ * - 双猫均存活时触发全屏演出「银霜狮吼交响！」（Haru 重砸 + Chuyi 五向狮吼 + 八向共鸣爆裂）
+ * - 伙伴倒下时触发绝境「羁绊唤醒！」（复活伙伴至 40% 血量并震退周围敌人）
+ */
+export function castDuoUlt(state: GameState): boolean {
+  const p = state.player;
+  if (state.phase !== 'playing' || state.duoUlt.active || p.synergy < p.maxSynergy) {
+    return false;
+  }
+
+  const partnerId = getPartnerCat(p.activeCat);
+  const partnerVital = p.roster[partnerId];
+  const reviveMode = partnerVital.fainted;
+
+  // 消耗满额协同值，清理当前硬直与动作缓冲
+  p.synergy = 0;
+  p.attackTimer = 0;
+  p.dodgeTimer = 0;
+  p.ultTimer = 0;
+  p.hurtTimer = 0;
+  p.comboStep = 0;
+
+  const duration = reviveMode ? 0.92 : 1.22;
+  p.invulnTimer = Math.max(p.invulnTimer, duration + 0.32);
+  state.ultSpotlightTimer = duration + 0.12;
+
+  // 计算双猫同屏对称阵型中心（安全钳制在地板边界内）
+  const cx = clamp(p.x, ARENA_BOUNDS.left + 44, ARENA_BOUNDS.right - 44);
+  const cy = clamp(p.y, ARENA_BOUNDS.top + 22, ARENA_BOUNDS.bottom - 18);
+  const spread = 28;
+  const facing: 1 | -1 = Math.cos(p.aimAngle) < -0.05 ? -1 : 1;
+
+  const haruX = cx - facing * spread;
+  const chuyiX = cx + facing * spread;
+
+  state.duoUlt = {
+    active: true,
+    reviveMode,
+    timer: duration,
+    duration,
+    centerX: cx,
+    centerY: cy,
+    aimAngle: p.aimAngle,
+    haruX,
+    haruY: cy,
+    haruJump: 0,
+    haruFacing: facing,
+    haruAnim: reviveMode ? 'victory' : 'ult',
+    haruAnimTime: 0,
+    chuyiX,
+    chuyiY: cy,
+    chuyiFacing: facing,
+    chuyiAnim: reviveMode ? 'victory' : 'ult',
+    chuyiAnimTime: 0,
+    phaseFlags: 0,
+  };
+
+  if (reviveMode) {
+    partnerVital.fainted = false;
+    partnerVital.hp = Math.max(1, Math.round(partnerVital.maxHp * 0.4));
+    state.bannerText = `羁绊唤醒! ${CAT_CONFIGS[partnerId].name} 归队!`;
+    state.bannerTimer = 1.1;
+    emitAudio(state, 'duo_revive', 1);
+  } else {
+    state.bannerText = '银霜狮吼交响!';
+    state.bannerTimer = 1.2;
+    emitAudio(state, 'duo_start', 1);
+  }
+
+  spawnBurst(state, 'fur_silver', haruX, cy - 8, 12, '#F2F4F7', '#8EA6C2', 30, 105);
+  spawnBurst(state, 'fur_gold', chuyiX, cy - 8, 12, '#FAF5EC', '#E6B873', 30, 105);
+  return true;
+}
+
+/** 推进双猫合体连携技的分拍演出与判定 */
+function updateDuoUlt(state: GameState, dt: number): void {
+  const duo = state.duoUlt;
+  if (!duo.active) return;
+
+  duo.timer -= dt;
+  const elapsed = duo.duration - duo.timer;
+  const mods = computeUpgradeMods(state.upgrades);
+  const dmgScale = mods.assistDamageMult;
+
+  duo.haruAnimTime += dt;
+  duo.chuyiAnimTime += dt;
+
+  if (duo.reviveMode) {
+    // 羁绊唤醒：入场微跃 + 0.34s 银金苏醒震波击退周围威胁
+    duo.haruJump = elapsed < 0.34 ? Math.round(Math.sin((elapsed / 0.34) * Math.PI) * 14) : 0;
+    if ((duo.phaseFlags & 1) === 0 && elapsed >= 0.34) {
+      duo.phaseFlags |= 1;
+      addShake(state, 5.2, 0.22);
+      state.particles.push({
+        kind: 'duo_ring',
+        x: duo.centerX,
+        y: duo.centerY + 2,
+        vx: 0,
+        vy: 0,
+        size: 96,
+        color: '#DCE8F7',
+        colorAlt: '#FFE88A',
+        angle: 0,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+      for (const enemy of state.enemies) {
+        const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
+        if (d <= 98 + enemy.radius) {
+          const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
+          damageEnemy(state, enemy, 38 * dmgScale, Math.cos(ang) * 230, Math.sin(ang) * 230, 0.55, true);
+        }
+      }
+      for (let i = 0; i < 6; i++) {
+        const ang = duo.aimAngle + (i * Math.PI * 2) / 6;
+        spawnProjectile(
+          state,
+          state.player.activeCat,
+          'duo_wave',
+          ang,
+          215,
+          22 * dmgScale,
+          140,
+          0.48,
+          8,
+          12,
+          { x: duo.centerX, y: duo.centerY },
+        );
+      }
+      addFloatingText(state, '伙伴归队!', duo.centerX, duo.centerY - 26, '#FFE88A', 1.15, 0.9);
+    }
+  } else {
+    // 银霜狮吼交响：三拍递进高潮
+    duo.haruJump = elapsed < 0.38 ? Math.round(Math.sin((elapsed / 0.38) * Math.PI) * 24) : 0;
+
+    // 第 1 拍：Haru 银霜黑爪重踏震慑周围敌人
+    if ((duo.phaseFlags & 1) === 0 && elapsed >= 0.38) {
+      duo.phaseFlags |= 1;
+      emitAudio(state, 'slam_haru', 1);
+      addShake(state, 6.2, 0.24);
+      state.hitstopTimer = 0.055;
+      state.particles.push({
+        kind: 'slam_ring',
+        x: duo.haruX,
+        y: duo.haruY + 2,
+        vx: 0,
+        vy: 0,
+        size: 98,
+        color: '#F2F4F7',
+        colorAlt: '#232934',
+        angle: 0,
+        life: 0.44,
+        maxLife: 0.44,
+      });
+      spawnBurst(state, 'fur_silver', duo.haruX, duo.haruY - 6, 18, '#F2F4F7', '#6E7782', 42, 138);
+
+      for (const enemy of state.enemies) {
+        const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
+        if (d <= 104 + enemy.radius) {
+          const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
+          damageEnemy(state, enemy, 52 * dmgScale, Math.cos(ang) * 78, Math.sin(ang) * 78, 0.65, true);
+        }
+      }
+      for (const obs of state.obstacles) {
+        if (obs.destructible && Math.hypot(obs.x - duo.centerX, obs.y - duo.centerY) <= 102) {
+          damageObstacle(state, obs, 45);
+        }
+      }
+    }
+
+    // 第 2 拍：Chuyi 狮鬃五向穿刺声波齐射
+    if ((duo.phaseFlags & 2) === 0 && elapsed >= 0.56) {
+      duo.phaseFlags |= 2;
+      emitAudio(state, 'roar_chuyi', 1);
+      addShake(state, 4.8, 0.18);
+      state.particles.push({
+        kind: 'roar_arc',
+        x: duo.chuyiX + Math.cos(duo.aimAngle) * 14,
+        y: duo.chuyiY - 8 + Math.sin(duo.aimAngle) * 10,
+        vx: Math.cos(duo.aimAngle) * 185,
+        vy: Math.sin(duo.aimAngle) * 185,
+        size: 48,
+        color: '#FAF5EC',
+        colorAlt: '#E6B873',
+        angle: duo.aimAngle,
+        life: 0.46,
+        maxLife: 0.46,
+      });
+      spawnBurst(state, 'fur_gold', duo.chuyiX, duo.chuyiY - 8, 16, '#FAF5EC', '#C6833E', 50, 140);
+
+      for (const offset of [-0.44, -0.22, 0, 0.22, 0.44]) {
+        spawnProjectile(
+          state,
+          'chuyi',
+          'duo_wave',
+          duo.aimAngle + offset,
+          255,
+          28 * dmgScale,
+          170,
+          0.62,
+          10,
+          15,
+          { x: duo.chuyiX, y: duo.chuyiY },
+        );
+      }
+    }
+
+    // 第 3 拍：双猫终极共鸣八向爆裂 + 双猫温暖回血
+    if ((duo.phaseFlags & 4) === 0 && elapsed >= 0.84) {
+      duo.phaseFlags |= 4;
+      duo.haruAnim = 'victory';
+      duo.chuyiAnim = 'victory';
+      emitAudio(state, 'duo_finale', 1);
+      addShake(state, 8.0, 0.3);
+      state.hitstopTimer = 0.065;
+      state.particles.push({
+        kind: 'duo_ring',
+        x: duo.centerX,
+        y: duo.centerY + 2,
+        vx: 0,
+        vy: 0,
+        size: 132,
+        color: '#F2F4F7',
+        colorAlt: '#FFE066',
+        angle: 0,
+        life: 0.56,
+        maxLife: 0.56,
+      });
+      spawnBurst(state, 'fur_silver', duo.centerX, duo.centerY - 6, 18, '#F2F4F7', '#8EA6C2', 55, 160);
+      spawnBurst(state, 'fur_gold', duo.centerX, duo.centerY - 6, 18, '#FAF5EC', '#E6B873', 55, 160);
+
+      for (let i = 0; i < 8; i++) {
+        const ang = duo.aimAngle + (i * Math.PI * 2) / 8;
+        spawnProjectile(
+          state,
+          state.player.activeCat,
+          'duo_wave',
+          ang,
+          245,
+          34 * dmgScale,
+          210,
+          0.65,
+          12,
+          14,
+          { x: duo.centerX, y: duo.centerY },
+        );
+      }
+
+      // 合体共鸣赋予双猫各 +10 HP 奖励与风格加分
+      for (const id of ['haru', 'chuyi'] as const) {
+        const v = state.player.roster[id];
+        if (!v.fainted) {
+          v.hp = Math.min(v.maxHp, v.hp + 10);
+        }
+      }
+      state.score += 120;
+      addFloatingText(state, '共鸣 +120!', duo.centerX, duo.centerY - 28, '#FFE97D', 1.2, 0.95);
+    }
+  }
+
+  // 收招结束：主力猫平滑落回自己的演出坐标
+  if (duo.timer <= 0) {
+    const p = state.player;
+    p.x = p.activeCat === 'haru' ? duo.haruX : duo.chuyiX;
+    p.y = p.activeCat === 'haru' ? duo.haruY : duo.chuyiY;
+    p.vx = 0;
+    p.vy = 0;
+    p.anim = 'idle';
+    resolvePlayerCollisions(state);
+    duo.active = false;
+    duo.haruJump = 0;
+    spawnBurst(state, 'spark', duo.centerX, duo.centerY - 8, 10, '#DCE8F7', '#FFE88A', 28, 92);
+  }
+}
+
 /** 切换出战猫并触发入场援护技（E/Tab 或伙伴濒危自动接力） */
 export function triggerCatSwap(state: GameState, forced = false): boolean {
   const p = state.player;
@@ -842,6 +1163,9 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   p.comboStep = 0;
   p.invulnTimer = Math.max(p.invulnTimer, forced ? 0.9 : 0.42);
   p.flashTimer = 0.14;
+  if (!forced) {
+    addSynergy(state, 18);
+  }
   emitAudio(state, 'swap', 1);
 
   if (partnerId === 'haru') {
@@ -1028,6 +1352,12 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     triggerCatSwap(state, false);
   }
 
+  // 释放双猫合体连携技（F）
+  if (input.duoUltPressed) {
+    castDuoUlt(state);
+    if (state.duoUlt.active) return;
+  }
+
   // 释放专属大招（Q）
   if (input.ultPressed) {
     castUltimate(state);
@@ -1074,6 +1404,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         if (enemy.hp <= 0 || p.dodgeHitIds.includes(enemy.id)) continue;
         if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= p.radius + enemy.radius + 12) {
           p.dodgeHitIds.push(enemy.id);
+          addSynergy(state, 4);
           const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
           damageEnemy(
             state,
@@ -1337,8 +1668,9 @@ function updateProjectiles(state: GameState, dt: number): void {
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
 
-    // 边界检查（狮吼波可略微飞出边界更气派）
-    const pad = proj.kind === 'roarwave' ? 28 : 4;
+    // 边界检查（狮吼波与双猫共鸣波可略微飞出边界更气派）
+    const isWideWave = proj.kind === 'roarwave' || proj.kind === 'duo_wave';
+    const pad = isWideWave ? 32 : 4;
     if (
       proj.life <= 0 ||
       proj.x < ARENA_BOUNDS.left - pad ||
@@ -1351,7 +1683,7 @@ function updateProjectiles(state: GameState, dt: number): void {
 
     let consumed = false;
 
-    // 击中障碍物（狮吼波无视并震碎纸箱）
+    // 击中障碍物（狮吼波与双猫共鸣波无视并震碎纸箱）
     for (const obs of state.obstacles) {
       if (proj.hitObstacleIds.includes(obs.id)) continue;
       if (resolveCircleObstacle(proj.x, proj.y, proj.radius * 0.75, obs)) {
@@ -1359,7 +1691,7 @@ function updateProjectiles(state: GameState, dt: number): void {
         if (obs.destructible) {
           damageObstacle(state, obs, proj.damage);
         }
-        if (proj.kind !== 'roarwave') {
+        if (!isWideWave) {
           spawnBurst(state, 'spark', proj.x, proj.y, 4, '#FAF5EC', '#E6B873', 20, 62);
           consumed = true;
           break;
@@ -1382,7 +1714,7 @@ function updateProjectiles(state: GameState, dt: number): void {
           proj.damage,
           kx,
           ky,
-          proj.kind === 'roarwave' ? 0.34 : 0.14,
+          proj.kind === 'duo_wave' ? 0.38 : proj.kind === 'roarwave' ? 0.34 : 0.14,
           proj.kind !== 'spark',
         );
         proj.pierceLeft -= 1;
@@ -1448,6 +1780,7 @@ function updatePickups(state: GameState, dt: number): void {
           partner.hp = Math.min(partner.maxHp, partner.hp + benchHeal);
         }
         addEnergy(state, p.activeCat, 24);
+        addSynergy(state, 14);
         state.score += 150;
         emitAudio(state, 'pickup_can', 1);
         addFloatingText(state, `大罐头 +${mainHeal}!`, item.x, item.y - 14, '#FFD56B', 1.1, 0.95);
@@ -1658,6 +1991,7 @@ function updateWaves(state: GameState, dt: number): void {
       state.score += state.wave * 150;
       const vital = state.player.roster[state.player.activeCat];
       vital.hp = Math.min(vital.maxHp, vital.hp + 15);
+      addSynergy(state, 12);
       state.bannerText = `WAVE ${state.wave} CLEAR!`;
       state.bannerTimer = 1.2;
       emitAudio(state, 'wave_clear', 1);
@@ -1722,6 +2056,18 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   // 命中顿帧（仍缓慢更新震动/粒子让打击更有分量）
   if (state.hitstopTimer > 0) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+    return;
+  }
+
+  // 双猫合体连携演出期间：双猫同步表演，敌人慢动作受控，共鸣波全速飞散
+  if (state.duoUlt.active) {
+    state.player.invulnTimer = Math.max(state.player.invulnTimer, dt + 0.05);
+    updateDuoUlt(state, dt);
+    updateProjectiles(state, dt);
+    updateEnemies(state, dt * 0.25);
+    updatePickups(state, dt);
+    updateDecorBall(state, dt);
+    updateEffects(state, dt);
     return;
   }
 

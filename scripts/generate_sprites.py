@@ -1720,6 +1720,51 @@ def build_upgrades_sheet() -> Image.Image:
     return sheet
 
 
+def build_duo_emblem() -> Image.Image:
+    """绘制 24×24 双猫合体连携徽章（左银右金双猫清晰侧脸 + 顶部共鸣星辉）。"""
+    c = PixelCanvas(24, 24)
+
+    # 柔和菱形底盾（深紫棕夜色衬托银金对比）
+    c.fill_poly(
+        [(12, 1), (22, 12), (12, 22), (2, 12)],
+        lambda x, y: hex_rgba("#342C3D") if x < 12 else hex_rgba("#40291B"),
+    )
+    # 盾内侧银金双色高光边框
+    c.draw_line(12, 2, 3, 12, hex_rgba("#9FB6D1"))
+    c.draw_line(3, 12, 12, 21, hex_rgba("#6E7782"))
+    c.draw_line(12, 2, 21, 12, hex_rgba("#F4CC82"))
+    c.draw_line(21, 12, 12, 21, hex_rgba("#C6833E"))
+
+    # 左侧 Haru 银渐层半身头像（发腮银白 + 炭灰耳尖 + 橄榄绿眼 + 砖红小鼻）
+    c.fill_poly([(4, 12), (5, 7), (9, 10)], lambda x, y: HARU["charcoal"] if y < 9 else HARU["silver_lt"])
+    c.set(5, 7, HARU["charcoal_dk"])
+    c.fill_ellipse(7.8, 13.6, 3.8, 3.5, lambda x, y, nx, ny: HARU["white_hi"] if ny > 0.05 else HARU["silver"])
+    c.fill_rect(6, 12, 2, 2, HARU["eye"])
+    c.set(6, 12, HARU["eye_hi"])
+    c.set(9, 13, HARU["nose"])
+
+    # 右侧 Chuyi 金棕虎斑狮鬃头像（奶油围脖 + 黑色猞猁耳尖 + 翡翠绿眼 + 砖橘小鼻）
+    c.fill_poly([(15, 10), (19, 7), (20, 12)], lambda x, y: CHUYI["amber_dk"] if y < 9 else CHUYI["gold"])
+    c.set(19, 6, CHUYI["tuft"])
+    c.set(20, 6, CHUYI["tuft"])
+    c.fill_ellipse(16.2, 13.6, 4.0, 3.6, lambda x, y, nx, ny: CHUYI["cream_hi"] if ny > 0.1 else CHUYI["gold_hi"])
+    c.fill_rect(16, 12, 2, 2, CHUYI["eye"])
+    c.set(17, 12, CHUYI["eye_hi"])
+    c.set(14, 13, CHUYI["nose"])
+
+    # 顶部共鸣四角星辉（不遮挡双猫脸庞）
+    c.fill_rect(11, 4, 2, 6, hex_rgba("#FFE994"))
+    c.fill_rect(9, 6, 6, 2, hex_rgba("#DCE8F7"))
+    c.fill_rect(11, 6, 2, 2, hex_rgba("#FFFFFF"))
+    # 下方羁绊金色小光点
+    c.fill_rect(11, 15, 2, 3, hex_rgba("#FF9EAA"))
+    c.set(11, 15, hex_rgba("#FFF0F3"))
+
+    # 选择性深色轮廓线
+    c.apply_outline(hex_rgba("#1E161A"))
+    return c.img
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -1735,6 +1780,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     props = Image.open(os.path.join(assets_dir, "props_sheet.png"))
     items = Image.open(os.path.join(assets_dir, "items_sheet.png"))
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
+    duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
 
     canvas = Image.new("RGBA", (1800, 1280), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -1751,6 +1797,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(props, 1080, 910, 3)
     paste_s(items, 1080, 1090, 4)
     paste_s(upgrades, 1080, 1170, 4)
+    paste_s(duo, 1600, 1090, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -1772,6 +1819,7 @@ def main() -> None:
         "props_sheet.png": build_props_sheet(),
         "items_sheet.png": build_items_sheet(),
         "upgrades_sheet.png": build_upgrades_sheet(),
+        "duo_emblem.png": build_duo_emblem(),
     }
 
     for name, img in assets.items():

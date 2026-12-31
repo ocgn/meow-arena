@@ -210,6 +210,7 @@ async function bootstrap(): Promise<void> {
     }
     if (code === 'KeyQ') pendingInput.ultPressed = true;
     if (code === 'KeyE' || code === 'Tab') pendingInput.swapPressed = true;
+    if (code === 'KeyF') pendingInput.duoUltPressed = true;
   });
 
   window.addEventListener('keyup', (ev) => {
@@ -249,12 +250,14 @@ async function bootstrap(): Promise<void> {
         dodgePressed: pendingInput.dodgePressed,
         ultPressed: pendingInput.ultPressed,
         swapPressed: pendingInput.swapPressed,
+        duoUltPressed: pendingInput.duoUltPressed,
       };
       // 消耗边沿触发位
       pendingInput.attackPressed = false;
       pendingInput.dodgePressed = false;
       pendingInput.ultPressed = false;
       pendingInput.swapPressed = false;
+      pendingInput.duoUltPressed = false;
 
       tickGame(state, stepInput, FIXED_DT);
       accumulator -= FIXED_DT;
