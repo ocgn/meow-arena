@@ -71,6 +71,7 @@ body {
 }
 
 .ui-overlay[data-phase='title'],
+.ui-overlay[data-phase='upgrade'],
 .ui-overlay[data-phase='paused'],
 .ui-overlay[data-phase='gameover'] {
   background: rgba(20, 14, 11, 0.68);
@@ -408,8 +409,125 @@ body {
   gap: 8px;
 }
 
+/* 肉鸽每波三选一强化卡片样式 */
+.upgrade-panel {
+  width: min(92%, 720px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.upgrade-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.upgrade-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  background: rgba(46, 35, 28, 0.94);
+  border: 3px solid #6b523e;
+  padding: 10px 10px 12px;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.08s ease, background 0.08s ease;
+}
+
+.upgrade-card:hover {
+  transform: translateY(-3px);
+  border-color: #ffe07a;
+  background: rgba(62, 46, 34, 0.96);
+}
+
+.upgrade-card.rarity-rare {
+  border-color: #54b8d8;
+  box-shadow: inset 0 0 18px rgba(108, 229, 255, 0.14);
+}
+
+.upgrade-card.rarity-rare:hover {
+  border-color: #a8f2ff;
+}
+
+.upgrade-top-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+}
+
+.upgrade-key {
+  background: #231914;
+  border: 1px solid #8c6f52;
+  color: #ffe59b;
+  padding: 1px 5px;
+  font-weight: 800;
+}
+
+.upgrade-cat {
+  color: var(--text-dim);
+}
+
+.upgrade-rare {
+  background: #2b7cb0;
+  color: #e8fbff;
+  padding: 1px 4px;
+  font-weight: 800;
+}
+
+.upgrade-icon-frame {
+  width: 58px;
+  height: 58px;
+  background: #1b1615;
+  border: 2px solid #9c7b52;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upgrade-icon-sprite {
+  display: block;
+  width: 48px;
+  height: 48px;
+  background-repeat: no-repeat;
+  background-size: 432px 48px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.upgrade-name {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.upgrade-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #eee2d2;
+  min-height: 30px;
+}
+
+.upgrade-stack {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: auto;
+}
+
+.upgrade-stack strong {
+  color: #ffe588;
+}
+
 @media (max-width: 680px) {
   .cat-select-grid {
+    grid-template-columns: 1fr;
+  }
+  .upgrade-grid {
     grid-template-columns: 1fr;
   }
   .cat-portrait-frame {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chooseUpgrade,
   createEmptyInput,
   createGameState,
   selectStartCat,
@@ -140,7 +141,8 @@ describe('simulation 核心玩法与双猫机制', () => {
     state.waveState = 'fighting';
     state.pendingSpawns = [];
 
-    const enemy = spawnEnemy(state, 'mouse', { x: state.player.x + 40, y: state.player.y });
+    // 生成耐久较高的扫地机器人并保持玩家无敌，避免测试 6 秒冷却期间因站桩被撞倒触发自动救场
+    const enemy = spawnEnemy(state, 'robovac', { x: state.player.x + 40, y: state.player.y });
     expect(triggerCatSwap(state, false)).toBe(true);
     expect(state.player.activeCat).toBe('chuyi');
     expect(state.projectiles.length).toBeGreaterThanOrEqual(3);
@@ -148,7 +150,10 @@ describe('simulation 核心玩法与双猫机制', () => {
     expect(triggerCatSwap(state, false)).toBe(false);
 
     // 冷却结束后可再切回 Haru，并触发银霜援护震波
+    state.player.invulnTimer = 7.0;
     advance(state, 6.0);
+    expect(state.phase).toBe('playing');
+    expect(state.player.roster.haru.fainted).toBe(false);
     expect(triggerCatSwap(state, false)).toBe(true);
     expect(state.player.activeCat).toBe('haru');
     expect(enemy.hp).toBeLessThan(enemy.maxHp);
@@ -165,12 +170,17 @@ describe('simulation 核心玩法与双猫机制', () => {
     expect(state.player.roster.haru.hp).toBeGreaterThan(60);
     expect(state.player.catnipTimer).toBeGreaterThan(0);
 
-    // 清空当前波次敌人后自动推进至 WAVE 2
+    // 清空当前波次敌人后先进入肉鸽三选一强化，再选卡推进至 WAVE 2
     state.waveState = 'fighting';
     state.pendingSpawns = [];
     state.enemies = [];
-    advance(state, 3.0);
+    advance(state, 2.0);
+    expect(state.phase).toBe('upgrade');
+    expect(state.upgradeChoices).toHaveLength(3);
+    expect(chooseUpgrade(state, state.upgradeChoices[0])).toBe(true);
+    expect(state.phase).toBe('playing');
     expect(state.wave).toBe(2);
+    expect(state.totalUpgradesTaken).toBe(1);
   });
 
   it('暂停状态冻结模拟，双猫均阵亡触发 gameover 并更新最高分', () => {

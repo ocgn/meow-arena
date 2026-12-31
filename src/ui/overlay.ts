@@ -4,12 +4,14 @@
  */
 
 import { CAT_CONFIGS } from '../game/characters';
-import type { CatId, GamePhase, GameState } from '../game/types';
-import { getPortraitUrl } from '../render/assets';
+import type { CatId, GamePhase, GameState, UpgradeId } from '../game/types';
+import { UPGRADE_DEFS } from '../game/upgrades';
+import { getPortraitUrl, getUpgradesSheetUrl } from '../render/assets';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
   onStart: (catId: CatId) => void;
+  onChooseUpgrade: (upgradeId: UpgradeId) => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnTitle: () => void;
@@ -60,6 +62,40 @@ function renderCatCard(catId: CatId, selected: boolean): string {
   `;
 }
 
+/** 渲染每波结算肉鸽强化卡片 */
+function renderUpgradeCard(
+  upgradeId: UpgradeId,
+  index: number,
+  currentStacks: number,
+  sheetUrl: string,
+): string {
+  const def = UPGRADE_DEFS[upgradeId];
+  const offsetX = -def.iconIndex * 48;
+  return `
+    <button
+      type="button"
+      class="upgrade-card rarity-${def.rarity}"
+      data-choose-upgrade="${def.id}"
+    >
+      <div class="upgrade-top-row">
+        <span class="upgrade-key">[${index + 1}]</span>
+        <span class="upgrade-cat">${def.category}</span>
+        ${def.rarity === 'rare' ? '<span class="upgrade-rare">稀有</span>' : ''}
+      </div>
+      <div class="upgrade-icon-frame" style="border-color: ${def.accentColor}">
+        <span
+          class="upgrade-icon-sprite"
+          style="background-image: url('${sheetUrl}'); background-position: ${offsetX}px 0;"
+          aria-hidden="true"
+        ></span>
+      </div>
+      <div class="upgrade-name" style="color: ${def.accentColor}">${def.name}</div>
+      <div class="upgrade-desc">${def.desc}</div>
+      <div class="upgrade-stack">层数 ${currentStacks}/${def.maxStacks} → <strong>${currentStacks + 1}/${def.maxStacks}</strong></div>
+    </button>
+  `;
+}
+
 export class UiOverlay {
   private readonly root: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
@@ -80,6 +116,13 @@ export class UiOverlay {
       if (selectBtn) {
         const catId = selectBtn.dataset.selectCat as CatId;
         this.callbacks.onSelectCat(catId);
+        return;
+      }
+
+      const upgradeBtn = target.closest<HTMLElement>('[data-choose-upgrade]');
+      if (upgradeBtn) {
+        const upgradeId = upgradeBtn.dataset.chooseUpgrade as UpgradeId;
+        this.callbacks.onChooseUpgrade(upgradeId);
         return;
       }
 
@@ -126,6 +169,8 @@ export class UiOverlay {
             state.highScore.bestScore,
             state.highScore.bestWave,
             state.newBestScore ? 1 : 0,
+            state.upgradeChoices.join(','),
+            state.totalUpgradesTaken,
           ].join('|');
 
     if (key === this.lastKey) return;
@@ -143,7 +188,7 @@ export class UiOverlay {
         ${muteBtn}
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.1</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.2</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的客厅大乱斗</div>
           </div>
@@ -161,6 +206,27 @@ export class UiOverlay {
           </div>
           <div class="controls-hint">
             WASD/方向键 移动 · 鼠标/左键/J 连招 · 空格/右键 闪避 · Q 大招 · E/Tab 双猫切换援护
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.phase === 'upgrade') {
+      this.root.dataset.phase = 'upgrade';
+      const sheetUrl = getUpgradesSheetUrl();
+      this.root.innerHTML = `
+        ${muteBtn}
+        <div class="panel upgrade-panel">
+          <div class="title-header">
+            <div class="title-badge">WAVE ${state.wave} CLEAR · 战利品三选一</div>
+            <h2 class="modal-title">选择一项猫猫强化</h2>
+            <p class="modal-desc">点击卡片或按数字键 1 / 2 / 3 立即前往第 ${state.wave + 1} 波</p>
+          </div>
+          <div class="upgrade-grid">
+            ${state.upgradeChoices
+              .map((id, i) => renderUpgradeCard(id, i, state.upgrades[id] ?? 0, sheetUrl))
+              .join('')}
           </div>
         </div>
       `;

@@ -148,6 +148,34 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.beginPath();
     ctx.arc(-8, 0, r, -0.72, 0.72);
     ctx.stroke();
+  } else if (pt.kind === 'static_arc') {
+    // 静电蓬毛护盾 / 深夜跑酷电击环
+    const progress = 1 - ratio;
+    const r = Math.max(4, Math.round(pt.size * (0.35 + progress * 0.72)));
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 6; i++) {
+      const a = pt.angle + progress * 4 + (i * Math.PI) / 3;
+      const sx = Math.round(x + Math.cos(a) * r);
+      const sy = Math.round(y + Math.sin(a) * r);
+      ctx.fillStyle = i % 2 === 0 ? (pt.colorAlt ?? '#FFF4A3') : '#FFFFFF';
+      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+  } else if (pt.kind === 'crit_star') {
+    // 磨爪暴击四角闪星
+    const arm = Math.max(3, Math.round(pt.size * (0.45 + (1 - ratio) * 0.55)));
+    ctx.fillStyle = pt.colorAlt ?? '#FF7A3D';
+    ctx.fillRect(x - arm, y - 1, arm * 2 + 1, 3);
+    ctx.fillRect(x - 1, y - arm, 3, arm * 2 + 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - Math.floor(arm * 0.7), y, Math.floor(arm * 1.4) + 1, 1);
+    ctx.fillRect(x, y - Math.floor(arm * 0.7), 1, Math.floor(arm * 1.4) + 1);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - 1, y - 1, 3, 3);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

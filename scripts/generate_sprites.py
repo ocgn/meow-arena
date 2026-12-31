@@ -1604,6 +1604,122 @@ def build_items_sheet() -> Image.Image:
     return sheet
 
 
+def build_upgrades_sheet() -> Image.Image:
+    """生成 9 枚 16x16 肉鸽强化词条精细像素图标（144x16，统一深色轮廓线与多层明暗色阶）。"""
+    sheet = Image.new("RGBA", (144, 16), (0, 0, 0, 0))
+
+    # 0: sharp_claws 磨爪利刃（三道间距清晰的银霜弧光爪痕）
+    ic0 = PixelCanvas(16, 16)
+    for ox, oy, ox2, oy2 in ((2, 12, 8, 4), (5, 13, 12, 3), (9, 13, 14, 7)):
+        ic0.draw_line(ox, oy, ox2, oy2, hex_rgba("#8DA6C4"))
+        ic0.draw_line(ox, max(0, oy - 1), max(0, ox2 - 1), oy2, hex_rgba("#E4EEFA"))
+        ic0.set(ox2, oy2, hex_rgba("#FFFFFF"))
+    ic0.apply_outline(hex_rgba("#202633"))
+
+    # 1: crit_pounce 磨爪暴击（金红闪烁四角暴击星）
+    ic1 = PixelCanvas(16, 16)
+    ic1.fill_ellipse(8, 8, 3.8, 3.8, lambda x, y, nx, ny: hex_rgba("#FF6F3D") if ny > 0.25 else hex_rgba("#FFCA4B"))
+    ic1.draw_line(8, 1, 8, 14, hex_rgba("#FFE875"))
+    ic1.draw_line(1, 8, 14, 8, hex_rgba("#FFE875"))
+    ic1.draw_line(3, 3, 12, 12, hex_rgba("#FF9A3C"))
+    ic1.draw_line(12, 3, 3, 12, hex_rgba("#FF9A3C"))
+    ic1.fill_rect(7, 7, 3, 3, hex_rgba("#FFFFFF"))
+    ic1.apply_outline(hex_rgba("#381A10"))
+
+    # 2: static_fluff 静电蓬毛护盾（天蓝光盾 + 奶油闪电）
+    ic2 = PixelCanvas(16, 16)
+    ic2.fill_poly(
+        [(8, 2), (13, 4), (12, 10), (8, 14), (4, 10), (3, 4)],
+        lambda x, y: hex_rgba("#A8F2FF") if y < 6 else (hex_rgba("#4EBFE8") if y < 11 else hex_rgba("#2B7CB0")),
+    )
+    ic2.draw_line(9, 4, 6, 8, hex_rgba("#FFF7B2"))
+    ic2.draw_line(6, 8, 10, 8, hex_rgba("#FFF7B2"))
+    ic2.draw_line(10, 8, 7, 12, hex_rgba("#FFE066"))
+    ic2.apply_outline(hex_rgba("#182C3D"))
+
+    # 3: catnip_frenzy 猫薄荷狂暴（双片翠绿叶 + 金色疾风火星）
+    ic3 = PixelCanvas(16, 16)
+    ic3.fill_ellipse(6, 9, 4.0, 2.8, lambda x, y, nx, ny: hex_rgba("#A8F088") if ny < 0 else hex_rgba("#3DA34B"), rot=-0.6)
+    ic3.fill_ellipse(10, 7, 4.0, 2.8, lambda x, y, nx, ny: hex_rgba("#C8FFA8") if ny < 0 else hex_rgba("#4CB858"), rot=0.5)
+    ic3.draw_line(4, 12, 9, 6, hex_rgba("#E8FFD2"))
+    ic3.draw_line(8, 11, 13, 5, hex_rgba("#E8FFD2"))
+    ic3.set(12, 2, hex_rgba("#FFF599"))
+    ic3.set(3, 4, hex_rgba("#FFF599"))
+    ic3.set(13, 12, hex_rgba("#7FF58F"))
+    ic3.apply_outline(hex_rgba("#193820"))
+
+    # 4: chubby_heart 圆滚滚体质（暖粉大爱心 + 奶白高光）
+    ic4 = PixelCanvas(16, 16)
+    ic4.fill_ellipse(5.5, 6.2, 3.2, 2.8, lambda x, y, nx, ny: hex_rgba("#FF9EAA") if ny < -0.1 else hex_rgba("#E85D75"))
+    ic4.fill_ellipse(10.5, 6.2, 3.2, 2.8, lambda x, y, nx, ny: hex_rgba("#FF8296") if ny < -0.1 else hex_rgba("#D64560"))
+    ic4.fill_poly(
+        [(2.5, 7.2), (13.5, 7.2), (8, 13.5)],
+        lambda x, y: hex_rgba("#E85D75") if x < 8 else hex_rgba("#C43652"),
+    )
+    ic4.set(4, 5, hex_rgba("#FFFFFF"))
+    ic4.set(5, 5, hex_rgba("#FFD6DE"))
+    ic4.apply_outline(hex_rgba("#38151D"))
+
+    # 5: double_fish 双倍小鱼干（交叉金黄小鱼干）
+    ic5 = PixelCanvas(16, 16)
+    for dy, c_hi, c_mid, c_dk in (
+        (0, hex_rgba("#FFE9A8"), hex_rgba("#D9A85B"), hex_rgba("#A67332")),
+        (4, hex_rgba("#F2F7FF"), hex_rgba("#B8CBE0"), hex_rgba("#7D95B0")),
+    ):
+        ic5.fill_ellipse(
+            7.5,
+            6 + dy,
+            4.4,
+            2.2,
+            lambda x, y, nx, ny, hi=c_hi, mid=c_mid, dk=c_dk: hi if ny < -0.25 else (mid if ny < 0.35 else dk),
+        )
+        ic5.fill_poly([(11, 6 + dy), (14, 4 + dy), (14, 8 + dy)], lambda x, y, mid=c_mid: mid)
+        ic5.set(4, 5 + dy, hex_rgba("#2B1A10"))
+    ic5.apply_outline(hex_rgba("#2A1D12"))
+
+    # 6: black_paw_force 重爪冲击波（清晰分趾的 Haru 深炭黑猫爪垫 + 银白震波弧）
+    ic6 = PixelCanvas(16, 16)
+    ic6.fill_ellipse(8, 10.6, 3.3, 2.4, lambda x, y, nx, ny: hex_rgba("#525C69") if ny < -0.15 else hex_rgba("#232934"))
+    ic6.set(7, 9, hex_rgba("#7A8696"))
+    ic6.set(8, 9, hex_rgba("#6E7782"))
+    for px_c, py_c in ((3.8, 6.8), (6.5, 4.4), (9.8, 4.4), (12.4, 6.8)):
+        ic6.fill_ellipse(px_c, py_c, 1.25, 1.45, lambda x, y, nx, ny: hex_rgba("#4A525D") if ny < 0 else hex_rgba("#1B2028"))
+    ic6.draw_line(1, 13, 4, 14, hex_rgba("#DCE8F7"))
+    ic6.draw_line(12, 14, 15, 13, hex_rgba("#DCE8F7"))
+    ic6.set(2, 3, hex_rgba("#F2F4F7"))
+    ic6.set(14, 3, hex_rgba("#F2F4F7"))
+    ic6.apply_outline(hex_rgba("#11151C"))
+
+    # 7: zoomies_dash 深夜跑酷闪避（流线疾影靴/星尾冲刺）
+    ic7 = PixelCanvas(16, 16)
+    ic7.draw_line(2, 10, 12, 6, hex_rgba("#A8E6FF"))
+    ic7.draw_line(3, 12, 13, 8, hex_rgba("#E0A863"))
+    ic7.fill_poly([(8, 3), (14, 7), (9, 11), (10, 7)], lambda x, y: hex_rgba("#FFF7CC") if y < 7 else hex_rgba("#F0B849"))
+    ic7.draw_line(2, 6, 7, 5, hex_rgba("#FFFFFF"))
+    ic7.draw_line(3, 13, 6, 12, hex_rgba("#FAF5EC"))
+    ic7.apply_outline(hex_rgba("#2B1A10"))
+
+    # 8: duo_bond 双猫默契羁绊（银+金交汇双耳徽章 + 暖心）
+    ic8 = PixelCanvas(16, 16)
+    # 左侧 Haru 银耳剪影
+    ic8.fill_ellipse(5.5, 9.5, 3.2, 3.0, lambda x, y, nx, ny: hex_rgba("#F2F4F7") if ny > 0.1 else hex_rgba("#9AA3AE"))
+    ic8.fill_poly([(3, 8), (4, 4), (6.5, 7)], lambda x, y: hex_rgba("#6E7782"))
+    # 右侧 Chuyi 金耳剪影
+    ic8.fill_ellipse(10.5, 9.5, 3.2, 3.0, lambda x, y, nx, ny: hex_rgba("#FAF5EC") if ny > 0.1 else hex_rgba("#E0A863"))
+    ic8.fill_poly([(9.5, 7), (12, 4), (13, 8)], lambda x, y: hex_rgba("#A36129"))
+    ic8.set(12, 3, hex_rgba("#24160D"))
+    # 中央羁绊小红心
+    ic8.fill_rect(7, 4, 3, 2, hex_rgba("#FF6B81"))
+    ic8.set(8, 6, hex_rgba("#FF6B81"))
+    ic8.set(7, 4, hex_rgba("#FFD1D9"))
+    ic8.apply_outline(hex_rgba("#241B19"))
+
+    icons = [ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7, ic8]
+    for idx, ic in enumerate(icons):
+        sheet.alpha_composite(ic.img, (idx * 16, 0))
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -1618,6 +1734,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     robo = Image.open(os.path.join(assets_dir, "robovac_sheet.png"))
     props = Image.open(os.path.join(assets_dir, "props_sheet.png"))
     items = Image.open(os.path.join(assets_dir, "items_sheet.png"))
+    upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
 
     canvas = Image.new("RGBA", (1800, 1280), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -1633,6 +1750,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(robo, 590, 1100, 3)
     paste_s(props, 1080, 910, 3)
     paste_s(items, 1080, 1090, 4)
+    paste_s(upgrades, 1080, 1170, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -1653,6 +1771,7 @@ def main() -> None:
         "robovac_sheet.png": build_robovac_sheet(),
         "props_sheet.png": build_props_sheet(),
         "items_sheet.png": build_items_sheet(),
+        "upgrades_sheet.png": build_upgrades_sheet(),
     }
 
     for name, img in assets.items():

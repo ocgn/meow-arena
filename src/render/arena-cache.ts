@@ -57,20 +57,13 @@ export function buildArenaBackground(): HTMLCanvasElement {
     px(ctx, x, 48, 20, 1, '#9E734E');
   }
 
-  // 4. 左侧阳光窗户
+  // 4. 左侧阳光窗户（动态白云与窗框十字格在渲染层叠绘，便于白云平滑穿越玻璃）
   const wx = 86;
   const wy = 10;
   px(ctx, wx - 3, wy - 2, 66, 36, '#6E4B30');
   px(ctx, wx, wy, 60, 30, '#8AD4F5');
   px(ctx, wx, wy + 12, 60, 18, '#B8ECFA');
-  // 窗外像素白云
-  px(ctx, wx + 8, wy + 8, 16, 4, '#FFFFFF');
-  px(ctx, wx + 12, wy + 5, 8, 3, '#FFFFFF');
-  px(ctx, wx + 38, wy + 13, 14, 4, '#F5FBFF');
-  px(ctx, wx + 41, wy + 10, 7, 3, '#F5FBFF');
-  // 窗框十字格与窗台
-  px(ctx, wx + 29, wy, 2, 30, '#F5EFE2');
-  px(ctx, wx, wy + 15, 60, 2, '#F5EFE2');
+  // 窗台底托
   px(ctx, wx - 5, wy + 30, 70, 4, '#D9C0A0');
   px(ctx, wx - 5, wy + 33, 70, 2, '#8F6A47');
   // 窗帘两侧（柔和鼠尾草绿）
@@ -92,13 +85,16 @@ export function buildArenaBackground(): HTMLCanvasElement {
   px(ctx, fx + 16, fy + 6, 2, 2, '#FAF5EC');
   px(ctx, fx + 19, fy + 8, 2, 2, '#FAF5EC');
 
-  // 小猫挂钟
+  // 小猫挂钟表盘（动态指针在渲染层按时间实时绘制）
   const cx = 362;
   const cy = 24;
   px(ctx, cx - 9, cy - 9, 18, 18, '#5C3B24');
   px(ctx, cx - 7, cy - 7, 14, 14, '#FAF5EC');
-  px(ctx, cx, cy - 5, 1, 5, '#2B1A10');
-  px(ctx, cx, cy, 4, 1, '#C66248');
+  // 四个整点刻度
+  px(ctx, cx, cy - 6, 1, 1, '#9A7C5E');
+  px(ctx, cx, cy + 5, 1, 1, '#9A7C5E');
+  px(ctx, cx - 6, cy, 1, 1, '#9A7C5E');
+  px(ctx, cx + 5, cy, 1, 1, '#9A7C5E');
 
   // 6. 客厅暖橡木地板拼接瓦片
   const plankH = 12;

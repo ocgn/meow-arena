@@ -13,6 +13,7 @@ export interface SpriteAssets {
   robovacSheet: HTMLImageElement;
   propsSheet: HTMLImageElement;
   itemsSheet: HTMLImageElement;
+  upgradesSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -53,6 +54,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     robovacSheet,
     propsSheet,
     itemsSheet,
+    upgradesSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -63,6 +65,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}robovac_sheet.png`),
     loadImage(`${base}props_sheet.png`),
     loadImage(`${base}items_sheet.png`),
+    loadImage(`${base}upgrades_sheet.png`),
   ]);
 
   return {
@@ -75,10 +78,16 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     robovacSheet,
     propsSheet,
     itemsSheet,
+    upgradesSheet,
   };
 }
 
 /** 获取指定角色头像的静态 URL（供标题/选角 DOM 展示） */
 export function getPortraitUrl(catId: 'haru' | 'chuyi'): string {
   return `${import.meta.env.BASE_URL}assets/sprites/${catId}_portrait.png`;
+}
+
+/** 获取肉鸽强化词条图标精灵表 URL（供三选一卡片切片展示） */
+export function getUpgradesSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/upgrades_sheet.png`;
 }

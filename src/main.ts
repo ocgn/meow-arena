@@ -10,6 +10,7 @@
 import './styles.css';
 import { RetroAudio } from './audio/sfx';
 import {
+  chooseUpgrade,
   createEmptyInput,
   createGameState,
   returnToTitle,
@@ -24,6 +25,7 @@ import {
   type CatId,
   type HighScoreData,
   type InputState,
+  type UpgradeId,
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
 import { GameRenderer } from './render/renderer';
@@ -83,6 +85,10 @@ async function bootstrap(): Promise<void> {
       onStart: (catId: CatId) => {
         audio.unlock();
         startNewGame(state, catId);
+      },
+      onChooseUpgrade: (upgradeId: UpgradeId) => {
+        audio.unlock();
+        chooseUpgrade(state, upgradeId);
       },
       onResume: () => {
         audio.unlock();
@@ -173,6 +179,14 @@ async function bootstrap(): Promise<void> {
       if (code === 'ArrowLeft' || code === 'KeyA') selectStartCat(state, 'haru');
       else if (code === 'ArrowRight' || code === 'KeyD') selectStartCat(state, 'chuyi');
       else if (code === 'Enter' || code === 'Space') startNewGame(state, state.selectedStartCat);
+      return;
+    }
+
+    if (state.phase === 'upgrade') {
+      const idx = code === 'Digit1' ? 0 : code === 'Digit2' ? 1 : code === 'Digit3' ? 2 : -1;
+      if (idx >= 0 && state.upgradeChoices[idx]) {
+        chooseUpgrade(state, state.upgradeChoices[idx]);
+      }
       return;
     }
 

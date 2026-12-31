@@ -17,9 +17,19 @@ import {
   type Obstacle,
   type Pickup,
 } from '../game/types';
+import { getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawParticle, drawProjectile } from './particles';
+
+/** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
+const SUN_DUST_SEEDS = Array.from({ length: 16 }, (_, i) => ({
+  baseX: 88 + ((i * 29) % 112),
+  baseY: 66 + ((i * 37) % 108),
+  speedX: 3 + (i % 4) * 1.1,
+  phase: i * 1.37,
+  big: i % 5 === 0,
+}));
 
 /** Y-sort 可渲染条目 */
 interface DrawableEntry {
@@ -124,7 +134,11 @@ export class GameRenderer {
     // 1. 预烘焙客厅竞技场背景
     ctx.drawImage(this.bg, 0, 0);
 
-    // 2. 地面软装饰（猫窝与小绿毛线球）
+    // 1.5 动态客厅环境细节：窗外缓动白云、挂钟实时走针
+    this.drawWindowClouds(state.time);
+    this.drawWallClock(state.time);
+
+    // 2. 地面软装饰（猫窝固定，毛线球已升级为 Y-sort 可互动滚球）
     const bed = ARENA_DECOR.catBed;
     const br = PROP_RECTS.catBed;
     ctx.drawImage(
@@ -137,19 +151,6 @@ export class GameRenderer {
       Math.round(bed.y - br.h / 2),
       br.w,
       br.h,
-    );
-    const yp = ARENA_DECOR.yarnProp;
-    const yr = PROP_RECTS.yarnProp;
-    ctx.drawImage(
-      this.assets.propsSheet,
-      yr.x,
-      yr.y,
-      yr.w,
-      yr.h,
-      Math.round(yp.x - yr.w / 2),
-      Math.round(yp.y - yr.h / 2),
-      yr.w,
-      yr.h,
     );
 
     // 3. 扫地机器人冲刺预警红线（贴地绘制）
@@ -197,6 +198,10 @@ export class GameRenderer {
     for (const obs of state.obstacles) {
       drawList.push({ sortY: obs.y, draw: () => this.drawObstacle(obs) });
     }
+    drawList.push({
+      sortY: state.decorBall.y,
+      draw: () => this.drawDecorBall(state),
+    });
     for (const item of state.pickups) {
       drawList.push({ sortY: item.y, draw: () => this.drawPickup(item) });
     }
@@ -244,6 +249,11 @@ export class GameRenderer {
           jumpOffset,
           true,
         );
+
+        // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
+        if (p.shieldCharges > 0) {
+          this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
+        }
       },
     });
 
@@ -269,6 +279,9 @@ export class GameRenderer {
       ctx.restore();
     }
 
+    // 9.5 斜射阳光飘浮微尘粒子（柔和空气感）
+    this.drawSunDust(state.time);
+
     // 10. 瞄准准星（战斗中）
     if (state.phase === 'playing' && this.mousePos) {
       this.drawReticle(this.mousePos.x, this.mousePos.y, state.player.activeCat);
@@ -289,6 +302,133 @@ export class GameRenderer {
     ctx.beginPath();
     ctx.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /** 绘制窗外缓动像素白云并覆盖十字窗框 */
+  private drawWindowClouds(time: number): void {
+    const ctx = this.ctx;
+    const wx = 86;
+    const wy = 10;
+    const ww = 60;
+    const wh = 30;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(wx, wy, ww, wh);
+    ctx.clip();
+
+    // 大云朵慢飘
+    const c1x = wx - 18 + Math.floor((time * 4.5) % (ww + 36));
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(c1x, wy + 7, 16, 4);
+    ctx.fillRect(c1x + 4, wy + 4, 8, 3);
+    ctx.fillStyle = '#E8F7FD';
+    ctx.fillRect(c1x + 1, wy + 10, 14, 1);
+
+    // 小云朵稍快错速飘动
+    const c2x = wx - 16 + Math.floor(((time * 6.8 + 40) % (ww + 32)));
+    ctx.fillStyle = '#F5FBFF';
+    ctx.fillRect(c2x, wy + 18, 14, 4);
+    ctx.fillRect(c2x + 3, wy + 15, 7, 3);
+
+    // 远景偶尔滑过的小飞鸟像素剪影
+    const bx = wx - 6 + Math.floor(((time * 14 + 12) % 180));
+    if (bx < wx + ww + 4) {
+      const wing = Math.floor(time * 8) % 2 === 0 ? -1 : 0;
+      ctx.fillStyle = '#4B6B7A';
+      ctx.fillRect(bx, wy + 6, 1, 1);
+      ctx.fillRect(bx - 1, wy + 6 + wing, 1, 1);
+      ctx.fillRect(bx + 1, wy + 6 + wing, 1, 1);
+    }
+
+    ctx.restore();
+
+    // 十字窗框盖在白云上方
+    ctx.fillStyle = '#F5EFE2';
+    ctx.fillRect(wx + 29, wy, 2, wh);
+    ctx.fillRect(wx, wy + 15, ww, 2);
+  }
+
+  /** 绘制客厅挂钟动态指针（秒针按秒咔哒跳格） */
+  private drawWallClock(time: number): void {
+    const ctx = this.ctx;
+    const cx = 362;
+    const cy = 24;
+    const secAngle = Math.floor(time) * (Math.PI / 30) - Math.PI / 2;
+    const minAngle = (time / 60) * (Math.PI / 30) + 0.45 - Math.PI / 2;
+    const hourAngle = 0.8 - Math.PI / 2 + time / 3600;
+
+    // 时针
+    ctx.fillStyle = '#2B1A10';
+    for (let r = 0; r <= 3; r++) {
+      ctx.fillRect(Math.round(cx + Math.cos(hourAngle) * r), Math.round(cy + Math.sin(hourAngle) * r), 1, 1);
+    }
+    // 分针
+    for (let r = 0; r <= 5; r++) {
+      ctx.fillRect(Math.round(cx + Math.cos(minAngle) * r), Math.round(cy + Math.sin(minAngle) * r), 1, 1);
+    }
+    // 砖红秒针
+    ctx.fillStyle = '#C66248';
+    for (let r = 0; r <= 5; r++) {
+      ctx.fillRect(Math.round(cx + Math.cos(secAngle) * r), Math.round(cy + Math.sin(secAngle) * r), 1, 1);
+    }
+    ctx.fillStyle = '#2B1A10';
+    ctx.fillRect(cx, cy, 1, 1);
+  }
+
+  /** 绘制斜射阳光光柱内飘浮的像素微尘 */
+  private drawSunDust(time: number): void {
+    const ctx = this.ctx;
+    for (const seed of SUN_DUST_SEEDS) {
+      const x = Math.round(seed.baseX + Math.sin(time * 0.55 + seed.phase) * 9 + ((time * seed.speedX) % 42));
+      const y = Math.round(seed.baseY + Math.cos(time * 0.45 + seed.phase * 1.2) * 6);
+      const alpha = 0.28 + (Math.sin(time * 2.2 + seed.phase) * 0.5 + 0.5) * 0.42;
+      ctx.fillStyle = `rgba(255, 246, 204, ${alpha.toFixed(2)})`;
+      const s = seed.big ? 2 : 1;
+      ctx.fillRect(x, y, s, s);
+    }
+  }
+
+  /** 绘制可互动滚动小绿毛线球 */
+  private drawDecorBall(state: GameState): void {
+    const ctx = this.ctx;
+    const b = state.decorBall;
+    const yr = PROP_RECTS.yarnProp;
+    this.drawShadow(b.x, b.y + 4, 7, 3);
+    ctx.save();
+    ctx.translate(Math.round(b.x), Math.round(b.y - 2));
+    // 按 90°/45° 量化微旋转保持像素锐利
+    const snappedRot = Math.round(b.spin / (Math.PI / 4)) * (Math.PI / 4);
+    ctx.rotate(snappedRot);
+    ctx.drawImage(
+      this.assets.propsSheet,
+      yr.x,
+      yr.y,
+      yr.w,
+      yr.h,
+      -Math.floor(yr.w / 2),
+      -Math.floor(yr.h / 2),
+      yr.w,
+      yr.h,
+    );
+    ctx.restore();
+  }
+
+  /** 绘制主角周身环绕的「静电蓬毛护盾」像素光点 */
+  private drawShieldOrbit(cx: number, cy: number, charges: number, time: number): void {
+    const ctx = this.ctx;
+    const count = Math.max(1, charges);
+    for (let i = 0; i < count; i++) {
+      const a = time * 3.2 + (i * Math.PI * 2) / count;
+      const sx = Math.round(cx + Math.cos(a) * 16);
+      const sy = Math.round(cy + Math.sin(a) * 8);
+      ctx.fillStyle = '#182C3D';
+      ctx.fillRect(sx - 2, sy - 2, 5, 5);
+      ctx.fillStyle = '#6CE5FF';
+      ctx.fillRect(sx - 1, sy - 1, 3, 3);
+      ctx.fillStyle = '#FFF7B2';
+      ctx.fillRect(sx, sy, 1, 1);
+    }
   }
 
   /** 将一帧精灵图以纯白轮廓闪光形式画到屏幕 */
@@ -560,6 +700,29 @@ export class GameRenderer {
     ctx.fillRect(47, 32, Math.round((hpW - 2) * enPct), 5);
     drawOutlinedText(ctx, ultReady ? '[Q] 大招就绪!' : 'SP', 46 + hpW / 2, 30, ultReady ? '#1B1614' : '#F4ECE0', 6, 'center', ultReady ? '#FFE97D' : '#141010');
 
+    // 若拥有静电蓬毛护盾，在血条右上角显示小护盾徽章
+    if (p.shieldCharges > 0) {
+      drawOutlinedText(ctx, `盾×${p.shieldCharges}`, 138, 8, '#8CF2FF', 6, 'right');
+    }
+
+    // 左上角下方：已习得强化词条迷你像素徽章栏
+    const activeUpgrades = getActiveUpgrades(state.upgrades);
+    if (activeUpgrades.length > 0) {
+      let bx = 8;
+      const by = 47;
+      for (const { def, stacks } of activeUpgrades.slice(0, 9)) {
+        ctx.fillStyle = 'rgba(24, 18, 16, 0.84)';
+        ctx.fillRect(bx, by, 18, 18);
+        ctx.strokeStyle = def.rarity === 'rare' ? '#6CE5FF' : '#9C7B52';
+        ctx.strokeRect(bx + 0.5, by + 0.5, 17, 17);
+        ctx.drawImage(this.assets.upgradesSheet, def.iconIndex * 16, 0, 16, 16, bx + 1, by + 1, 16, 16);
+        if (stacks > 1) {
+          drawOutlinedText(ctx, `${stacks}`, bx + 17, by + 11, '#FFE478', 6, 'right');
+        }
+        bx += 20;
+      }
+    }
+
     // 离场伙伴徽章（[E] 切换援护）
     ctx.fillStyle = 'rgba(26, 20, 18, 0.86)';
     ctx.fillRect(146, 6, 30, 38);
@@ -639,10 +802,10 @@ export class GameRenderer {
 
     // --- 底部极简键位提示条 ---
     ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-    ctx.fillRect(88, 253, 304, 13);
+    ctx.fillRect(72, 253, 336, 13);
     drawOutlinedText(
       ctx,
-      'WASD移动  左键/J连招  空格/右键闪避  Q大招  E切换  P暂停  M静音',
+      'WASD移动  左键/J连招  空格/右键闪避  Q大招  E切换  1-3选强化  P暂停  M静音',
       240,
       256,
       '#E2D6C5',

@@ -168,6 +168,27 @@ export class RetroAudio {
         this.tone('sawtooth', 349, 261, 0.18, 0.07 * g);
         this.tone('sawtooth', 261, 164, 0.28, 0.07 * g, 0.18);
         break;
+      case 'crit_hit':
+        // 清脆明亮的暴击双叮音
+        this.tone('square', 740, 1180, 0.06, 0.065 * g);
+        this.tone('triangle', 1046, 1568, 0.09, 0.06 * g, 0.03);
+        break;
+      case 'shield_block':
+        // 蓬毛静电弹开护盾音
+        this.tone('triangle', 980, 420, 0.14, 0.08 * g);
+        this.tone('square', 660, 1320, 0.12, 0.05 * g, 0.03);
+        break;
+      case 'upgrade_open':
+        // 强化三选一展开三连琶音
+        this.tone('triangle', 523, 659, 0.08, 0.06 * g);
+        this.tone('triangle', 659, 784, 0.08, 0.06 * g, 0.07);
+        this.tone('triangle', 1046, 1046, 0.16, 0.065 * g, 0.14);
+        break;
+      case 'upgrade_pick':
+        // 确认强化叮咚音
+        this.tone('square', 659, 988, 0.08, 0.065 * g);
+        this.tone('triangle', 988, 1318, 0.15, 0.07 * g, 0.06);
+        break;
     }
   }
 }

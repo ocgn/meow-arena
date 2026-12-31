@@ -19,7 +19,29 @@ export const ARENA_BOUNDS = {
 export type CatId = 'haru' | 'chuyi';
 
 /** 游戏宏观状态 */
-export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
+
+/** 肉鸽强化词条标识 */
+export type UpgradeId =
+  | 'sharp_claws'
+  | 'crit_pounce'
+  | 'static_fluff'
+  | 'catnip_frenzy'
+  | 'chubby_heart'
+  | 'double_fish'
+  | 'black_paw_force'
+  | 'zoomies_dash'
+  | 'duo_bond';
+
+/** 可互动滚动毛线球（趣味客厅物理装饰） */
+export interface DecorYarnBall {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  spin: number;
+}
 
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory';
@@ -125,6 +147,8 @@ export interface PlayerState {
   dodgeCooldown: number;
   dodgeDirX: number;
   dodgeDirY: number;
+  /** 单次闪避期间已被「深夜跑酷」擦伤的敌人 ID，避免同一帧重复扣血 */
+  dodgeHitIds: number[];
   /** 大招计时器 */
   ultTimer: number;
   ultPulseCount: number;
@@ -138,6 +162,8 @@ export interface PlayerState {
   swapCooldown: number;
   /** 猫薄荷狂暴增益剩余秒数 */
   catnipTimer: number;
+  /** 当前剩余静电蓬毛护盾层数（每波自动补满） */
+  shieldCharges: number;
   /** 各猫独立生命与能量 */
   roster: Record<CatId, CatVitalState>;
 }
@@ -229,7 +255,9 @@ export type ParticleKind =
   | 'dust'
   | 'heal_plus'
   | 'afterimage'
-  | 'roar_arc';
+  | 'roar_arc'
+  | 'static_arc'
+  | 'crit_star';
 
 export interface Particle {
   kind: ParticleKind;
@@ -283,7 +311,11 @@ export type AudioEventType =
   | 'wave_clear'
   | 'robovac_warn'
   | 'gameover'
-  | 'select';
+  | 'select'
+  | 'crit_hit'
+  | 'shield_block'
+  | 'upgrade_open'
+  | 'upgrade_pick';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -347,6 +379,12 @@ export interface GameState {
   /** 切换援护横幅提示计时 */
   bannerText: string;
   bannerTimer: number;
+  /** 肉鸽强化词条叠层与待选列表 */
+  upgrades: Record<UpgradeId, number>;
+  upgradeChoices: UpgradeId[];
+  totalUpgradesTaken: number;
+  /** 客厅可互动滚动毛线球 */
+  decorBall: DecorYarnBall;
   /** 最高记录 */
   highScore: HighScoreData;
   newBestScore: boolean;

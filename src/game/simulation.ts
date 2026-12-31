@@ -8,6 +8,7 @@
  */
 
 import {
+  ARENA_DECOR,
   buildWaveQueue,
   createInitialObstacles,
   ENEMY_TEMPLATES,
@@ -33,6 +34,7 @@ import {
   ARENA_BOUNDS,
   type AudioEventType,
   type CatId,
+  type DecorYarnBall,
   type Enemy,
   type EnemyKind,
   type GameState,
@@ -41,7 +43,14 @@ import {
   type Obstacle,
   type PickupKind,
   type PlayerState,
+  type UpgradeId,
 } from './types';
+import {
+  computeUpgradeMods,
+  createEmptyUpgrades,
+  rollUpgradeChoices,
+  UPGRADE_DEFS,
+} from './upgrades';
 
 /** 空输入快照（测试与标题画面默认复用） */
 export function createEmptyInput(): InputState {
@@ -56,6 +65,18 @@ export function createEmptyInput(): InputState {
     dodgePressed: false,
     ultPressed: false,
     swapPressed: false,
+  };
+}
+
+/** 创建初始客厅可滚动毛线球 */
+function createInitialDecorBall(): DecorYarnBall {
+  return {
+    x: ARENA_DECOR.yarnProp.x,
+    y: ARENA_DECOR.yarnProp.y,
+    vx: 0,
+    vy: 0,
+    radius: 7,
+    spin: 0,
   };
 }
 
@@ -85,6 +106,7 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     dodgeCooldown: 0,
     dodgeDirX: 1,
     dodgeDirY: 0,
+    dodgeHitIds: [],
     ultTimer: 0,
     ultPulseCount: 0,
     invulnTimer: 0,
@@ -92,6 +114,7 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     flashTimer: 0,
     swapCooldown: 0,
     catnipTimer: 0,
+    shieldCharges: 0,
     roster: {
       haru: {
         id: 'haru',
@@ -147,6 +170,10 @@ export function createGameState(
     ultSpotlightTimer: 0,
     bannerText: '',
     bannerTimer: 0,
+    upgrades: createEmptyUpgrades(),
+    upgradeChoices: [],
+    totalUpgradesTaken: 0,
+    decorBall: createInitialDecorBall(),
     highScore: { ...highScore },
     newBestScore: false,
     nextEntityId: idCounter,
@@ -227,6 +254,10 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.ultSpotlightTimer = 0;
   state.bannerText = 'WAVE 1';
   state.bannerTimer = 1.15;
+  state.upgrades = createEmptyUpgrades();
+  state.upgradeChoices = [];
+  state.totalUpgradesTaken = 0;
+  state.decorBall = createInitialDecorBall();
   state.newBestScore = false;
   emitAudio(state, 'wave_start', 1);
 }
@@ -252,6 +283,10 @@ export function returnToTitle(state: GameState): void {
   state.hitstopTimer = 0;
   state.shakeTimer = 0;
   state.ultSpotlightTimer = 0;
+  state.upgrades = createEmptyUpgrades();
+  state.upgradeChoices = [];
+  state.totalUpgradesTaken = 0;
+  state.decorBall = createInitialDecorBall();
   state.player = createInitialPlayer(state.selectedStartCat);
 }
 
@@ -264,11 +299,12 @@ function bumpCombo(state: GameState, amount = 1): void {
   }
 }
 
-/** 给指定猫咪补充能量（受猫薄荷增益影响） */
+/** 给指定猫咪补充能量（受猫薄荷增益与重爪冲击波词条影响） */
 function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
   const vital = state.player.roster[catId];
   if (vital.fainted) return;
-  const mult = state.player.catnipTimer > 0 ? 1.5 : 1;
+  const mods = computeUpgradeMods(state.upgrades);
+  const mult = (state.player.catnipTimer > 0 ? 1.5 : 1) * mods.energyGainMult;
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
 }
 
@@ -340,10 +376,15 @@ function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
     } else {
       spawnPickup(state, 'can', obs.x, obs.y);
     }
+    // 「双倍小鱼干」词条：概率额外再蹦出一份补给
+    const mods = computeUpgradeMods(state.upgrades);
+    if (mods.dropChanceBonus > 0 && nextRand(state) < mods.dropChanceBonus) {
+      spawnPickup(state, 'fish', obs.x + 8, obs.y + 4);
+    }
   }
 }
 
-/** 对敌人造成伤害、击退、顿帧与结算掉落 */
+/** 对敌人造成伤害、暴击判定、击退、顿帧与结算掉落 */
 function damageEnemy(
   state: GameState,
   enemy: Enemy,
@@ -352,36 +393,57 @@ function damageEnemy(
   knockY: number,
   stunDuration = 0.14,
   isHeavy = false,
+  allowCrit = true,
 ): void {
   if (enemy.hp <= 0) return;
-  const finalDmg = Math.max(1, Math.round(damage));
+  const mods = computeUpgradeMods(state.upgrades);
+  const isCrit = allowCrit && mods.critChance > 0 && nextRand(state) < mods.critChance;
+  const scaledDmg = damage * mods.damageMult * (isCrit ? mods.critMult : 1);
+  const finalDmg = Math.max(1, Math.round(scaledDmg));
   enemy.hp -= finalDmg;
   enemy.flashTimer = 0.1;
-  enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration);
-  // 扫地机器人在重击下会打断蓄力
-  if (isHeavy && enemy.behavior === 'windup') {
+  enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration * mods.stunMult);
+  // 扫地机器人在重击或暴击下会打断蓄力
+  if ((isHeavy || isCrit) && enemy.behavior === 'windup') {
     enemy.behavior = 'recover';
     enemy.behaviorTimer = 0.45;
   }
 
-  const kbScale = enemy.kind === 'robovac' ? 0.45 : enemy.kind === 'yarn' ? 0.85 : 1.0;
+  const kbScale =
+    (enemy.kind === 'robovac' ? 0.45 : enemy.kind === 'yarn' ? 0.85 : 1.0) * mods.knockbackMult;
   enemy.vx += knockX * kbScale;
   enemy.vy += knockY * kbScale;
 
   bumpCombo(state, 1);
   addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
-  emitAudio(state, 'hit_enemy', isHeavy ? 1.0 : 0.78);
+  emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 1.0 : 0.78);
 
-  const color = isHeavy ? '#FFE066' : '#FFFFFF';
+  const color = isCrit ? '#FFE45E' : isHeavy ? '#FFE066' : '#FFFFFF';
   addFloatingText(
     state,
-    String(finalDmg),
+    isCrit ? `${finalDmg}!` : String(finalDmg),
     enemy.x + randRange(state, -5, 5),
-    enemy.y - 16,
+    enemy.y - (isCrit ? 20 : 16),
     color,
-    isHeavy ? 1.25 : 1.0,
-    0.58,
+    isCrit ? 1.4 : isHeavy ? 1.25 : 1.0,
+    isCrit ? 0.72 : 0.58,
   );
+
+  if (isCrit) {
+    state.particles.push({
+      kind: 'crit_star',
+      x: enemy.x,
+      y: enemy.y - 8,
+      vx: 0,
+      vy: 0,
+      size: 14,
+      color: '#FFE45E',
+      colorAlt: '#FF7A3D',
+      angle: randRange(state, 0, Math.PI),
+      life: 0.24,
+      maxLife: 0.24,
+    });
+  }
 
   if (state.player.activeCat === 'haru') {
     spawnBurst(state, 'fur_silver', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#DCE2EA', '#6E7782', 28, 92);
@@ -395,11 +457,12 @@ function damageEnemy(
     const gained = Math.round(enemy.scoreValue * comboBonus);
     state.score += gained;
     emitAudio(state, 'enemy_ko', 0.95);
-    addShake(state, isHeavy ? 4.2 : 2.6, 0.14);
+    addShake(state, isHeavy || isCrit ? 4.2 : 2.6, 0.14);
     spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
 
-    // 敌人掉落逻辑
-    const dropChance = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
+    // 敌人掉落逻辑（叠加双倍小鱼干词条）
+    const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
+    const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
     if (nextRand(state) < dropChance) {
       const r = nextRand(state);
       if (enemy.kind === 'robovac' && r < 0.4) {
@@ -476,7 +539,7 @@ function beginComboAttack(state: GameState): void {
     p.comboWindowTimer > 0 && p.comboStep > 0 && p.comboStep < 3
       ? ((p.comboStep + 1) as 1 | 2 | 3)
       : 1;
-  const haste = p.catnipTimer > 0 ? 0.78 : 1.0;
+  const haste = (p.catnipTimer > 0 ? 0.78 : 1.0) * computeUpgradeMods(state.upgrades).attackDurationMult;
 
   p.comboStep = nextStep;
   p.attackDuration = cfg.comboDuration[nextStep - 1] * haste;
@@ -767,11 +830,12 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   const partnerId = getPartnerCat(p.activeCat);
   const partnerVital = p.roster[partnerId];
   if (partnerVital.fainted) return false;
-  if (!forced && (p.swapCooldown > 0 || p.ultTimer > 0)) return false;
+  if (!forced && (state.phase !== 'playing' || p.swapCooldown > 0 || p.ultTimer > 0)) return false;
 
+  const mods = computeUpgradeMods(state.upgrades);
   p.activeCat = partnerId;
   p.radius = CAT_CONFIGS[partnerId].radius;
-  p.swapCooldown = SWAP_COOLDOWN;
+  p.swapCooldown = SWAP_COOLDOWN * mods.swapCooldownMult;
   p.attackTimer = 0;
   p.dodgeTimer = 0;
   p.hurtTimer = 0;
@@ -801,7 +865,15 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
       const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
       if (d <= 52 + enemy.radius) {
         const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
-        damageEnemy(state, enemy, 24, Math.cos(ang) * 195, Math.sin(ang) * 195, 0.35, true);
+        damageEnemy(
+          state,
+          enemy,
+          24 * mods.assistDamageMult,
+          Math.cos(ang) * 195,
+          Math.sin(ang) * 195,
+          0.35,
+          true,
+        );
       }
     }
     addShake(state, 3.6, 0.16);
@@ -810,7 +882,18 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
     state.bannerTimer = 0.9;
     spawnBurst(state, 'fur_gold', p.x, p.y - 6, 12, '#FAF5EC', '#C6833E', 35, 110);
     for (const offset of [-0.36, 0, 0.36]) {
-      spawnProjectile(state, 'chuyi', 'spark', p.aimAngle + offset, 225, 15, 70, 0.72, 2, 6);
+      spawnProjectile(
+        state,
+        'chuyi',
+        'spark',
+        p.aimAngle + offset,
+        225,
+        15 * mods.assistDamageMult,
+        70,
+        0.72,
+        2,
+        6,
+      );
     }
     // 短暂疾步加持
     p.catnipTimer = Math.max(p.catnipTimer, 1.8);
@@ -818,10 +901,41 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   return true;
 }
 
-/** 玩家受击处理 */
+/** 玩家受击处理（优先消耗「静电蓬毛护盾」挡伤并释放静电脉冲） */
 function damagePlayer(state: GameState, damage: number, fromX: number, fromY: number): void {
   const p = state.player;
   if (p.invulnTimer > 0 || state.phase !== 'playing') return;
+
+  if (p.shieldCharges > 0) {
+    p.shieldCharges -= 1;
+    p.invulnTimer = 0.72;
+    p.flashTimer = 0.16;
+    emitAudio(state, 'shield_block', 1);
+    addShake(state, 3.2, 0.14);
+    addFloatingText(state, '护盾!', p.x, p.y - 22, '#8CF2FF', 1.15, 0.7);
+    state.particles.push({
+      kind: 'static_arc',
+      x: p.x,
+      y: p.y - 4,
+      vx: 0,
+      vy: 0,
+      size: 46,
+      color: '#A8F2FF',
+      colorAlt: '#FFF4A3',
+      angle: 0,
+      life: 0.32,
+      maxLife: 0.32,
+    });
+    spawnBurst(state, 'spark', p.x, p.y - 6, 10, '#8CF2FF', '#FFFFFF', 40, 120);
+    for (const enemy of state.enemies) {
+      const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
+      if (d <= 56 + enemy.radius) {
+        const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+        damageEnemy(state, enemy, 14, Math.cos(ang) * 210, Math.sin(ang) * 210, 0.38, false, false);
+      }
+    }
+    return;
+  }
 
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
@@ -871,12 +985,16 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 function updatePlayer(state: GameState, input: InputState, dt: number): void {
   const p = state.player;
   const cfg = CAT_CONFIGS[p.activeCat];
+  const mods = computeUpgradeMods(state.upgrades);
 
-  // 离场伙伴缓缓回血
+  // 离场伙伴缓缓回血（叠加双猫默契羁绊）
   const partnerId = getPartnerCat(p.activeCat);
   const partnerVital = p.roster[partnerId];
   if (!partnerVital.fainted && partnerVital.hp < partnerVital.maxHp) {
-    partnerVital.hp = Math.min(partnerVital.maxHp, partnerVital.hp + BENCH_REGEN_PER_SEC * dt);
+    partnerVital.hp = Math.min(
+      partnerVital.maxHp,
+      partnerVital.hp + BENCH_REGEN_PER_SEC * mods.benchRegenMult * dt,
+    );
   }
 
   // 计时器递减
@@ -934,8 +1052,9 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.dodgeDirX = dx;
     p.dodgeDirY = dy;
     p.dodgeTimer = cfg.dodgeDuration;
-    p.dodgeCooldown = cfg.dodgeCooldown;
-    p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames);
+    p.dodgeCooldown = cfg.dodgeCooldown * mods.dodgeCooldownMult;
+    p.dodgeHitIds = [];
+    p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames + mods.dodgeIFrameBonus);
     p.attackTimer = 0;
     p.anim = 'dodge';
     p.animTime = 0;
@@ -949,6 +1068,39 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.vy = p.dodgeDirY * cfg.dodgeSpeed;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    // 「深夜跑酷闪避」：闪避擦身时迸发静电伤害
+    if (mods.zoomiesDamage > 0) {
+      for (const enemy of state.enemies) {
+        if (enemy.hp <= 0 || p.dodgeHitIds.includes(enemy.id)) continue;
+        if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= p.radius + enemy.radius + 12) {
+          p.dodgeHitIds.push(enemy.id);
+          const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+          damageEnemy(
+            state,
+            enemy,
+            mods.zoomiesDamage,
+            Math.cos(ang) * 115,
+            Math.sin(ang) * 115,
+            0.22,
+            false,
+            true,
+          );
+          state.particles.push({
+            kind: 'static_arc',
+            x: enemy.x,
+            y: enemy.y - 6,
+            vx: 0,
+            vy: 0,
+            size: 18,
+            color: '#9CEBFF',
+            colorAlt: '#FFF4A3',
+            angle: ang,
+            life: 0.22,
+            maxLife: 0.22,
+          });
+        }
+      }
+    }
     // 生成像素残影
     if (nextRand(state) < 0.72) {
       state.particles.push({
@@ -983,8 +1135,8 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   }
 
-  // 正常移动速度计算
-  const speedBoost = p.catnipTimer > 0 ? 1.26 : 1.0;
+  // 正常移动速度计算（叠加猫薄荷狂暴词条）
+  const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult;
   const moveFactor = p.attackTimer > 0 ? 0.42 : 1.0;
   const targetVx = mx * cfg.moveSpeed * speedBoost * moveFactor;
   const targetVy = my * cfg.moveSpeed * speedBoost * moveFactor;
@@ -1252,6 +1404,7 @@ function updateProjectiles(state: GameState, dt: number): void {
 function updatePickups(state: GameState, dt: number): void {
   const p = state.player;
   const vital = p.roster[p.activeCat];
+  const mods = computeUpgradeMods(state.upgrades);
   const alive = [];
 
   for (const item of state.pickups) {
@@ -1272,14 +1425,14 @@ function updatePickups(state: GameState, dt: number): void {
 
     if (d <= p.radius + 10) {
       if (item.kind === 'fish') {
-        const heal = 16;
+        const heal = Math.round(16 * mods.healMult);
         vital.hp = Math.min(vital.maxHp, vital.hp + heal);
         addEnergy(state, p.activeCat, 10);
         state.score += 60;
         emitAudio(state, 'pickup_fish', 0.9);
         addFloatingText(state, `+${heal} HP`, item.x, item.y - 12, '#A8F088', 0.95, 0.7);
       } else if (item.kind === 'catnip') {
-        p.catnipTimer = CATNIP_DURATION;
+        p.catnipTimer = Math.max(p.catnipTimer, CATNIP_DURATION + mods.catnipBonusSec);
         addEnergy(state, p.activeCat, 28);
         state.score += 100;
         emitAudio(state, 'pickup_catnip', 1);
@@ -1287,15 +1440,17 @@ function updatePickups(state: GameState, dt: number): void {
         spawnBurst(state, 'spark', p.x, p.y - 8, 10, '#A8F088', '#FFFFFF', 28, 86);
       } else {
         // 金枪鱼罐头：大回血并同时抚慰离场伙伴
-        vital.hp = Math.min(vital.maxHp, vital.hp + 38);
+        const mainHeal = Math.round(38 * mods.healMult);
+        const benchHeal = Math.round(20 * mods.healMult);
+        vital.hp = Math.min(vital.maxHp, vital.hp + mainHeal);
         const partner = p.roster[getPartnerCat(p.activeCat)];
         if (!partner.fainted) {
-          partner.hp = Math.min(partner.maxHp, partner.hp + 20);
+          partner.hp = Math.min(partner.maxHp, partner.hp + benchHeal);
         }
         addEnergy(state, p.activeCat, 24);
         state.score += 150;
         emitAudio(state, 'pickup_can', 1);
-        addFloatingText(state, '大罐头 +38!', item.x, item.y - 14, '#FFD56B', 1.1, 0.95);
+        addFloatingText(state, `大罐头 +${mainHeal}!`, item.x, item.y - 14, '#FFD56B', 1.1, 0.95);
       }
       continue;
     }
@@ -1332,6 +1487,151 @@ function updateEffects(state: GameState, dt: number): void {
   });
 }
 
+/** 更新客厅可互动小绿毛线球（猫咪与敌人经过时轻踢滚动、撞墙与障碍反弹） */
+function updateDecorBall(state: GameState, dt: number): void {
+  const b = state.decorBall;
+  const p = state.player;
+
+  // 玩家轻踢毛线球
+  const pdx = b.x - p.x;
+  const pdy = b.y - p.y;
+  const pd = Math.hypot(pdx, pdy);
+  const minP = b.radius + p.radius;
+  if (pd < minP && pd > 0.01) {
+    const nx = pdx / pd;
+    const ny = pdy / pd;
+    const kick = p.attackTimer > 0 ? 185 : Math.max(95, Math.hypot(p.vx, p.vy) * 1.45);
+    b.vx = nx * kick + p.vx * 0.35;
+    b.vy = ny * kick + p.vy * 0.35;
+    b.x = p.x + nx * minP;
+    b.y = p.y + ny * minP;
+  }
+
+  // 投射物拨动毛线球
+  for (const proj of state.projectiles) {
+    const dx = b.x - proj.x;
+    const dy = b.y - proj.y;
+    const d = Math.hypot(dx, dy);
+    if (d < b.radius + proj.radius && d > 0.01) {
+      b.vx += proj.vx * 0.25;
+      b.vy += proj.vy * 0.25;
+    }
+  }
+
+  // 敌人经过轻蹭毛线球
+  for (const e of state.enemies) {
+    const dx = b.x - e.x;
+    const dy = b.y - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d < b.radius + e.radius && d > 0.01) {
+      const nx = dx / d;
+      const ny = dy / d;
+      b.vx += nx * 42;
+      b.vy += ny * 42;
+      b.x = e.x + nx * (b.radius + e.radius);
+      b.y = e.y + ny * (b.radius + e.radius);
+    }
+  }
+
+  // 积分与地毯摩擦减速
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  const damp = Math.pow(0.22, dt);
+  b.vx *= damp;
+  b.vy *= damp;
+  const speed = Math.hypot(b.vx, b.vy);
+  if (speed < 2) {
+    b.vx = 0;
+    b.vy = 0;
+  } else {
+    b.spin += (speed * (b.vx >= 0 ? 1 : -1) * dt) / b.radius;
+  }
+
+  // 障碍物反弹
+  for (const obs of state.obstacles) {
+    const push = resolveCircleObstacle(b.x, b.y, b.radius, obs);
+    if (push) {
+      b.x += push.x;
+      b.y += push.y;
+      if (Math.abs(push.x) >= Math.abs(push.y)) b.vx *= -0.7;
+      else b.vy *= -0.7;
+    }
+  }
+
+  // 竞技场边界反弹
+  const minX = ARENA_BOUNDS.left + b.radius;
+  const maxX = ARENA_BOUNDS.right - b.radius;
+  const minY = ARENA_BOUNDS.top + b.radius;
+  const maxY = ARENA_BOUNDS.bottom - b.radius;
+  if (b.x < minX) {
+    b.x = minX;
+    b.vx = Math.abs(b.vx) * 0.72;
+  } else if (b.x > maxX) {
+    b.x = maxX;
+    b.vx = -Math.abs(b.vx) * 0.72;
+  }
+  if (b.y < minY) {
+    b.y = minY;
+    b.vy = Math.abs(b.vy) * 0.72;
+  } else if (b.y > maxY) {
+    b.y = maxY;
+    b.vy = -Math.abs(b.vy) * 0.72;
+  }
+}
+
+/** 正式开始下一波并自动补充护盾与纸箱 */
+function beginNextWave(state: GameState): void {
+  state.wave += 1;
+  if (state.wave % 2 === 1) {
+    replenishBoxes(state);
+  }
+  // 每波自动补满「静电蓬毛护盾」
+  const mods = computeUpgradeMods(state.upgrades);
+  state.player.shieldCharges = mods.maxShields;
+
+  state.pendingSpawns = buildWaveQueue(state.wave);
+  state.waveState = 'intro';
+  state.waveTimer = 1.05;
+  state.bannerText = `WAVE ${state.wave}`;
+  state.bannerTimer = 1.15;
+  emitAudio(state, 'wave_start', 1);
+}
+
+/** 玩家在每波强化三选一界面选择词条 */
+export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
+  if (state.phase !== 'upgrade') return false;
+  if (!state.upgradeChoices.includes(upgradeId)) return false;
+
+  const def = UPGRADE_DEFS[upgradeId];
+  const cur = state.upgrades[upgradeId] ?? 0;
+  if (cur >= def.maxStacks) return false;
+
+  state.upgrades[upgradeId] = cur + 1;
+  state.totalUpgradesTaken += 1;
+  state.upgradeChoices = [];
+
+  // 即时生效型词条反馈
+  if (upgradeId === 'chubby_heart') {
+    for (const id of ['haru', 'chuyi'] as const) {
+      const vital = state.player.roster[id];
+      vital.maxHp += 20;
+      if (!vital.fainted) {
+        vital.hp = Math.min(vital.maxHp, vital.hp + 25);
+      }
+    }
+  } else if (upgradeId === 'static_fluff') {
+    state.player.shieldCharges = Math.max(state.player.shieldCharges, state.upgrades.static_fluff);
+  }
+
+  emitAudio(state, 'upgrade_pick', 1);
+  addFloatingText(state, `习得 ${def.name}!`, state.player.x, state.player.y - 24, def.accentColor, 1.05, 1.0);
+  spawnBurst(state, 'spark', state.player.x, state.player.y - 10, 12, def.accentColor, '#FFFFFF', 30, 96);
+
+  state.phase = 'playing';
+  beginNextWave(state);
+  return true;
+}
+
 /** 推进波次状态机 */
 function updateWaves(state: GameState, dt: number): void {
   if (state.waveState === 'intro') {
@@ -1354,12 +1654,12 @@ function updateWaves(state: GameState, dt: number): void {
       }
     } else if (state.enemies.length === 0) {
       state.waveState = 'clear';
-      state.waveTimer = 1.65;
+      state.waveTimer = 1.35;
       state.score += state.wave * 150;
       const vital = state.player.roster[state.player.activeCat];
       vital.hp = Math.min(vital.maxHp, vital.hp + 15);
       state.bannerText = `WAVE ${state.wave} CLEAR!`;
-      state.bannerTimer = 1.4;
+      state.bannerTimer = 1.2;
       emitAudio(state, 'wave_clear', 1);
     }
     return;
@@ -1368,16 +1668,15 @@ function updateWaves(state: GameState, dt: number): void {
   if (state.waveState === 'clear') {
     state.waveTimer -= dt;
     if (state.waveTimer <= 0) {
-      state.wave += 1;
-      if (state.wave % 2 === 1) {
-        replenishBoxes(state);
+      const choices = rollUpgradeChoices(state, 3);
+      if (choices.length > 0) {
+        state.upgradeChoices = choices;
+        state.phase = 'upgrade';
+        state.bannerTimer = 0;
+        emitAudio(state, 'upgrade_open', 1);
+      } else {
+        beginNextWave(state);
       }
-      state.pendingSpawns = buildWaveQueue(state.wave);
-      state.waveState = 'intro';
-      state.waveTimer = 1.05;
-      state.bannerText = `WAVE ${state.wave}`;
-      state.bannerTimer = 1.15;
-      emitAudio(state, 'wave_start', 1);
     }
   }
 }
@@ -1396,6 +1695,13 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   if (state.phase === 'title') {
     state.player.anim = 'idle';
     state.player.animTime += dt;
+    return;
+  }
+  if (state.phase === 'upgrade') {
+    // 强化选卡界面让主角乖巧胜利坐姿并保留柔和粒子飘散
+    state.player.anim = 'victory';
+    state.player.animTime += dt;
+    updateEffects(state, dt * 0.6);
     return;
   }
   if (state.phase === 'paused' || state.phase === 'gameover') {
@@ -1423,6 +1729,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   updateProjectiles(state, dt);
   updateEnemies(state, dt);
   updatePickups(state, dt);
+  updateDecorBall(state, dt);
   updateEffects(state, dt);
   updateWaves(state, dt);
 }
