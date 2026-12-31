@@ -1851,9 +1851,37 @@ function updateDuoUlt(state: GameState, dt: number): void {
       duo.phaseFlags |= 4;
       duo.haruAnim = 'victory';
       duo.chuyiAnim = 'victory';
+      duo.haruAnimTime = 0;
+      duo.chuyiAnimTime = 0;
       emitAudio(state, 'duo_finale', 1);
       addShake(state, 8.0, 0.3);
       state.hitstopTimer = 0.065;
+      state.particles.push({
+        kind: 'heart',
+        x: duo.haruX + 6,
+        y: duo.haruY - 36,
+        vx: -8,
+        vy: -22,
+        size: 7,
+        color: '#FF7D9E',
+        colorAlt: '#FFD4DF',
+        angle: 0,
+        life: 0.95,
+        maxLife: 0.95,
+      });
+      state.particles.push({
+        kind: 'note',
+        x: duo.chuyiX - 6,
+        y: duo.chuyiY - 36,
+        vx: 8,
+        vy: -20,
+        size: 7,
+        color: '#FFD56B',
+        colorAlt: '#FFF6C8',
+        angle: 0,
+        life: 0.95,
+        maxLife: 0.95,
+      });
       state.particles.push({
         kind: 'duo_ring',
         x: duo.centerX,
@@ -2036,8 +2064,10 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
   const cfg = CAT_CONFIGS[p.activeCat];
   vital.hp = Math.max(0, vital.hp - damage);
   p.invulnTimer = 0.62;
-  p.hurtTimer = 0.2;
+  p.hurtTimer = 0.3;
   p.flashTimer = 0.16;
+  p.anim = 'hurt';
+  p.animTime = 0;
   p.attackTimer = 0;
   resetChargeState(p);
   p.chargeAttackTimer = 0;
@@ -2050,6 +2080,39 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
   const kb = 140 * (1 - cfg.knockbackResist);
   p.vx += Math.cos(ang) * kb;
   p.vy += Math.sin(ang) * kb;
+
+  // 受击飞毛演出 + 情绪符号（冲击星 & 天蓝像素汗珠）
+  if (p.activeCat === 'haru') {
+    spawnBurst(state, 'fur_silver', p.x, p.y - 10, 10, '#F2F4F7', '#6E7782', 42, 118);
+  } else {
+    spawnBurst(state, 'fur_gold', p.x, p.y - 10, 10, '#FAF5EC', '#C6833E', 42, 118);
+  }
+  state.particles.push({
+    kind: 'anger',
+    x: p.x - p.facing * 8,
+    y: p.y - 30,
+    vx: -p.facing * 12,
+    vy: -16,
+    size: 4,
+    color: '#FFE45E',
+    colorAlt: '#FFFFFF',
+    angle: 0,
+    life: 0.38,
+    maxLife: 0.38,
+  });
+  state.particles.push({
+    kind: 'sweat',
+    x: p.x + p.facing * 11,
+    y: p.y - 24,
+    vx: p.facing * 22,
+    vy: -28,
+    size: 5,
+    color: '#6CE4FF',
+    colorAlt: '#FFFFFF',
+    angle: 0,
+    life: 0.56,
+    maxLife: 0.56,
+  });
 
   emitAudio(state, 'player_hurt', 1);
   addShake(state, 4.5, 0.18);
@@ -2155,6 +2218,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   }
 
   if (p.ultTimer > 0) {
+    const prevUltAnim = p.animTime;
     updateUltimate(state, dt);
     p.vx *= Math.pow(0.08, dt);
     p.vy *= Math.pow(0.08, dt);
@@ -2163,6 +2227,26 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     resolvePlayerCollisions(state);
     p.anim = 'ult';
     p.animTime += dt;
+    // 大招高潮段补出少量专属着色残影强化气势
+    if (Math.floor(prevUltAnim * 18) !== Math.floor(p.animTime * 18)) {
+      state.particles.push({
+        kind: 'afterimage',
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 1,
+        color: p.activeCat === 'haru' ? '#DCE8F7' : '#FFE082',
+        tintColor: p.activeCat === 'haru' ? '#B8F2FF' : '#FFC857',
+        angle: 0,
+        life: 0.18,
+        maxLife: 0.18,
+        catId: p.activeCat,
+        anim: 'ult',
+        animTime: p.animTime,
+        facing: p.facing,
+      });
+    }
     return;
   }
 
@@ -2233,8 +2317,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         }
       }
     }
-    // 生成像素残影
-    if (nextRand(state) < 0.72) {
+    // 按均匀节奏生成带专属着色剪影的像素残影（彻底告别随机断帧空隙）
+    const prevAnimTime = p.animTime;
+    p.anim = 'dodge';
+    p.animTime += dt;
+    if (prevAnimTime === 0 || Math.floor(prevAnimTime * 28) !== Math.floor(p.animTime * 28)) {
       state.particles.push({
         kind: 'afterimage',
         x: p.x,
@@ -2243,9 +2330,10 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         vy: 0,
         size: 1,
         color: p.activeCat === 'haru' ? '#B8C1CC' : '#E6B873',
+        tintColor: p.activeCat === 'haru' ? '#AEEBFF' : '#FFE082',
         angle: 0,
-        life: 0.16,
-        maxLife: 0.16,
+        life: 0.18,
+        maxLife: 0.18,
         catId: p.activeCat,
         anim: 'dodge',
         animTime: p.animTime,
@@ -2253,13 +2341,14 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       });
     }
     resolvePlayerCollisions(state);
-    p.anim = 'dodge';
-    p.animTime += dt;
     return;
   }
 
-  // 蓄力重击释放动画与命中判定（独立于常规三段连招）
+  // 蓄力重击释放动画与命中判定（独立于常规三段连招，配高密度流光残影拖尾）
   if (p.chargeAttackTimer > 0) {
+    const prevAnimTime = p.animTime;
+    const isMax = p.chargeAttackTier === 2;
+    const isCounter = p.chargeAttackCounter;
     p.chargeAttackTimer -= dt;
     const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
     if (!p.chargeAttackHitDone && progress >= 0.3) {
@@ -2272,18 +2361,65 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     resolvePlayerCollisions(state);
+    p.anim = 'charge';
+    p.animTime += dt;
+    // 冲刺爆发阶段均匀喷吐高密度着色残影拖尾（反击重击呈现青金双色交替流光）
+    const trailRate = isMax ? 38 : 26;
+    if (progress < 0.78 && (prevAnimTime === 0 || Math.floor(prevAnimTime * trailRate) !== Math.floor(p.animTime * trailRate))) {
+      const frameCol = progress < 0.5 ? 2 : 3;
+      const useAlt = isCounter && Math.floor(p.animTime * trailRate) % 2 === 0;
+      const tint = useAlt
+        ? '#8CF2FF'
+        : p.activeCat === 'haru'
+          ? isMax
+            ? '#B8F2FF'
+            : '#DCE8F7'
+          : isMax
+            ? '#FFE97D'
+            : '#FFC857';
+      state.particles.push({
+        kind: 'afterimage',
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 1,
+        color: tint,
+        tintColor: tint,
+        angle: 0,
+        life: isMax ? 0.24 : 0.19,
+        maxLife: isMax ? 0.24 : 0.19,
+        catId: p.activeCat,
+        anim: 'charge',
+        animTime: frameCol,
+        facing: p.facing,
+      });
+      if (isMax) {
+        state.particles.push({
+          kind: 'spark',
+          x: p.x - p.facing * 8,
+          y: p.y - 12 + randRange(state, -6, 6),
+          vx: -Math.cos(p.aimAngle) * randRange(state, 28, 72),
+          vy: -Math.sin(p.aimAngle) * randRange(state, 22, 54) - 10,
+          size: randRange(state, 2, 3),
+          color: useAlt ? '#8CF2FF' : p.activeCat === 'haru' ? '#FFFFFF' : '#FFF5B8',
+          angle: 0,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+    }
     if (p.chargeAttackTimer <= 0) {
       p.chargeAttackTimer = 0;
       p.chargeAttackTier = 0;
       p.chargeAttackCounter = false;
     }
-    p.anim = 'charge';
-    p.animTime += dt;
     return;
   }
 
   // 独立蓄力重击聚气（L / C / 鼠标中键）
   if (input.chargeHeld) {
+    const prevCharge = p.chargeTimer;
     if (!p.chargeActive) {
       p.chargeActive = true;
       p.chargeTimer = 0;
@@ -2292,6 +2428,25 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       p.attackBuffered = false;
     }
     p.chargeTimer += dt;
+    // 聚气期间周期性吸入银霜/金芒粒子，强化爆发蓄势张力
+    const gatherRate = p.chargeTimer >= CHARGE_MAX_TIME ? 14 : p.chargeTimer >= CHARGE_TIER1_TIME ? 10 : 6;
+    if (Math.floor(prevCharge * gatherRate) !== Math.floor(p.chargeTimer * gatherRate)) {
+      const ang = randRange(state, 0, Math.PI * 2);
+      const dist = randRange(state, 18, 28);
+      const isFull = p.chargeTimer >= CHARGE_MAX_TIME;
+      state.particles.push({
+        kind: 'spark',
+        x: p.x + Math.cos(ang) * dist,
+        y: p.y - 10 + Math.sin(ang) * dist * 0.65,
+        vx: -Math.cos(ang) * (isFull ? 78 : 54),
+        vy: -Math.sin(ang) * (isFull ? 52 : 36),
+        size: isFull ? 3 : 2,
+        color: p.activeCat === 'haru' ? (isFull ? '#B8F2FF' : '#DCE8F7') : isFull ? '#FFF5B8' : '#FFD56B',
+        angle: ang,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+    }
     if (p.chargeTimer >= CHARGE_TIER1_TIME && p.chargeTierNotified === 0) {
       p.chargeTierNotified = 1;
       emitAudio(state, 'charge_ready', 0.9);
@@ -2392,19 +2547,44 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   }
 
-  // 选择当前动画状态
-  if (p.hurtTimer > 0) {
-    p.anim = 'hurt';
-  } else if (p.attackTimer > 0) {
-    p.anim = 'attack';
-  } else if (state.waveState === 'clear') {
-    p.anim = 'victory';
-  } else if (moveLen > 0.08) {
-    p.anim = 'run';
-  } else {
-    p.anim = 'idle';
+  // 选择当前动画状态（切换动作时归零 animTime，确保受击 0→1→2 三帧与踩奶循环从第 0 帧完整起播）
+  const nextAnim =
+    p.hurtTimer > 0
+      ? 'hurt'
+      : p.attackTimer > 0
+        ? 'attack'
+        : state.waveState === 'clear'
+          ? 'victory'
+          : moveLen > 0.08
+            ? 'run'
+            : 'idle';
+  if (nextAnim !== p.anim) {
+    p.anim = nextAnim;
+    p.animTime = 0;
   }
+  const prevAnimTime = p.animTime;
   p.animTime += dt;
+  // 胜利踩奶撒娇期间周期性飘出粉红小爱心 / 呼噜小音符
+  if (p.anim === 'victory') {
+    const prevBeat = Math.floor(prevAnimTime * 1.7);
+    const curBeat = Math.floor(p.animTime * 1.7);
+    if (curBeat !== prevBeat) {
+      const isHeart = curBeat % 2 === 0;
+      state.particles.push({
+        kind: isHeart ? 'heart' : 'note',
+        x: p.x + (isHeart ? 8 : -8),
+        y: p.y - 34,
+        vx: isHeart ? 5 : -5,
+        vy: -18,
+        size: 7,
+        color: isHeart ? '#FF7D9E' : '#FFD56B',
+        colorAlt: isHeart ? '#FFD4DF' : '#FFF6C8',
+        angle: 0,
+        life: 0.9,
+        maxLife: 0.9,
+      });
+    }
+  }
 }
 
 /** 玩家与墙体、障碍物碰撞修正 */
@@ -3343,6 +3523,32 @@ function updatePickups(state: GameState, dt: number): void {
         awardMetaCans(state, CAN_REWARDS.pickupCan);
         emitAudio(state, 'pickup_can', 1);
         addFloatingText(state, `大罐头 +${mainHeal}! +${CAN_REWARDS.pickupCan}罐`, item.x, item.y - 14, '#FFD56B', 1.05, 0.95);
+        state.particles.push({
+          kind: 'heart',
+          x: p.x + 8,
+          y: p.y - 30,
+          vx: 6,
+          vy: -20,
+          size: 7,
+          color: '#FF7D9E',
+          colorAlt: '#FFD4DF',
+          angle: 0,
+          life: 0.88,
+          maxLife: 0.88,
+        });
+        state.particles.push({
+          kind: 'note',
+          x: p.x - 9,
+          y: p.y - 28,
+          vx: -6,
+          vy: -18,
+          size: 7,
+          color: '#FFD56B',
+          colorAlt: '#FFF6C8',
+          angle: 0,
+          life: 0.88,
+          maxLife: 0.88,
+        });
         checkAndUnlockAchievements(state, true);
       }
       continue;
@@ -3365,6 +3571,11 @@ function updateEffects(state: GameState, dt: number): void {
     pt.y += pt.vy * dt;
     if (pt.kind === 'wood_chip' || pt.kind === 'fur_silver' || pt.kind === 'fur_gold') {
       pt.vy += 120 * dt;
+    } else if (pt.kind === 'sweat') {
+      pt.vy += 110 * dt;
+    } else if (pt.kind === 'heart' || pt.kind === 'note') {
+      // 爱心与呼噜音符柔和上飘带轻轻左右摇摆
+      pt.x += Math.sin(pt.life * 7.5 + pt.maxLife) * 8 * dt;
     } else {
       pt.vx *= Math.pow(0.25, dt);
       pt.vy *= Math.pow(0.25, dt);
@@ -3615,9 +3826,29 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
   if (state.phase === 'upgrade') {
-    // 强化选卡界面让主角乖巧胜利坐姿并保留柔和粒子飘散
-    state.player.anim = 'victory';
+    // 强化选卡界面让主角乖巧踩奶撒娇并周期性轻飘爱心/音符
+    if (state.player.anim !== 'victory') {
+      state.player.anim = 'victory';
+      state.player.animTime = 0;
+    }
+    const prevAnim = state.player.animTime;
     state.player.animTime += dt;
+    if (Math.floor(prevAnim * 1.4) !== Math.floor(state.player.animTime * 1.4)) {
+      const isHeart = Math.floor(state.player.animTime * 1.4) % 2 === 0;
+      state.particles.push({
+        kind: isHeart ? 'heart' : 'note',
+        x: state.player.x + (isHeart ? 9 : -9),
+        y: state.player.y - 34,
+        vx: isHeart ? 4 : -4,
+        vy: -16,
+        size: 7,
+        color: isHeart ? '#FF7D9E' : '#FFD56B',
+        colorAlt: isHeart ? '#FFD4DF' : '#FFF6C8',
+        angle: 0,
+        life: 0.95,
+        maxLife: 0.95,
+      });
+    }
     updateEffects(state, dt * 0.6);
     return;
   }

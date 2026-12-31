@@ -311,6 +311,9 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
     blink = False
     squint = False
     happy = False
+    hurt_stage = -1  # 0 惊慌受击, 1 腾空后仰, 2 踉跄缓气
+    victory_stage = -1  # 0 左爪踩奶, 1 右爪踩奶, 2 呼噜微笑
+    blush = False
     show_hind_kick = False
     slam_pose = False
     charge_mode = 0  # 1/2 蓄力蹲伏聚气, 3/4 破甲重击爆发
@@ -416,26 +419,47 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
             ear_tilt = 1.5
     elif pose == "hurt":
         if frame < 3:
-            # 飞机耳眯眼受击后仰
+            # 0 击中惊慌挤压 / 1 腾空后仰炸毛 / 2 落地踉跄委屈缓气
+            hurt_stage = frame
             squint = True
-            ear_tilt = 3.2
-            body_ox -= (2, 1, 2)[frame]
+            ear_tilt = (3.8, 3.3, 2.5)[frame]
+            body_ox -= (1, 1, 0)[frame]
             head_ox -= (2, 2, 1)[frame]
-            body_oy += (0, -2, 0)[frame]
-            head_oy += (0, -2, 1)[frame]
-            fl = (2, -2)
-            fr = (4, -1)
-            tail_wave = 3.0
+            body_oy += (2, -3, 1)[frame]
+            head_oy += (2, -3, 2)[frame]
+            body_rx = (10.4, 9.0, 9.8)[frame]
+            body_ry = (5.8, 7.2, 6.2)[frame]
+            body_rot = (-0.12, -0.22, -0.05)[frame]
+            fl = (3, -3) if frame == 0 else ((4, -4) if frame == 1 else (1, 0))
+            fr = (5, -2) if frame == 0 else ((6, -3) if frame == 1 else (2, 0))
+            bl = (-3, 0) if frame != 1 else (-2, -2)
+            br = (-1, 0) if frame != 1 else (0, -3)
+            tail_wave = (2.8, 2.4, -2.5)[frame]
+            blush = frame == 2
         else:
-            # frame 3：胜利乖巧坐姿微眨
+            # frame 3-5：胜利乖巧坐姿 · 软萌交替踩奶撒娇与呼噜微笑循环
+            victory_stage = frame - 3
             happy = True
-            body_rx = 8.4
-            body_ry = 8.2
-            body_oy -= 1
-            head_oy -= 3
-            head_ox -= 1
-            fl = (0, 0)
-            fr = (3, 0)
+            blush = True
+            body_rx = (8.4, 8.8, 8.6)[victory_stage]
+            body_ry = (8.2, 7.8, 8.1)[victory_stage]
+            body_oy += (-1, 0, -1)[victory_stage]
+            head_oy += (-3, -2, -2)[victory_stage]
+            head_ox += (-1, 0, 1)[victory_stage]
+            ear_tilt = (0.0, 0.5, -0.3)[victory_stage]
+            tail_wave = (-1.6, 2.2, 0.8)[victory_stage]
+            if victory_stage == 0:
+                # 左前爪软萌抬起踩奶，右爪稳按
+                fl = (1, -4)
+                fr = (3, 0)
+            elif victory_stage == 1:
+                # 右前爪交替抬起踩奶，左爪稳按
+                fl = (-1, 0)
+                fr = (4, -4)
+            else:
+                # 双前爪团坐呼噜微蹭
+                fl = (0, -1)
+                fr = (3, -1)
     elif pose == "charge":
         if frame in (0, 1):
             # 蓄力蹲伏聚气：敦实压低重心，微抬后腿露出深炭黑爪垫蓄银光
@@ -555,6 +579,13 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
                         lambda x, y, t, dr: P["silver"] if (0.30 < t < 0.44 or 0.58 < t < 0.68) else cv.dither(x, y, t * 0.4, P["white_hi"], P["white"]))
         # 小圆前爪
         cv.fill_ellipse(26 + body_ox + fl[0], 41.5 + body_oy + fl[1], 2.8, 1.6, lambda x, y, nx, ny: P["white_hi"] if ny < 0 else P["silver_lt"])
+        # 踩奶抬起前爪时露出一点软萌粉肉垫
+        if victory_stage == 0:
+            cv.set(27 + body_ox + fl[0], 42 + body_oy + fl[1], hex_rgba("#EE9EB0"))
+            cv.set(26 + body_ox + fl[0], 42 + body_oy + fl[1], hex_rgba("#F7BCC8"))
+        elif victory_stage == 1:
+            cv.set(29 + body_ox + fr[0], 42 + body_oy + fr[1], hex_rgba("#EE9EB0"))
+            cv.set(28 + body_ox + fr[0], 42 + body_oy + fr[1], hex_rgba("#F7BCC8"))
 
     # 5) 头部（圆润发腮英短大脸！）
     hx = 26 + head_ox
@@ -570,10 +601,11 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
     cv.set(hx + 5, hy - 8 + ear_tilt, P["ear_pink_dk"])
     cv.set(hx + 5, hy - 7 + ear_tilt, P["ear_pink_dk"])
 
-    # 前耳（近端）
+    # 前耳（近端）——胜利坐姿时微收 1px 呈现英短圆润乖巧耳型
+    ear_h_mod = 1.0 if victory_stage >= 0 else 0.0
     e_front = [
         (hx - 7, hy - 5),
-        (hx - 8 - ear_tilt * 0.9, hy - 12 + ear_tilt * 1.1),
+        (hx - 7 - ear_tilt * 0.9, hy - 12 + ear_h_mod + ear_tilt * 1.1),
         (hx - 1, hy - 6),
     ]
     cv.fill_poly(e_front, lambda x, y: P["charcoal_dk"] if y < hy - 9 + ear_tilt else P["silver"])
@@ -633,11 +665,13 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
                 cv.set(ex, int(ey + 1), P["liner"])
                 cv.set(ex + 1, int(ey), P["liner"])
     elif happy:
-        # 胜利满足眯笑弧
-        for ex in (int(ex1), int(ex2)):
-            cv.set(ex - 1, ey + 1, P["liner"])
-            cv.set(ex, ey, P["liner"])
-            cv.set(ex + 1, ey + 1, P["liner"])
+        # 胜利满足弯弯眯笑弧 ^ ^（强制整数像素确保三帧拱度一致）
+        ey_i = int(round(ey))
+        for ex in (int(round(ex1)), int(round(ex2))):
+            cv.set(ex - 1, ey_i + 1, P["liner"])
+            cv.set(ex, ey_i, P["liner"])
+            cv.set(ex + 1, ey_i, P["liner"])
+            cv.set(ex + 2, ey_i + 1, P["liner"])
     else:
         # 近端左眼（较大，4×3）
         cv.fill_rect(int(ex1 - 1), int(ey - 1), 4, 3, P["eye"])
@@ -669,12 +703,94 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
     cv.set(nx + 1, ny, P["nose"])
     cv.set(nx, ny + 1, P["outline"])
     cv.set(nx + 1, ny + 1, P["outline"])
-    # 严肃微撇小嘴（Haru 的灵魂！）
-    cv.set(nx - 1, ny + 2, P["outline_hi"])
-    cv.set(nx + 2, ny + 2, P["outline_hi"])
+    if hurt_stage in (0, 1):
+        # 受击委屈惊慌小“O”嘴（带粉红内舌点缀）
+        cv.set(nx, ny + 2, P["outline"])
+        cv.set(nx + 1, ny + 2, hex_rgba("#D97882"))
+        cv.set(nx + 2, ny + 2, P["outline"])
+        cv.set(nx + 1, ny + 3, P["outline_hi"])
+    elif happy:
+        # 胜利满足软萌“w”微笑嘴（清爽可爱不显厚胡子）
+        cv.set(nx - 1, ny + 2, P["outline_hi"])
+        cv.set(nx, ny + 3, P["outline_hi"])
+        cv.set(nx + 1, ny + 2, P["outline_hi"])
+        cv.set(nx + 2, ny + 3, P["outline_hi"])
+        cv.set(nx + 3, ny + 2, P["outline_hi"])
+    else:
+        # 严肃微撇小嘴（Haru 的灵魂！）
+        cv.set(nx - 1, ny + 2, P["outline_hi"])
+        cv.set(nx + 2, ny + 2, P["outline_hi"])
+
+    # 软糯粉红腮红（独立情绪色，不干扰双猫皮肤重映射）
+    if blush:
+        blush_col = hex_rgba("#F29EB0") if victory_stage == 2 else hex_rgba("#F5B0BE")
+        cv.set(int(hx - 2), int(hy + 2), blush_col)
+        cv.set(int(hx - 1), int(hy + 2), blush_col)
+        cv.set(int(hx + 6), int(hy + 2), blush_col)
+        if victory_stage >= 0:
+            cv.set(int(hx - 1), int(hy + 3), hex_rgba("#FAD0D8"))
 
     # 7) 攻击/震地特效叠加（先轮廓化主体，再叠加发光爪痕避免被描边压灰）
     cv.apply_outline(P["outline"], light=P["outline_hi"])
+
+    # 受击情绪符号：冲击星 + 天蓝汗珠 + 飞散银毛簇
+    if hurt_stage == 0:
+        # 头顶亮黄冲击小星（受击瞬间）
+        st_hi, st_mid = hex_rgba("#FFFFFF"), hex_rgba("#FFE45E")
+        cv.set(14, 7, st_mid)
+        cv.set(12, 9, st_mid)
+        cv.set(16, 9, st_mid)
+        cv.set(14, 11, st_mid)
+        cv.set(14, 9, st_hi)
+        # 右侧飞出的银白毛絮
+        cv.set(39, 18, P["white_hi"])
+        cv.set(40, 19, P["silver_lt"])
+        cv.set(42, 27, P["white"])
+        cv.set(43, 28, P["charcoal"])
+    elif hurt_stage == 1:
+        # 额角高对比天蓝像素汗珠 + 飞毛
+        cv.set(37, 10, hex_rgba("#233247"))
+        cv.set(38, 11, hex_rgba("#8CE4FF"))
+        cv.set(37, 11, hex_rgba("#FFFFFF"))
+        cv.set(37, 12, hex_rgba("#52B8F2"))
+        cv.set(38, 12, hex_rgba("#52B8F2"))
+        cv.set(11, 14, P["white_hi"])
+        cv.set(10, 15, P["silver"])
+    elif hurt_stage == 2:
+        # 落地微颤小汗滴
+        cv.set(36, 15, hex_rgba("#8CE4FF"))
+        cv.set(36, 16, hex_rgba("#52B8F2"))
+    elif victory_stage == 0:
+        # 踩奶帧 0：头顶轻浮粉红小爱心
+        hk = hex_rgba("#FF7D9E")
+        cv.set(36, 8, hk)
+        cv.set(38, 8, hk)
+        cv.fill_rect(35, 9, 5, 1, hk)
+        cv.fill_rect(36, 10, 3, 1, hk)
+        cv.set(37, 11, hk)
+        cv.set(36, 9, hex_rgba("#FFC9D6"))
+    elif victory_stage == 1:
+        # 踩奶帧 1：爱心略上飘 + 软萌小爪微光
+        hk = hex_rgba("#FF7D9E")
+        cv.set(37, 5, hk)
+        cv.set(39, 5, hk)
+        cv.fill_rect(36, 6, 5, 1, hk)
+        cv.fill_rect(37, 7, 3, 1, hk)
+        cv.set(38, 8, hk)
+        cv.set(37, 6, hex_rgba("#FFC9D6"))
+        cv.set(33, 39, hex_rgba("#FFFFFF"))
+    elif victory_stage == 2:
+        # 踩奶帧 2：满足呼噜暖金小音符 ♪ + 闪光小金星
+        nc = hex_rgba("#FFD56B")
+        cv.fill_rect(39, 5, 1, 5, nc)
+        cv.set(40, 5, nc)
+        cv.set(41, 6, nc)
+        cv.fill_rect(37, 9, 2, 2, nc)
+        cv.set(38, 9, hex_rgba("#FFF5C2"))
+        cv.set(13, 8, hex_rgba("#FFF5C2"))
+        cv.set(12, 9, nc)
+        cv.set(14, 9, nc)
+        cv.set(13, 10, nc)
 
     if slash_dir == 1:
         cv.draw_line(35, 22, 42, 26, P["fx"])
@@ -741,6 +857,9 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
     squint = False
     roar = False
     happy = False
+    hurt_stage = -1  # 0 惊慌受击, 1 腾空后仰, 2 踉跄缓气
+    victory_stage = -1  # 0 左爪踩奶, 1 右爪踩奶, 2 呼噜微笑
+    blush = False
     mane_flare = 0.0
     tail_wave = 0.0
     cast_spark = False
@@ -830,21 +949,46 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
             fr = (6, -1)
     elif pose == "hurt":
         if frame < 3:
+            # 0 惊慌受击炸毛 / 1 腾空后仰大蓬尾 / 2 落地委屈缓气
+            hurt_stage = frame
             squint = True
-            ear_tilt = 3.0
-            body_ox -= (2, 1, 2)[frame]
+            ear_tilt = (3.6, 3.2, 2.3)[frame]
+            body_ox -= (1, 1, 0)[frame]
             head_ox -= (2, 2, 1)[frame]
-            body_oy += (0, -2, 0)[frame]
-            mane_flare = 1.8
-            tail_wave = 3.5
+            body_oy += (2, -3, 1)[frame]
+            head_oy += (2, -3, 2)[frame]
+            body_rx = (10.2, 8.8, 9.6)[frame]
+            body_ry = (5.4, 6.8, 5.8)[frame]
+            body_rot = (-0.12, -0.22, -0.05)[frame]
+            mane_flare = (2.8, 3.4, 1.8)[frame]
+            tail_wave = (3.4, 2.5, -2.8)[frame]
+            fl = (3, -3) if frame == 0 else ((4, -4) if frame == 1 else (1, 0))
+            fr = (5, -2) if frame == 0 else ((6, -3) if frame == 1 else (2, 0))
+            bl = (-3, 0) if frame != 1 else (-2, -2)
+            br = (-1, 0) if frame != 1 else (0, -3)
+            blush = frame == 2
         else:
+            # frame 3-5：胜利乖巧坐姿 · 奶油狮鬃轻晃 + 软萌小白袜交替踩奶撒娇
+            victory_stage = frame - 3
             happy = True
-            body_rx = 8.0
-            body_ry = 7.8
-            body_oy -= 1
-            head_oy -= 3
-            head_ox -= 1
-            mane_flare = 0.8
+            blush = True
+            body_rx = (8.0, 8.4, 8.2)[victory_stage]
+            body_ry = (7.8, 7.5, 7.8)[victory_stage]
+            body_oy += (-1, 0, -1)[victory_stage]
+            head_oy += (-3, -2, -2)[victory_stage]
+            head_ox += (-1, 0, 1)[victory_stage]
+            mane_flare = (0.8, 1.3, 1.0)[victory_stage]
+            ear_tilt = (0.0, 0.4, -0.3)[victory_stage]
+            tail_wave = (-1.8, 2.4, 0.8)[victory_stage]
+            if victory_stage == 0:
+                fl = (1, -4)
+                fr = (3, 0)
+            elif victory_stage == 1:
+                fl = (-1, 0)
+                fr = (4, -4)
+            else:
+                fl = (0, -1)
+                fr = (3, -1)
     elif pose == "charge":
         if frame in (0, 1):
             # 蓄力炸鬃：狮鬃围脖鼓张、压低前身、大扫把尾高卷凝聚金芒
@@ -937,6 +1081,13 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
     cv.fill_ellipse(15 + body_ox + bl[0], 41.5 + body_oy + bl[1], 2.5, 1.5, lambda x, y, nx, ny: P["cream_hi"])
     cv.fill_capsule(24 + body_ox, 33 + body_oy, 25 + body_ox + fl[0], 41 + body_oy + fl[1], 2.5, c_leg_shader)
     cv.fill_ellipse(26 + body_ox + fl[0], 41.5 + body_oy + fl[1], 2.5, 1.5, lambda x, y, nx, ny: P["cream_hi"])
+    # 踩奶抬起小白袜爪底时点缀 2px 软萌粉肉垫
+    if victory_stage == 0:
+        cv.set(27 + body_ox + fl[0], 42 + body_oy + fl[1], hex_rgba("#EE9EB0"))
+        cv.set(26 + body_ox + fl[0], 42 + body_oy + fl[1], hex_rgba("#F7BCC8"))
+    elif victory_stage == 1:
+        cv.set(29 + body_ox + fr[0], 42 + body_oy + fr[1], hex_rgba("#EE9EB0"))
+        cv.set(28 + body_ox + fr[0], 42 + body_oy + fr[1], hex_rgba("#F7BCC8"))
 
     # 4) 标志性超大蓬松奶油米白「狮鬃围脖」（在头部下方炸开！）
     hx = 26 + head_ox
@@ -1029,17 +1180,21 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
     elif squint or blink:
         for ex in (int(ex1), int(ex2)):
             if squint:
+                # 受击清晰 “> <” 紧闭表情眼
                 cv.draw_line(ex - 1, int(ey - 1), ex + 1, int(ey + 1), P["liner"])
+                cv.draw_line(ex - 1, int(ey + 1), ex + 1, int(ey), P["liner"])
             else:
                 # 清晰弯弯闭眼睫毛线
                 cv.set(ex - 1, int(ey), P["liner"])
                 cv.set(ex, int(ey + 1), P["liner"])
                 cv.set(ex + 1, int(ey), P["liner"])
     elif happy:
-        for ex in (int(ex1), int(ex2)):
-            cv.set(ex - 1, ey + 1, P["liner"])
-            cv.set(ex, ey, P["liner"])
-            cv.set(ex + 1, ey + 1, P["liner"])
+        ey_i = int(round(ey))
+        for ex in (int(round(ex1)), int(round(ex2))):
+            cv.set(ex - 1, ey_i + 1, P["liner"])
+            cv.set(ex, ey_i, P["liner"])
+            cv.set(ex + 1, ey_i, P["liner"])
+            cv.set(ex + 2, ey_i + 1, P["liner"])
     else:
         # 通透翡翠绿大眼
         cv.fill_rect(int(ex1 - 1), int(ey - 1), 4, 3, P["eye"])
@@ -1068,12 +1223,88 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
         cv.set(nx + 1, ny, P["nose"])
         cv.set(nx, ny + 1, P["outline"])
         cv.set(nx + 1, ny + 1, P["outline"])
-        # 温和俏皮小猫嘴
-        cv.set(nx - 1, ny + 2, P["outline_hi"])
-        cv.set(nx + 2, ny + 2, P["outline_hi"])
+        if hurt_stage in (0, 1):
+            # 受击惊慌小张嘴（露出粉红小舌）
+            cv.set(nx, ny + 2, P["outline"])
+            cv.set(nx + 1, ny + 2, P["tongue"])
+            cv.set(nx + 2, ny + 2, P["outline"])
+            cv.set(nx + 1, ny + 3, P["outline_hi"])
+        elif happy:
+            # 胜利满足软萌“w”微笑嘴（清爽可爱）
+            cv.set(nx - 1, ny + 2, P["outline_hi"])
+            cv.set(nx, ny + 3, P["outline_hi"])
+            cv.set(nx + 1, ny + 2, P["outline_hi"])
+            cv.set(nx + 2, ny + 3, P["outline_hi"])
+            cv.set(nx + 3, ny + 2, P["outline_hi"])
+        else:
+            # 温和俏皮小猫嘴
+            cv.set(nx - 1, ny + 2, P["outline_hi"])
+            cv.set(nx + 2, ny + 2, P["outline_hi"])
+
+    # 软糯粉红腮红（独立情绪色，不干扰双猫皮肤重映射）
+    if blush:
+        blush_col = hex_rgba("#F29EB0") if victory_stage == 2 else hex_rgba("#F5B0BE")
+        cv.set(int(hx - 2), int(hy + 2), blush_col)
+        cv.set(int(hx - 1), int(hy + 2), blush_col)
+        cv.set(int(hx + 6), int(hy + 2), blush_col)
+        if victory_stage >= 0:
+            cv.set(int(hx - 1), int(hy + 3), hex_rgba("#FAD0D8"))
 
     # 选择性暖浓缩咖轮廓线
     cv.apply_outline(P["outline"], light=P["outline_hi"])
+
+    # 受击与胜利撒娇情绪像素符号（放在轮廓化之后保持明亮锐利）
+    if hurt_stage == 0:
+        st_hi, st_mid = hex_rgba("#FFFFFF"), hex_rgba("#FFE45E")
+        cv.set(37, 8, st_mid)
+        cv.set(35, 10, st_mid)
+        cv.set(39, 10, st_mid)
+        cv.set(37, 12, st_mid)
+        cv.set(37, 10, st_hi)
+        # 飞散的金棕与奶油毛絮
+        cv.set(40, 17, P["cream_hi"])
+        cv.set(41, 18, P["gold_hi"])
+        cv.set(42, 26, P["gold"])
+        cv.set(43, 27, P["cream"])
+    elif hurt_stage == 1:
+        cv.set(37, 9, hex_rgba("#233247"))
+        cv.set(38, 10, hex_rgba("#8CE4FF"))
+        cv.set(37, 10, hex_rgba("#FFFFFF"))
+        cv.set(37, 11, hex_rgba("#52B8F2"))
+        cv.set(38, 11, hex_rgba("#52B8F2"))
+        cv.set(11, 13, P["cream_hi"])
+        cv.set(10, 14, P["gold_hi"])
+    elif hurt_stage == 2:
+        cv.set(36, 14, hex_rgba("#8CE4FF"))
+        cv.set(36, 15, hex_rgba("#52B8F2"))
+    elif victory_stage == 0:
+        hk = hex_rgba("#FF7D9E")
+        cv.set(36, 7, hk)
+        cv.set(38, 7, hk)
+        cv.fill_rect(35, 8, 5, 1, hk)
+        cv.fill_rect(36, 9, 3, 1, hk)
+        cv.set(37, 10, hk)
+        cv.set(36, 8, hex_rgba("#FFC9D6"))
+    elif victory_stage == 1:
+        hk = hex_rgba("#FF7D9E")
+        cv.set(37, 4, hk)
+        cv.set(39, 4, hk)
+        cv.fill_rect(36, 5, 5, 1, hk)
+        cv.fill_rect(37, 6, 3, 1, hk)
+        cv.set(38, 7, hk)
+        cv.set(37, 5, hex_rgba("#FFC9D6"))
+        cv.set(33, 39, hex_rgba("#FFFFFF"))
+    elif victory_stage == 2:
+        nc = hex_rgba("#FFD56B")
+        cv.fill_rect(39, 4, 1, 5, nc)
+        cv.set(40, 4, nc)
+        cv.set(41, 5, nc)
+        cv.fill_rect(37, 8, 2, 2, nc)
+        cv.set(38, 8, hex_rgba("#FFF5C2"))
+        cv.set(12, 7, hex_rgba("#FFF5C2"))
+        cv.set(11, 8, nc)
+        cv.set(13, 8, nc)
+        cv.set(12, 9, nc)
 
     # 8) 金色火花/狮吼声波外描细节
     if cast_spark:
@@ -1127,7 +1358,7 @@ def build_cat_sheet(draw_fn: Callable[[str, int], Image.Image]) -> Image.Image:
         ("attack", 6),
         ("dodge", 4),
         ("ult", 4),
-        ("hurt", 4),
+        ("hurt", 6),
         ("charge", 4),
     ]
     for r_idx, (pose, count) in enumerate(rows):

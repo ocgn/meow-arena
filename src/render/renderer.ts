@@ -91,9 +91,10 @@ function getCatFrame(anim: CatAnimState, animTime: number, comboStep: number): {
     case 'ult':
       return { row: 4, col: Math.min(3, Math.floor(animTime * 8.5)) };
     case 'hurt':
-      return { row: 5, col: Math.floor(animTime * 10) % 3 };
+      return { row: 5, col: Math.min(2, Math.floor(animTime * 10)) };
     case 'victory':
-      return { row: 5, col: 3 };
+      // 胜利踩奶撒娇 3 帧流畅循环（col 3 左爪踩奶 / col 4 右爪踩奶 / col 5 呼噜微笑）
+      return { row: 5, col: 3 + (Math.floor(animTime * 4.5) % 3) };
     case 'charge':
       // 蓄力帧约定：外部按蓄力聚气(0/1)或重击爆发(2/3)映射 animTime
       return { row: 6, col: Math.max(0, Math.min(3, Math.floor(animTime))) };
@@ -280,7 +281,7 @@ export class GameRenderer {
       }
     }
 
-    // 5. 残影粒子
+    // 5. 残影粒子（支持专属冰蓝/金辉/青金流光着色剪影）
     for (const pt of state.particles) {
       if (pt.kind === 'afterimage' && pt.catId && pt.anim) {
         this.drawCatSprite(
@@ -291,10 +292,11 @@ export class GameRenderer {
           pt.anim,
           pt.animTime ?? 0,
           0,
-          false,
-          Math.max(0, (pt.life / pt.maxLife) * 0.48),
+          Boolean(pt.tintColor),
+          Math.max(0, (pt.life / pt.maxLife) * (pt.tintColor ? 0.62 : 0.48)),
           0,
           false,
+          pt.tintColor,
         );
       }
     }
@@ -448,6 +450,26 @@ export class GameRenderer {
             } else {
               catFrameTime = p.chargeTimer >= CHARGE_TIER1_TIME ? 1 : 0;
             }
+          }
+
+          // 蓄力满阶本体后叠一层极轻呼吸偏移光影，增强爆发蓄势张力
+          if (p.chargeActive && p.chargeTimer >= CHARGE_MAX_TIME) {
+            const sway = Math.sin(state.time * 24) > 0 ? 2 : -2;
+            const auraCol = p.activeCat === 'haru' ? '#B8F2FF' : '#FFE97D';
+            this.drawCatSprite(
+              p.activeCat,
+              p.x + sway,
+              p.y,
+              p.facing,
+              p.anim,
+              catFrameTime,
+              p.comboStep,
+              true,
+              0.34,
+              jumpOffset,
+              false,
+              auraCol,
+            );
           }
 
           this.drawCatSprite(
@@ -928,7 +950,7 @@ export class GameRenderer {
     }
   }
 
-  /** 将一帧精灵图以纯白轮廓闪光形式画到屏幕 */
+  /** 将一帧精灵图以纯白或指定单色剪影形式画到屏幕 */
   private drawFlashedFrame(
     img: CanvasImageSource,
     sx: number,
@@ -938,13 +960,14 @@ export class GameRenderer {
     dx: number,
     dy: number,
     flipX: boolean,
+    color = '#FFFFFF',
   ): void {
     const tctx = this.tintCtx;
     tctx.globalCompositeOperation = 'source-over';
     tctx.clearRect(0, 0, sw, sh);
     tctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = '#FFFFFF';
+    tctx.fillStyle = color;
     tctx.fillRect(0, 0, sw, sh);
 
     const ctx = this.ctx;
@@ -959,7 +982,7 @@ export class GameRenderer {
     }
   }
 
-  /** 绘制双主角猫咪精灵 */
+  /** 绘制双主角猫咪精灵（支持可选 tintColor 渲染单色残影剪影） */
   private drawCatSprite(
     catId: CatId,
     x: number,
@@ -972,6 +995,7 @@ export class GameRenderer {
     alpha: number,
     jumpOffset: number,
     withShadow: boolean,
+    tintColor?: string,
   ): void {
     const ctx = this.ctx;
     if (withShadow) {
@@ -991,7 +1015,7 @@ export class GameRenderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     if (flash) {
-      this.drawFlashedFrame(sheet, sx, sy, 48, 48, dx, dy, facing === -1);
+      this.drawFlashedFrame(sheet, sx, sy, 48, 48, dx, dy, facing === -1, tintColor ?? '#FFFFFF');
     } else if (facing === -1) {
       ctx.translate(dx + 48, dy);
       ctx.scale(-1, 1);

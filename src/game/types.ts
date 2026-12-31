@@ -452,7 +452,11 @@ export type ParticleKind =
   | 'time_ring'
   | 'charge_ring'
   | 'boss_ring'
-  | 'lightning_bolt';
+  | 'lightning_bolt'
+  | 'heart'
+  | 'note'
+  | 'sweat'
+  | 'anger';
 
 export interface Particle {
   kind: ParticleKind;
@@ -463,6 +467,8 @@ export interface Particle {
   size: number;
   color: string;
   colorAlt?: string;
+  /** 可选：用于残影剪影着色的像素色调 */
+  tintColor?: string;
   angle: number;
   life: number;
   maxLife: number;

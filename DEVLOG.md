@@ -2,6 +2,24 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 05:45（北京时间）· v0.13.0 双猫胜利踩奶撒娇、受击飞毛表情精雕与着色残影拖尾
+
+- **本次目标**：正式开启阶段五——精雕 Haru 与 Chuyi 的受击/胜利像素演出帧（充分利用 Row 5 全部 6 列，保持 `288×336` 尺寸零破坏），补齐战斗情绪像素符号与高密度着色剪影残影拖尾。
+- **像素美术与动画精雕亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 重绘并经 4× 放大两轮目检调优 `haru_sheet.png` 与 `chuyi_sheet.png` 的 **Row 5（扩展为受击 3 帧 + 胜利踩奶撒娇 3 帧）**：
+    - **受击 3 帧（col 0–2）**：Frame 0 击中挤压飞机耳 + 惊慌“> <”眼 + 小“O”嘴粉舌 + 亮黄冲击星与飞毛（修复首帧尾巴贴左缘）；Frame 1 腾空后仰炸毛（Haru 显露标志性深炭黑后爪垫反差萌）+ 高对比天蓝像素汗珠；Frame 2 落地委屈微红腮与小汗滴。
+    - **胜利踩奶撒娇 3 帧循环（col 3–5）**：圆润坐姿、整数对齐弯弯眯笑眼 `^ ^`、独立情绪色软糯粉腮（不干扰皮肤换色）、清爽 `w` 微笑嘴、左/右前爪交替抬起踩奶微露粉肉垫、尾尖轻摇并伴随头顶上飘爱心与暖金音符 `♪`。
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 4 种整数像素情绪符号：`heart`（7×6 粉红小爱心）、`note`（复古 8-bit 暖金音符 `♪`）、`sweat`（天蓝水滴高光汗珠）、`anger`（亮黄十字冲击星 `※`）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 升级 `drawFlashedFrame` / `drawCatSprite` 支持任意 `tintColor` 单色剪影残影，`victory` 切换为三帧流畅踩奶循环，并在二阶满蓄力聚气期叠加呼吸偏移双色光晕影；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)。
+- **模拟与演出交互亮点**：
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) `damagePlayer` 真实受击分支补齐双猫专属飞毛（Haru `fur_silver` / Chuyi `fur_gold`）、`anger` 冲击星与 `sweat` 汗珠，`hurtTimer` 延至 `0.30s` 并立即将 `anim` 切至 `'hurt'` 且归零 `animTime`；修复 `updatePlayer` 与 `upgrade` 阶段切换动作时未归零 `animTime` 导致受击/踩奶跳帧的问题。
+  - 在波次清场、强化选卡、拾取金枪鱼罐头及双猫合体终结拍周期性轻飘 `heart` / `note` 情绪像素符号。
+  - 将闪避与蓄力重击释放拖尾重构为均匀时间步确定性生成：闪避呈专属着色剪影（Haru 冰蓝 `#AEEBFF` / Chuyi 暖金 `#FFE082`）；蓄力聚气向内吸入银霜/金芒粒子；蓄力释放冲刺高密度喷吐残影（完美闪避反击重击呈**青金双色交替流光残影**），大招高潮段补出少量着色残影。
+- **测试覆盖**：新增 [`tests/expressions-and-trails.test.ts`](tests/expressions-and-trails.test.ts)（5 项测试，覆盖双猫受击飞毛/冲击星/汗珠与首帧 `animTime=0` 准确性、护盾挡伤隔离、清场/选卡/罐头/合体终结拍爱心与音符、闪避专属着色残影、蓄力聚气粒子与反击重击青金交替残影）；全套 `typecheck`、`test`（14 文件 72 项用例）与 `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.13.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.13`、[`ROADMAP.md`](ROADMAP.md) 勾选阶段五第一项完成。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段五第二项——新增第三位大体型多阶段 Boss「机械狗王 K-9」（第 15/30…波轮换压轴，配独立 `384×64` 像素精灵表、扑咬锁链与声波咆哮招式）并同步接入 Boss/敌人图鉴与永久开局奖励。
+
 ## 2027-01-01 04:44（北京时间）· v0.12.0 波次伤害曲线回归测试与平衡性调优
 
 - **本次目标**：完成阶段四收官闭环——以实测数据分析第 1–25 波敌方血量/伤害、刷怪曲线、双猫技能 DPS 与词条叠加成长，修复隐藏失衡点并建立长期回归测试护栏；同时规划阶段五路线图。

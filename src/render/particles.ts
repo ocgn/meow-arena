@@ -393,6 +393,57 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x - Math.round(r * 0.45 * ratio), y - 4, Math.round(r * 0.9 * ratio), 8);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x - 4, y - 2, 8, 4);
+  } else if (pt.kind === 'heart') {
+    // 胜利踩奶撒娇粉红像素小爱心（7×6 带深色描边与高光点）
+    ctx.fillStyle = '#4A1F2D';
+    ctx.fillRect(x - 3, y - 3, 2, 1);
+    ctx.fillRect(x + 1, y - 3, 2, 1);
+    ctx.fillRect(x - 4, y - 2, 8, 2);
+    ctx.fillRect(x - 3, y, 6, 1);
+    ctx.fillRect(x - 2, y + 1, 4, 1);
+    ctx.fillRect(x - 1, y + 2, 2, 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 3, y - 2, 2, 2);
+    ctx.fillRect(x + 1, y - 2, 2, 2);
+    ctx.fillRect(x - 2, y - 1, 4, 1);
+    ctx.fillRect(x - 2, y, 4, 1);
+    ctx.fillRect(x - 1, y + 1, 2, 1);
+    ctx.fillStyle = pt.colorAlt ?? '#FFD4DF';
+    ctx.fillRect(x - 2, y - 2, 1, 1);
+  } else if (pt.kind === 'note') {
+    // 呼噜撒娇复古 8-bit 音符 ♪（整数像素块绘制）
+    ctx.fillStyle = '#3B2310';
+    ctx.fillRect(x - 3, y + 1, 4, 3);
+    ctx.fillRect(x, y - 4, 3, 7);
+    ctx.fillRect(x + 2, y - 3, 2, 3);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 2, y + 2, 2, 1);
+    ctx.fillRect(x + 1, y - 3, 1, 6);
+    ctx.fillRect(x + 2, y - 2, 1, 1);
+    ctx.fillStyle = pt.colorAlt ?? '#FFF6C8';
+    ctx.fillRect(x - 2, y + 1, 1, 1);
+    ctx.fillRect(x + 1, y - 3, 1, 1);
+  } else if (pt.kind === 'sweat') {
+    // 受击紧张高对比天蓝像素汗珠（5×6 水滴）
+    ctx.fillStyle = '#1E2F45';
+    ctx.fillRect(x - 1, y - 3, 2, 1);
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+    ctx.fillRect(x - 1, y + 2, 2, 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 1, y - 2, 2, 4);
+    ctx.fillStyle = pt.colorAlt ?? '#FFFFFF';
+    ctx.fillRect(x - 1, y - 1, 1, 2);
+  } else if (pt.kind === 'anger') {
+    // 受击瞬间十字闪星 / 惊叹情绪符号 ※
+    const arm = Math.max(2, Math.round(pt.size * (0.45 + (1 - ratio) * 0.45)));
+    ctx.fillStyle = '#3B2310';
+    ctx.fillRect(x - arm - 1, y - 1, arm * 2 + 3, 3);
+    ctx.fillRect(x - 1, y - arm - 1, 3, arm * 2 + 3);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - arm, y, arm * 2 + 1, 1);
+    ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
+    ctx.fillStyle = pt.colorAlt ?? '#FFFFFF';
+    ctx.fillRect(x - 1, y - 1, 3, 3);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));
