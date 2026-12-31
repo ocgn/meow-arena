@@ -777,7 +777,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.11</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.12</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>

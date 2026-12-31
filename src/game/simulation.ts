@@ -11,6 +11,8 @@ import {
   ARENA_DECOR,
   ARENA_THEMES,
   buildWaveQueue,
+  computeEnemyWaveStats,
+  computeWavePacing,
   createInitialObstacles,
   ENEMY_TEMPLATES,
   getThemeForWave,
@@ -28,12 +30,14 @@ import {
   CAT_CONFIGS,
   CATNIP_DURATION,
   CHARGE_AUTO_RELEASE_TIME,
+  CHARGE_BASE_DAMAGE,
   CHARGE_MAX_TIME,
   CHARGE_TIER1_TIME,
   COUNTER_CHARGE_WINDOW,
   getPartnerCat,
   PERFECT_DODGE_WINDOW,
   SWAP_COOLDOWN,
+  ULT_BASE_DAMAGE,
 } from './characters';
 import {
   BOSS_CODEX_DEFS,
@@ -987,17 +991,18 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     }
   }
   const baseAng = Math.atan2(p.y - boss.y, p.x - boss.x);
+  const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, state.wave).orbDamage + 1);
   if (isGolem) {
-    spawnBossStaticRing(state, boss.x, boss.y, 8, baseAng, 92, 11);
+    spawnBossStaticRing(state, boss.x, boss.y, 8, baseAng, 92, orbDmg);
   } else {
-    spawnBossPlasmaRing(state, boss.x, boss.y, 6, baseAng, 88, 12);
+    spawnBossPlasmaRing(state, boss.x, boss.y, 6, baseAng, 88, orbDmg);
   }
 }
 
 /** 生成一只指定类型敌人（沿竞技场边缘安全入场） */
 export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: number; y: number }): Enemy {
   const tpl = ENEMY_TEMPLATES[kind];
-  const waveScale = 1 + (state.wave - 1) * 0.12;
+  const waveStats = computeEnemyWaveStats(kind, state.wave);
 
   let x = customPos?.x ?? ARENA_BOUNDS.left + 20;
   let y = customPos?.y ?? 150;
@@ -1026,8 +1031,7 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   }
 
   const isGolem = kind === 'boss_vacuum_golem';
-  const bossScale = tpl.isBoss ? 1 + Math.max(0, Math.floor((state.wave - (isGolem ? 10 : 5)) / 5)) * 0.25 : waveScale;
-  const maxHp = Math.round(tpl.hp * bossScale);
+  const maxHp = waveStats.maxHp;
   const enemy: Enemy = {
     id: state.nextEntityId++,
     kind,
@@ -1038,9 +1042,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
     radius: tpl.radius,
     hp: maxHp,
     maxHp,
-    speed: tpl.speed * (1 + Math.min(0.32, (state.wave - 1) * 0.03)),
-    damage: tpl.damage,
-    scoreValue: tpl.score,
+    speed: waveStats.speed,
+    damage: waveStats.damage,
+    scoreValue: waveStats.scoreValue,
     facing: x > state.player.x ? -1 : 1,
     behavior: 'chase',
     behaviorTimer: randRange(state, 1.0, 2.0),
@@ -1373,7 +1377,7 @@ function executeChargeAttackHit(state: GameState): void {
 
   if (p.activeCat === 'haru') {
     emitAudio(state, 'charge_release_haru', isMax ? 1.1 : 0.95);
-    const dmg = (isMax ? 72 : 46) * catnipMult * counterMult;
+    const dmg = (isMax ? CHARGE_BASE_DAMAGE.haru.tier2 : CHARGE_BASE_DAMAGE.haru.tier1) * catnipMult * counterMult;
     const range = isMax ? 60 : 50;
     const spread = 1.55;
     const kb = isMax ? 340 : 290;
@@ -1416,7 +1420,7 @@ function executeChargeAttackHit(state: GameState): void {
     }
   } else {
     emitAudio(state, 'charge_release_chuyi', isMax ? 1.1 : 0.95);
-    const dmg = (isMax ? 60 : 42) * catnipMult * counterMult;
+    const dmg = (isMax ? CHARGE_BASE_DAMAGE.chuyi.tier2Comet : CHARGE_BASE_DAMAGE.chuyi.tier1) * catnipMult * counterMult;
     state.particles.push({
       kind: 'charge_ring',
       x: p.x + Math.cos(angle) * 18,
@@ -1448,8 +1452,9 @@ function executeChargeAttackHit(state: GameState): void {
     );
     if (isMax) {
       // 二阶满蓄力追加两翼伴星毛球弹
-      spawnProjectile(state, 'chuyi', 'starball', angle - 0.26, 228, 26 * catnipMult * counterMult, 120, 0.9, 3, 8);
-      spawnProjectile(state, 'chuyi', 'starball', angle + 0.26, 228, 26 * catnipMult * counterMult, 120, 0.9, 3, 8);
+      const wingDmg = CHARGE_BASE_DAMAGE.chuyi.tier2Wing * catnipMult * counterMult;
+      spawnProjectile(state, 'chuyi', 'starball', angle - 0.26, 228, wingDmg, 120, 0.9, 3, 8);
+      spawnProjectile(state, 'chuyi', 'starball', angle + 0.26, 228, wingDmg, 120, 0.9, 3, 8);
     }
     addSynergy(state, isMax ? 6 : 3);
   }
@@ -1574,7 +1579,7 @@ function updateUltimate(state: GameState, dt: number): void {
         const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
         if (d <= 76 + enemy.radius) {
           const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
-          damageEnemy(state, enemy, 70, Math.cos(ang) * 260, Math.sin(ang) * 260, 0.58, true);
+          damageEnemy(state, enemy, ULT_BASE_DAMAGE.haruSlam, Math.cos(ang) * 260, Math.sin(ang) * 260, 0.58, true);
         }
       }
       for (const obs of state.obstacles) {
@@ -1614,7 +1619,7 @@ function updateUltimate(state: GameState, dt: number): void {
           'roarwave',
           p.aimAngle + offset,
           235,
-          26,
+          ULT_BASE_DAMAGE.chuyiRoarWave,
           175,
           0.56,
           8,
@@ -2612,7 +2617,8 @@ function updateVacuumGolemBoss(
         const count = p2 ? 6 : 4;
         const angleOffset = e.telegraphAngle + e.bossVolleyStep * (p2 ? 0.38 : 0.46);
         e.bossVolleyStep += 1;
-        spawnBossStaticRing(state, e.x, e.y, count, angleOffset, p2 ? 104 : 92, 10);
+        const orbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        spawnBossStaticRing(state, e.x, e.y, count, angleOffset, p2 ? 104 : 92, orbDmg);
         emitAudio(state, 'elite_zap', 0.85);
       }
       if (e.behaviorTimer <= 0) {
@@ -2753,6 +2759,7 @@ function updateBossEnemy(
             damageObstacle(state, obs, 40);
           }
         }
+        const slamOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
         spawnBossPlasmaRing(
           state,
           e.x,
@@ -2760,7 +2767,7 @@ function updateBossEnemy(
           p2 ? 8 : 6,
           Math.atan2(p.y - e.y, p.x - e.x),
           p2 ? 96 : 82,
-          11,
+          slamOrbDmg,
         );
         e.behavior = 'recover';
         e.behaviorTimer = p2 ? 0.56 : 0.74;
@@ -2927,7 +2934,7 @@ function updateEnemies(state: GameState, dt: number): void {
               vx: Math.cos(ang) * 92,
               vy: Math.sin(ang) * 92,
               radius: 5,
-              damage: Math.max(8, e.damage - 2),
+              damage: Math.min(14, Math.max(8, e.damage - 2)),
               life: 2.1,
               maxLife: 2.1,
             });
@@ -3068,7 +3075,8 @@ function updateEnemies(state: GameState, dt: number): void {
           e.eliteDashCount = 0;
           if (isChargingBoss) {
             e.bossPattern = 'none';
-            spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, 11);
+            const bounceOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+            spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, bounceOrbDmg);
           }
           e.vx *= -0.25;
           e.vy *= -0.25;
@@ -3096,7 +3104,8 @@ function updateEnemies(state: GameState, dt: number): void {
       e.eliteDashCount = 0;
       if (isWallChargingBoss) {
         e.bossPattern = 'none';
-        spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, 11);
+        const wallOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, wallOrbDmg);
       }
       e.vx *= -0.25;
       e.vy *= -0.25;
@@ -3547,11 +3556,11 @@ function updateWaves(state: GameState, dt: number): void {
   if (state.waveState === 'fighting') {
     if (state.pendingSpawns.length > 0) {
       state.spawnTimer -= dt;
-      const cap = Math.min(9, 4 + Math.floor(state.wave * 0.8));
-      if (state.spawnTimer <= 0 && state.enemies.length < cap) {
+      const pacing = computeWavePacing(state.wave);
+      if (state.spawnTimer <= 0 && state.enemies.length < pacing.maxActive) {
         const nextKind = state.pendingSpawns.shift()!;
         spawnEnemy(state, nextKind);
-        state.spawnTimer = Math.max(0.42, 0.95 - state.wave * 0.04);
+        state.spawnTimer = pacing.spawnInterval;
       }
     } else if (state.enemies.length === 0) {
       state.waveState = 'clear';

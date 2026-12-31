@@ -101,6 +101,26 @@ export const BULLET_TIME_ENEMY_SCALE = 0.28;
 /** 完美闪避后的瞬时满蓄力反击窗口（秒） */
 export const COUNTER_CHARGE_WINDOW = 1.6;
 
+/**
+ * 双猫蓄力重击基础伤害常量（单源真理，供模拟层与平衡性回归测试共用）
+ * - Haru 二阶（84）略高于三段连招总和（78），突出破甲重踢爆发定位；
+ * - Chuyi 二阶主彗星（60）+ 左右双伴星（26×2）兼顾穿透清场与中远距轰击。
+ */
+export const CHARGE_BASE_DAMAGE = {
+  haru: { tier1: 50, tier2: 84 },
+  chuyi: { tier1: 42, tier2Comet: 60, tier2Wing: 26 },
+} as const;
+
+/**
+ * 双猫专属大招基础伤害常量
+ * - Haru 单段近战重踏震地（96），弥补近战贴身风险并匹配 Chuyi 狮吼波威慑力；
+ * - Chuyi 三波三向扇形声波单发（22），远距三波 66、贴脸 Boss 最高 198。
+ */
+export const ULT_BASE_DAMAGE = {
+  haruSlam: 96,
+  chuyiRoarWave: 22,
+} as const;
+
 /** 获取另一只猫的 ID */
 export function getPartnerCat(id: CatId): CatId {
   return id === 'haru' ? 'chuyi' : 'haru';

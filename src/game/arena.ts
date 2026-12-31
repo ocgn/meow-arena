@@ -153,38 +153,114 @@ export const ENEMY_TEMPLATES: Record<
   boss_vacuum_golem: { radius: 23, hp: 620, speed: 27, damage: 17, score: 1800, isElite: true, isBoss: true },
 };
 
+/** 单波次缩放后的敌人属性快照（模拟层与回归测试共用单源真理） */
+export interface EnemyWaveStats {
+  maxHp: number;
+  speed: number;
+  damage: number;
+  /** 敌方投射物/电球/尘球基础伤害（受温和封顶保护，防高波次秒杀） */
+  orbDamage: number;
+  scoreValue: number;
+  hpScale: number;
+  damageScale: number;
+}
+
+/** 单波次刷怪节奏参数 */
+export interface WavePacing {
+  /** 同屏存活敌方上限 */
+  maxActive: number;
+  /** 连续刷怪间隔（秒） */
+  spawnInterval: number;
+}
+
+/**
+ * 计算指定波次与敌种的缩放属性
+ * - 普通/精英：平滑血量增长（第 11 波起略微加速以应对玩家词条成型），伤害与移速温和封顶；
+ * - Boss：按登场阶数（W5=1, W10=2, W15=3…）统一缩放，消除 G-IX 首战偏软问题，
+ *   并严控伤害封顶（≤1.42×）保障低血量角色 Chuyi 的容错体验。
+ */
+export function computeEnemyWaveStats(kind: EnemyKind, wave: number): EnemyWaveStats {
+  const safeWave = Math.max(1, Math.floor(wave));
+  const tpl = ENEMY_TEMPLATES[kind];
+
+  if (tpl.isBoss) {
+    const bossTier = Math.max(1, Math.floor(safeWave / 5));
+    const hpScale = 1 + (bossTier - 1) * 0.42;
+    const damageScale = Math.min(1.42, 1 + (bossTier - 1) * 0.12);
+    const speedScale = 1 + Math.min(0.24, (bossTier - 1) * 0.06);
+    const scoreScale = 1 + (bossTier - 1) * 0.25;
+    const baseOrb = kind === 'boss_vacuum_golem' ? 10 : 11;
+    return {
+      maxHp: Math.round(tpl.hp * hpScale),
+      speed: tpl.speed * speedScale,
+      damage: Math.round(tpl.damage * damageScale),
+      orbDamage: Math.min(16, Math.round(baseOrb * damageScale)),
+      scoreValue: Math.round(tpl.score * scoreScale),
+      hpScale,
+      damageScale,
+    };
+  }
+
+  const hpScale = 1 + (safeWave - 1) * 0.11 + Math.max(0, safeWave - 10) * 0.03;
+  const damageScale = Math.min(1.6, 1 + (safeWave - 1) * 0.03);
+  const speedScale = 1 + Math.min(0.32, (safeWave - 1) * 0.03);
+  const scoreScale = 1 + Math.min(1.2, (safeWave - 1) * 0.05);
+  return {
+    maxHp: Math.round(tpl.hp * hpScale),
+    speed: tpl.speed * speedScale,
+    damage: Math.round(tpl.damage * damageScale),
+    orbDamage: Math.min(14, Math.round(Math.max(8, tpl.damage - 2) * damageScale)),
+    scoreValue: Math.round(tpl.score * scoreScale),
+    hpScale,
+    damageScale,
+  };
+}
+
+/** 计算指定波次的同屏上限与刷怪间隔（防止高波次拥挤死局） */
+export function computeWavePacing(wave: number): WavePacing {
+  const safeWave = Math.max(1, Math.floor(wave));
+  return {
+    maxActive: Math.min(9, 4 + Math.floor(safeWave * 0.8)),
+    spawnInterval: Math.max(0.42, 0.95 - safeWave * 0.04),
+  };
+}
+
 /** 生成指定波次的敌人队列（平滑递增曲线，第 3 波首发精英，每 5 波 Boss 战） */
 export function buildWaveQueue(wave: number): EnemyKind[] {
+  const safeWave = Math.max(1, Math.floor(wave));
   const queue: EnemyKind[] = [];
-  if (wave === 1) {
+  if (safeWave === 1) {
     return ['mouse', 'mouse', 'mouse', 'yarn'];
   }
-  if (wave === 2) {
+  if (safeWave === 2) {
     return ['mouse', 'mouse', 'yarn', 'mouse', 'yarn', 'mouse'];
   }
-  if (wave === 3) {
+  if (safeWave === 3) {
     return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
   }
-  if (wave % 5 === 0) {
+  if (safeWave % 5 === 0) {
     // 每 5 波交替派驻大体型多阶段 Boss：第 5/15...波 MK-V，第 10/20...波 雷霆吸尘器魔像 G-IX
-    const bossKind: EnemyKind = Math.floor(wave / 5) % 2 === 1 ? 'boss_robovac' : 'boss_vacuum_golem';
+    const bossTier = Math.max(1, Math.floor(safeWave / 5));
+    const bossKind: EnemyKind = bossTier % 2 === 1 ? 'boss_robovac' : 'boss_vacuum_golem';
     queue.push('mouse', 'yarn', bossKind);
-    const escortElites = wave >= 10 ? 1 : 0;
-    for (let i = 0; i < Math.min(2, escortElites); i++) {
+    // 第 10/15 波配 1 名精英护卫，第 20 波起升为双精英护卫（各类最多 1 只）
+    const escortElites = bossTier >= 4 ? 2 : bossTier >= 2 ? 1 : 0;
+    for (let i = 0; i < escortElites; i++) {
       queue.push(i % 2 === 0 ? 'elite_mouse' : 'elite_yarn');
     }
-    const extraMinions = Math.min(4, Math.floor(wave / 5));
+    const extraMinions = Math.min(4, bossTier);
     for (let i = 0; i < extraMinions; i++) {
       queue.push(i % 2 === 0 ? 'mouse' : 'yarn');
     }
     return queue;
   }
 
-  const mouseCount = Math.min(10, 3 + Math.floor(wave * 1.1));
-  const yarnCount = Math.min(7, 1 + Math.floor(wave * 0.7));
-  const vacCount = Math.min(4, Math.floor((wave - 1) / 2));
-  const eliteMouseCount = Math.min(2, Math.floor((wave - 1) / 2));
-  const eliteYarnCount = wave >= 4 ? Math.min(2, Math.floor((wave - 2) / 2)) : 0;
+  // 平滑常规波数量坡度，避免 W4→W6 陡峭跳崖
+  const mouseCount = Math.min(9, 2 + Math.floor(safeWave * 0.85));
+  const yarnCount = Math.min(6, 1 + Math.floor(safeWave * 0.55));
+  const vacCount = Math.min(4, Math.floor(safeWave / 3));
+  const eliteMouseCount = Math.min(2, Math.floor((safeWave - 1) / 2));
+  const eliteYarnCount = safeWave >= 4 ? Math.min(2, Math.floor((safeWave - 2) / 2)) : 0;
 
   // 交错入场，节奏更有层次，精英穿插在中后段登场
   const maxLen = Math.max(mouseCount, yarnCount, vacCount);
