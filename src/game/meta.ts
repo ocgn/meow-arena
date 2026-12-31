@@ -1,0 +1,686 @@
+/**
+ * 《喵星竞技场（Meow Arena）》局外档案、成就徽章、全敌人图鉴、猫罐头与双猫小窝/皮肤系统
+ *
+ * 严格保持纯数据与纯函数实现（无 DOM / Canvas 依赖），持久化由入口层写入 localStorage。
+ */
+
+import { ARENA_THEME_ORDER } from './arena';
+import { BOSS_CODEX_ORDER, createEmptyBossCodex } from './codex';
+import type {
+  AchievementId,
+  ArenaThemeId,
+  BossCodexData,
+  CatId,
+  ChuyiSkinId,
+  EnemyKind,
+  HaruSkinId,
+  HighScoreData,
+  MetaProgressData,
+  NestDecorId,
+} from './types';
+
+/** 局外档案持久化键名 */
+export const META_STORAGE_KEY = 'meow-arena-meta-v1';
+
+/** 各类行为对应的局外猫罐头奖励常量 */
+export const CAN_REWARDS = {
+  pickupCan: 3,
+  eliteKill: 4,
+  bossKill: 25,
+  waveClear: 5,
+} as const;
+
+/** 全 7 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 2） */
+export interface EnemyCodexDef {
+  id: EnemyKind;
+  name: string;
+  tier: 'common' | 'elite' | 'boss';
+  tierLabel: string;
+  firstWaveLabel: string;
+  accentColor: string;
+  desc: string;
+  sheetFile: string;
+  frameW: number;
+  frameH: number;
+  /** 图鉴展示取第几帧 */
+  previewFrame: number;
+  /** 是否为 Boss 图鉴图标（若是则可直接复用 20×20 徽章） */
+  iconFile?: string;
+}
+
+export const ENEMY_CODEX_ORDER: readonly EnemyKind[] = [
+  'mouse',
+  'yarn',
+  'robovac',
+  'elite_mouse',
+  'elite_yarn',
+  'boss_robovac',
+  'boss_vacuum_golem',
+] as const;
+
+export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
+  mouse: {
+    id: 'mouse',
+    name: '发条机械鼠',
+    tier: 'common',
+    tierLabel: '普通',
+    firstWaveLabel: '第 1 波起',
+    accentColor: '#C8D4E3',
+    desc: '背后黄铜发条咔哒作响的小突袭手，靠近会短暂蓄力直线扑撞。',
+    sheetFile: 'mouse_sheet.png',
+    frameW: 24,
+    frameH: 24,
+    previewFrame: 0,
+  },
+  yarn: {
+    id: 'yarn',
+    name: '失控毛线怪',
+    tier: 'common',
+    tierLabel: '普通',
+    firstWaveLabel: '第 1 波起',
+    accentColor: '#FF7A6E',
+    desc: '摇摆滚跳的暴躁绯红毛线团，血量更厚，喜欢蛇形走位逼近双猫。',
+    sheetFile: 'yarn_sheet.png',
+    frameW: 28,
+    frameH: 28,
+    previewFrame: 0,
+  },
+  robovac: {
+    id: 'robovac',
+    name: '扫地机器人先锋',
+    tier: 'common',
+    tierLabel: '普通',
+    firstWaveLabel: '第 3 波起',
+    accentColor: '#6CE5FF',
+    desc: '开启红色激光预警线后高速直线冲刺，撞裂纸箱会短暂晕眩反弹。',
+    sheetFile: 'robovac_sheet.png',
+    frameW: 36,
+    frameH: 36,
+    previewFrame: 0,
+  },
+  elite_mouse: {
+    id: 'elite_mouse',
+    name: '强化发条鼠',
+    tier: 'elite',
+    tierLabel: '精英',
+    firstWaveLabel: '第 3 波起',
+    accentColor: '#FFE066',
+    desc: '披着紫铁铆钉甲与亮银钻头的冠徽精英，锁定后发动高速二连冲刺。',
+    sheetFile: 'elite_mouse_sheet.png',
+    frameW: 28,
+    frameH: 28,
+    previewFrame: 0,
+  },
+  elite_yarn: {
+    id: 'elite_yarn',
+    name: '静电毛线球',
+    tier: 'elite',
+    tierLabel: '精英',
+    firstWaveLabel: '第 4 波起',
+    accentColor: '#8CF2FF',
+    desc: '缠绕跳跃电弧的高危精英，释放贴地静电脉冲环并散射四向电球。',
+    sheetFile: 'elite_yarn_sheet.png',
+    frameW: 32,
+    frameH: 32,
+    previewFrame: 0,
+  },
+  boss_robovac: {
+    id: 'boss_robovac',
+    name: '巨型暴走扫地机 MK-V',
+    tier: 'boss',
+    tierLabel: 'Boss',
+    firstWaveLabel: '第 5/15…波',
+    accentColor: '#FF8B2E',
+    desc: '重装冲刺轨、红圈重砸与旋转吸尘激光；半血进入「过载暴走态!」。',
+    sheetFile: 'boss_robovac_sheet.png',
+    frameW: 64,
+    frameH: 64,
+    previewFrame: 0,
+    iconFile: 'boss_icon.png',
+  },
+  boss_vacuum_golem: {
+    id: 'boss_vacuum_golem',
+    name: '雷霆吸尘器魔像 G-IX',
+    tier: 'boss',
+    tierLabel: 'Boss',
+    firstWaveLabel: '第 10/20…波',
+    accentColor: '#9B8BFF',
+    desc: '旋风吸尘牵引、垂直落雷阵与电弧螺旋弹；半血进入「雷暴超频态!」。',
+    sheetFile: 'boss_vacuum_golem_sheet.png',
+    frameW: 64,
+    frameH: 64,
+    previewFrame: 0,
+    iconFile: 'boss_golem_icon.png',
+  },
+};
+
+/** 成就徽章静态定义（12 枚，iconIndex 对应 achievements_sheet.png） */
+export interface AchievementDef {
+  id: AchievementId;
+  name: string;
+  desc: string;
+  rewardCans: number;
+  iconIndex: number;
+  accentColor: string;
+  rarity: 'common' | 'rare' | 'gold';
+}
+
+export const ACHIEVEMENT_ORDER: readonly AchievementId[] = [
+  'first_paw',
+  'wave_3_guard',
+  'balcony_sunset',
+  'study_night',
+  'combo_25',
+  'perfect_dodge_5',
+  'duo_symphony',
+  'box_breaker',
+  'elite_hunter',
+  'boss_slayer',
+  'enemy_scholar',
+  'can_collector',
+] as const;
+
+export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
+  first_paw: {
+    id: 'first_paw',
+    name: '初展猫爪',
+    desc: '首次击退任意敌人',
+    rewardCans: 10,
+    iconIndex: 0,
+    accentColor: '#DCE2EA',
+    rarity: 'common',
+  },
+  wave_3_guard: {
+    id: 'wave_3_guard',
+    name: '客厅小卫士',
+    desc: '单局抵达第 3 波',
+    rewardCans: 15,
+    iconIndex: 1,
+    accentColor: '#A8F088',
+    rarity: 'common',
+  },
+  balcony_sunset: {
+    id: 'balcony_sunset',
+    name: '暮光漫步者',
+    desc: '抵达「暮光阳台」场景',
+    rewardCans: 20,
+    iconIndex: 2,
+    accentColor: '#F29379',
+    rarity: 'common',
+  },
+  study_night: {
+    id: 'study_night',
+    name: '深夜跑酷王',
+    desc: '抵达「深夜书房」场景',
+    rewardCans: 30,
+    iconIndex: 3,
+    accentColor: '#8FB8FF',
+    rarity: 'rare',
+  },
+  combo_25: {
+    id: 'combo_25',
+    name: '疾风连爪',
+    desc: '单局达成 25 连击',
+    rewardCans: 20,
+    iconIndex: 4,
+    accentColor: '#FFE066',
+    rarity: 'rare',
+  },
+  perfect_dodge_5: {
+    id: 'perfect_dodge_5',
+    name: '残影大师',
+    desc: '累计触发 5 次完美闪避子弹时间',
+    rewardCans: 20,
+    iconIndex: 5,
+    accentColor: '#8CF2FF',
+    rarity: 'rare',
+  },
+  duo_symphony: {
+    id: 'duo_symphony',
+    name: '双猫合鸣',
+    desc: '释放 1 次合体连携技或羁绊唤醒',
+    rewardCans: 20,
+    iconIndex: 6,
+    accentColor: '#F7C4D0',
+    rarity: 'rare',
+  },
+  box_breaker: {
+    id: 'box_breaker',
+    name: '拆箱狂魔',
+    desc: '累计拆毁 10 个纸箱',
+    rewardCans: 15,
+    iconIndex: 7,
+    accentColor: '#E6B778',
+    rarity: 'common',
+  },
+  elite_hunter: {
+    id: 'elite_hunter',
+    name: '皇冠猎手',
+    desc: '累计击破 3 只精英怪',
+    rewardCans: 25,
+    iconIndex: 8,
+    accentColor: '#FFD56B',
+    rarity: 'rare',
+  },
+  boss_slayer: {
+    id: 'boss_slayer',
+    name: '吸尘器克星',
+    desc: '击败任意一位大体型 Boss',
+    rewardCans: 40,
+    iconIndex: 9,
+    accentColor: '#FF8B2E',
+    rarity: 'gold',
+  },
+  enemy_scholar: {
+    id: 'enemy_scholar',
+    name: '全敌档案员',
+    desc: '收集全部 7 种敌人图鉴',
+    rewardCans: 50,
+    iconIndex: 10,
+    accentColor: '#C4A0FF',
+    rarity: 'gold',
+  },
+  can_collector: {
+    id: 'can_collector',
+    name: '罐头富翁',
+    desc: '累计拾取 15 个金枪鱼罐头',
+    rewardCans: 30,
+    iconIndex: 11,
+    accentColor: '#FFE88A',
+    rarity: 'gold',
+  },
+};
+
+/** 皮肤静态定义 */
+export interface CatSkinDef<T extends string = string> {
+  id: T;
+  catId: CatId;
+  name: string;
+  desc: string;
+  cost: number;
+  swatchMain: string;
+  swatchAccent: string;
+  swatchEye: string;
+}
+
+export const HARU_SKIN_ORDER: readonly HaruSkinId[] = ['classic', 'blue_frost', 'sakura_snow'] as const;
+export const CHUYI_SKIN_ORDER: readonly ChuyiSkinId[] = ['classic', 'crimson_lion', 'moon_lynx'] as const;
+
+export const HARU_SKINS: Record<HaruSkinId, CatSkinDef<HaruSkinId>> = {
+  classic: {
+    id: 'classic',
+    catId: 'haru',
+    name: '原版银渐层',
+    desc: '经典洁净银白与炭灰毛尖，配深炭黑后爪垫',
+    cost: 0,
+    swatchMain: '#DCE2EA',
+    swatchAccent: '#6E7782',
+    swatchEye: '#8FA96B',
+  },
+  blue_frost: {
+    id: 'blue_frost',
+    catId: 'haru',
+    name: '星夜蓝霜',
+    desc: '冷调冰雾银蓝毛色与午夜钢蓝毛尖，保留标志黑爪垫',
+    cost: 35,
+    swatchMain: '#D8ECFF',
+    swatchAccent: '#486C96',
+    swatchEye: '#5ED6C6',
+  },
+  sakura_snow: {
+    id: 'sakura_snow',
+    catId: 'haru',
+    name: '樱雪奶灰',
+    desc: '微暖樱雾雪白配灰粉玫瑰毛尖，反差感满满',
+    cost: 60,
+    swatchMain: '#F8E3E8',
+    swatchAccent: '#9F7482',
+    swatchEye: '#C9AD6B',
+  },
+};
+
+export const CHUYI_SKINS: Record<ChuyiSkinId, CatSkinDef<ChuyiSkinId>> = {
+  classic: {
+    id: 'classic',
+    catId: 'chuyi',
+    name: '原版金棕虎斑',
+    desc: '暖金琥珀虎斑配奶油狮鬃与黑色耳尖毛簇',
+    cost: 0,
+    swatchMain: '#C6833E',
+    swatchAccent: '#F4ECE0',
+    swatchEye: '#9AC66C',
+  },
+  crimson_lion: {
+    id: 'crimson_lion',
+    catId: 'chuyi',
+    name: '夕阳赤狮',
+    desc: '炽热晚霞赤橙被毛配暖桃香槟狮鬃，气场拉满',
+    cost: 35,
+    swatchMain: '#D15B38',
+    swatchAccent: '#FFE4CE',
+    swatchEye: '#D9E063',
+  },
+  moon_lynx: {
+    id: 'moon_lynx',
+    catId: 'chuyi',
+    name: '月影金猞',
+    desc: '月下香槟沙金毛色配象牙冷白狮鬃与碧蓝眼瞳',
+    cost: 60,
+    swatchMain: '#C2B086',
+    swatchAccent: '#F0F4FA',
+    swatchEye: '#67CFE3',
+  },
+};
+
+/** 双猫小窝装扮静态定义（index 对应 nest_decor_sheet.png 帧序） */
+export interface NestDecorDef {
+  id: NestDecorId;
+  name: string;
+  desc: string;
+  cost: number;
+  frameIndex: number;
+  accentColor: string;
+}
+
+export const NEST_DECOR_ORDER: readonly NestDecorId[] = [
+  'default',
+  'ribbon_cushion',
+  'star_rug',
+  'fish_crown',
+] as const;
+
+export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
+  default: {
+    id: 'default',
+    name: '素雅棉窝',
+    desc: '柔软暖米色基础棉垫，双猫午睡的老地方',
+    cost: 0,
+    frameIndex: 0,
+    accentColor: '#DFCBB0',
+  },
+  ribbon_cushion: {
+    id: 'ribbon_cushion',
+    name: '绯红蝴蝶结',
+    desc: '绯红绒布枕边镶蕾丝花边，配一枚迷你金铃铛',
+    cost: 25,
+    frameIndex: 1,
+    accentColor: '#F06A6A',
+  },
+  star_rug: {
+    id: 'star_rug',
+    name: '星月小夜灯',
+    desc: '铺设靛蓝鎏金星月小圆毯，窝旁点亮暖黄小夜灯',
+    cost: 45,
+    frameIndex: 2,
+    accentColor: '#8FB8FF',
+  },
+  fish_crown: {
+    id: 'fish_crown',
+    name: '黄金鱼干宝座',
+    desc: '紫金天鹅绒皇家小窝，竖起闪亮小鱼干冠军小旗',
+    cost: 75,
+    frameIndex: 3,
+    accentColor: '#FFE066',
+  },
+};
+
+/** 创建空局外档案 */
+export function createEmptyMetaProgress(): MetaProgressData {
+  const enemyCodex = {} as MetaProgressData['enemyCodex'];
+  for (const kind of ENEMY_CODEX_ORDER) {
+    enemyCodex[kind] = { defeated: false, kills: 0, firstWave: 0 };
+  }
+  const achievements = {} as MetaProgressData['achievements'];
+  for (const id of ACHIEVEMENT_ORDER) {
+    achievements[id] = false;
+  }
+  return {
+    cans: 0,
+    totalCansEarned: 0,
+    stats: {
+      totalRuns: 0,
+      totalKills: 0,
+      totalEliteKills: 0,
+      totalBossKills: 0,
+      totalBoxesBroken: 0,
+      totalCansPicked: 0,
+      totalPerfectDodges: 0,
+      totalDuoUlts: 0,
+      totalChargeAttacks: 0,
+      visitedThemes: ['living'],
+    },
+    enemyCodex,
+    achievements,
+    unlockedHaruSkins: ['classic'],
+    unlockedChuyiSkins: ['classic'],
+    equippedHaruSkin: 'classic',
+    equippedChuyiSkin: 'classic',
+    unlockedNests: ['default'],
+    equippedNest: 'default',
+  };
+}
+
+/** 规范化并合并旧版最高分与 Boss 图鉴记录（向下兼容零丢档） */
+export function normalizeMetaProgress(
+  raw?: Partial<MetaProgressData> | null,
+  legacyBossCodex?: Partial<BossCodexData> | null,
+  legacyHighScore?: Partial<HighScoreData> | null,
+): MetaProgressData {
+  const out = createEmptyMetaProgress();
+
+  if (raw && typeof raw === 'object') {
+    if (typeof raw.cans === 'number' && Number.isFinite(raw.cans) && raw.cans >= 0) {
+      out.cans = Math.floor(raw.cans);
+    }
+    if (typeof raw.totalCansEarned === 'number' && Number.isFinite(raw.totalCansEarned) && raw.totalCansEarned >= 0) {
+      out.totalCansEarned = Math.floor(raw.totalCansEarned);
+    }
+    if (raw.stats && typeof raw.stats === 'object') {
+      const s = raw.stats;
+      const nonNeg = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+      out.stats.totalRuns = nonNeg(s.totalRuns);
+      out.stats.totalKills = nonNeg(s.totalKills);
+      out.stats.totalEliteKills = nonNeg(s.totalEliteKills);
+      out.stats.totalBossKills = nonNeg(s.totalBossKills);
+      out.stats.totalBoxesBroken = nonNeg(s.totalBoxesBroken);
+      out.stats.totalCansPicked = nonNeg(s.totalCansPicked);
+      out.stats.totalPerfectDodges = nonNeg(s.totalPerfectDodges);
+      out.stats.totalDuoUlts = nonNeg(s.totalDuoUlts);
+      out.stats.totalChargeAttacks = nonNeg(s.totalChargeAttacks);
+      if (Array.isArray(s.visitedThemes)) {
+        const validThemes = new Set<ArenaThemeId>();
+        for (const t of s.visitedThemes) {
+          if (ARENA_THEME_ORDER.includes(t as ArenaThemeId)) {
+            validThemes.add(t as ArenaThemeId);
+          }
+        }
+        if (validThemes.size > 0) {
+          out.stats.visitedThemes = [...validThemes];
+        }
+      }
+    }
+    if (raw.enemyCodex && typeof raw.enemyCodex === 'object') {
+      for (const kind of ENEMY_CODEX_ORDER) {
+        const entry = raw.enemyCodex[kind];
+        if (entry && typeof entry === 'object') {
+          const kills = typeof entry.kills === 'number' && entry.kills >= 0 ? Math.floor(entry.kills) : 0;
+          const defeated = Boolean(entry.defeated || kills > 0);
+          const firstWave = typeof entry.firstWave === 'number' && entry.firstWave > 0 ? Math.floor(entry.firstWave) : 0;
+          out.enemyCodex[kind] = { defeated, kills, firstWave };
+        }
+      }
+    }
+    if (raw.achievements && typeof raw.achievements === 'object') {
+      for (const id of ACHIEVEMENT_ORDER) {
+        out.achievements[id] = Boolean(raw.achievements[id]);
+      }
+    }
+    if (Array.isArray(raw.unlockedHaruSkins)) {
+      const valid = raw.unlockedHaruSkins.filter((s): s is HaruSkinId => HARU_SKIN_ORDER.includes(s as HaruSkinId));
+      out.unlockedHaruSkins = [...new Set<HaruSkinId>(['classic', ...valid])];
+    }
+    if (Array.isArray(raw.unlockedChuyiSkins)) {
+      const valid = raw.unlockedChuyiSkins.filter((s): s is ChuyiSkinId => CHUYI_SKIN_ORDER.includes(s as ChuyiSkinId));
+      out.unlockedChuyiSkins = [...new Set<ChuyiSkinId>(['classic', ...valid])];
+    }
+    if (raw.equippedHaruSkin && out.unlockedHaruSkins.includes(raw.equippedHaruSkin)) {
+      out.equippedHaruSkin = raw.equippedHaruSkin;
+    }
+    if (raw.equippedChuyiSkin && out.unlockedChuyiSkins.includes(raw.equippedChuyiSkin)) {
+      out.equippedChuyiSkin = raw.equippedChuyiSkin;
+    }
+    if (Array.isArray(raw.unlockedNests)) {
+      const valid = raw.unlockedNests.filter((n): n is NestDecorId => NEST_DECOR_ORDER.includes(n as NestDecorId));
+      out.unlockedNests = [...new Set<NestDecorId>(['default', ...valid])];
+    }
+    if (raw.equippedNest && out.unlockedNests.includes(raw.equippedNest)) {
+      out.equippedNest = raw.equippedNest;
+    }
+  }
+
+  // 与旧版 Boss 图鉴同步，老玩家升级不丢失已击败的 MK-V / G-IX 记录
+  const bossSource = legacyBossCodex ?? createEmptyBossCodex();
+  let bossSynced = 0;
+  for (const bossId of BOSS_CODEX_ORDER) {
+    const legacy = bossSource[bossId];
+    if (legacy && (legacy.defeated || legacy.kills > 0)) {
+      const target = out.enemyCodex[bossId];
+      target.defeated = true;
+      target.kills = Math.max(target.kills, Math.floor(legacy.kills || 1));
+      if (target.firstWave <= 0 && legacy.firstWave > 0) {
+        target.firstWave = Math.floor(legacy.firstWave);
+      }
+      bossSynced += target.kills;
+    }
+  }
+  out.stats.totalBossKills = Math.max(out.stats.totalBossKills, bossSynced);
+
+  // 若旧存档已有高波次或高连击，温和标记已访问场景（不强行发奖，等玩家开局或打开核验）
+  if (legacyHighScore && typeof legacyHighScore.bestWave === 'number') {
+    if (legacyHighScore.bestWave >= 6 && !out.stats.visitedThemes.includes('balcony')) {
+      out.stats.visitedThemes.push('balcony');
+    }
+    if (legacyHighScore.bestWave >= 11 && !out.stats.visitedThemes.includes('study')) {
+      out.stats.visitedThemes.push('study');
+    }
+  }
+
+  return out;
+}
+
+/** 统计已解锁敌人图鉴数量 */
+export function countDefeatedEnemies(meta: MetaProgressData): number {
+  return ENEMY_CODEX_ORDER.reduce((sum, kind) => sum + (meta.enemyCodex[kind]?.defeated ? 1 : 0), 0);
+}
+
+/** 统计已解锁成就数量 */
+export function countUnlockedAchievements(meta: MetaProgressData): number {
+  return ACHIEVEMENT_ORDER.reduce((sum, id) => sum + (meta.achievements[id] ? 1 : 0), 0);
+}
+
+/** 记录敌人图鉴击破并返回是否首次发现/击破 */
+export function recordEnemyDefeat(meta: MetaProgressData, kind: EnemyKind, wave: number): boolean {
+  const entry = meta.enemyCodex[kind];
+  const wasDefeated = entry.defeated;
+  entry.defeated = true;
+  entry.kills += 1;
+  if (!wasDefeated || entry.firstWave <= 0) {
+    entry.firstWave = Math.max(1, Math.floor(wave));
+  }
+  return !wasDefeated;
+}
+
+/** 记录抵达的场景主题 */
+export function recordVisitedTheme(meta: MetaProgressData, themeId: ArenaThemeId): void {
+  if (!meta.stats.visitedThemes.includes(themeId)) {
+    meta.stats.visitedThemes.push(themeId);
+  }
+}
+
+/** 获取指定皮肤定义（统一泛型便捷查询） */
+export function getCatSkinDef(catId: CatId, skinId: string): CatSkinDef {
+  if (catId === 'haru') {
+    return HARU_SKINS[HARU_SKIN_ORDER.includes(skinId as HaruSkinId) ? (skinId as HaruSkinId) : 'classic'];
+  }
+  return CHUYI_SKINS[CHUYI_SKIN_ORDER.includes(skinId as ChuyiSkinId) ? (skinId as ChuyiSkinId) : 'classic'];
+}
+
+/** 判断某款皮肤是否已解锁 */
+export function isCatSkinUnlocked(meta: MetaProgressData, catId: CatId, skinId: string): boolean {
+  if (catId === 'haru') {
+    return meta.unlockedHaruSkins.includes(skinId as HaruSkinId);
+  }
+  return meta.unlockedChuyiSkins.includes(skinId as ChuyiSkinId);
+}
+
+/** 评估全部 12 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
+export function evaluateAchievements(
+  meta: MetaProgressData,
+  snapshot: {
+    wave: number;
+    maxCombo: number;
+    bestWave: number;
+    bestCombo: number;
+  },
+): AchievementId[] {
+  const s = meta.stats;
+  const maxWave = Math.max(snapshot.wave, snapshot.bestWave);
+  const maxCombo = Math.max(snapshot.maxCombo, snapshot.bestCombo);
+  const defeatedCount = countDefeatedEnemies(meta);
+
+  const checks: Record<AchievementId, boolean> = {
+    first_paw: s.totalKills >= 1,
+    wave_3_guard: maxWave >= 3,
+    balcony_sunset: s.visitedThemes.includes('balcony'),
+    study_night: s.visitedThemes.includes('study'),
+    combo_25: maxCombo >= 25,
+    perfect_dodge_5: s.totalPerfectDodges >= 5,
+    duo_symphony: s.totalDuoUlts >= 1,
+    box_breaker: s.totalBoxesBroken >= 10,
+    elite_hunter: s.totalEliteKills >= 3,
+    boss_slayer: s.totalBossKills >= 1,
+    enemy_scholar: defeatedCount >= ENEMY_CODEX_ORDER.length,
+    can_collector: s.totalCansPicked >= 15,
+  };
+
+  const newlyUnlocked: AchievementId[] = [];
+  for (const id of ACHIEVEMENT_ORDER) {
+    if (!meta.achievements[id] && checks[id]) {
+      meta.achievements[id] = true;
+      const reward = ACHIEVEMENT_DEFS[id].rewardCans;
+      meta.cans += reward;
+      meta.totalCansEarned += reward;
+      newlyUnlocked.push(id);
+    }
+  }
+  return newlyUnlocked;
+}
+
+/** 计算局外档案变更签名（供主循环按需持久化至 localStorage，避免每帧 JSON.stringify） */
+export function getMetaSignature(meta: MetaProgressData): string {
+  const s = meta.stats;
+  const codexKills = ENEMY_CODEX_ORDER.reduce((acc, k) => acc + meta.enemyCodex[k].kills, 0);
+  const achCount = countUnlockedAchievements(meta);
+  return [
+    meta.cans,
+    meta.totalCansEarned,
+    s.totalRuns,
+    s.totalKills,
+    s.totalEliteKills,
+    s.totalBossKills,
+    s.totalBoxesBroken,
+    s.totalCansPicked,
+    s.totalPerfectDodges,
+    s.totalDuoUlts,
+    s.totalChargeAttacks,
+    s.visitedThemes.join('.'),
+    codexKills,
+    achCount,
+    meta.unlockedHaruSkins.join('.'),
+    meta.unlockedChuyiSkins.join('.'),
+    meta.equippedHaruSkin,
+    meta.equippedChuyiSkin,
+    meta.unlockedNests.join('.'),
+    meta.equippedNest,
+  ].join('|');
+}

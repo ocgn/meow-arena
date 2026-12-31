@@ -10,9 +10,23 @@
 import './styles.css';
 import { RetroAudio } from './audio/sfx';
 import {
+  BOSS_CODEX_ORDER,
+  createEmptyBossCodex,
+  normalizeBossCodex,
+} from './game/codex';
+import {
+  getMetaSignature,
+  META_STORAGE_KEY,
+  normalizeMetaProgress,
+} from './game/meta';
+import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
+  equipCatSkin,
+  equipNestDecor,
+  purchaseCatSkin,
+  purchaseNestDecor,
   returnToTitle,
   selectStartCat,
   selectStartTheme,
@@ -21,11 +35,6 @@ import {
   togglePause,
 } from './game/simulation';
 import {
-  BOSS_CODEX_ORDER,
-  createEmptyBossCodex,
-  normalizeBossCodex,
-} from './game/codex';
-import {
   type ArenaThemeId,
   type BossCodexData,
   CANVAS_HEIGHT,
@@ -33,6 +42,8 @@ import {
   type CatId,
   type HighScoreData,
   type InputState,
+  type MetaProgressData,
+  type NestDecorId,
   type UpgradeId,
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
@@ -93,6 +104,26 @@ function saveHighScore(data: HighScoreData): void {
   }
 }
 
+/** 读取本地局外档案（自动合并旧版最高分与 Boss 图鉴） */
+function loadMetaProgress(bossCodex: BossCodexData, highScore: HighScoreData): MetaProgressData {
+  try {
+    const raw = window.localStorage.getItem(META_STORAGE_KEY);
+    if (!raw) return normalizeMetaProgress(null, bossCodex, highScore);
+    return normalizeMetaProgress(JSON.parse(raw) as Partial<MetaProgressData>, bossCodex, highScore);
+  } catch {
+    return normalizeMetaProgress(null, bossCodex, highScore);
+  }
+}
+
+/** 写入本地局外档案 */
+function saveMetaProgress(meta: MetaProgressData): void {
+  try {
+    window.localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const overlayEl = document.getElementById('ui-overlay') as HTMLElement;
@@ -103,12 +134,16 @@ async function bootstrap(): Promise<void> {
   const assets = await loadSpriteAssets();
   const audio = new RetroAudio();
   const renderer = new GameRenderer(canvas, assets);
-  const state = createGameState(loadHighScore(), (Date.now() & 0xffffffff) | 1, loadBossCodex());
+  const initialHigh = loadHighScore();
+  const initialCodex = loadBossCodex();
+  const initialMeta = loadMetaProgress(initialCodex, initialHigh);
+  const state = createGameState(initialHigh, (Date.now() & 0xffffffff) | 1, initialCodex, initialMeta);
 
   let lastSavedBest = state.highScore.bestScore;
   let lastSavedWave = state.highScore.bestWave;
   let lastSavedCombo = state.highScore.bestCombo;
   let lastSavedCodexKills = getCodexTotalKills(state.bossCodex);
+  let lastSavedMetaSig = getMetaSignature(state.meta);
 
   const ui = new UiOverlay(
     overlayEl,
@@ -165,6 +200,19 @@ async function bootstrap(): Promise<void> {
       onPreviewSfx: () => {
         audio.previewSfx();
       },
+      onBuyOrEquipSkin: (catId: CatId, skinId: string) => {
+        audio.unlock();
+        if (!equipCatSkin(state, catId, skinId)) {
+          purchaseCatSkin(state, catId, skinId);
+        }
+      },
+      onBuyOrEquipNest: (nestId: NestDecorId) => {
+        audio.unlock();
+        if (!equipNestDecor(state, nestId)) {
+          purchaseNestDecor(state, nestId);
+        }
+      },
+      getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
     },
     audio.getSettings(),
   );
@@ -364,6 +412,13 @@ async function bootstrap(): Promise<void> {
     if (currentCodexKills > lastSavedCodexKills) {
       lastSavedCodexKills = currentCodexKills;
       saveBossCodex(state.bossCodex);
+    }
+
+    // 若局外档案（罐头、全敌人图鉴、成就、皮肤、小窝）发生变化则持久化
+    const currentMetaSig = getMetaSignature(state.meta);
+    if (currentMetaSig !== lastSavedMetaSig) {
+      lastSavedMetaSig = currentMetaSig;
+      saveMetaProgress(state.meta);
     }
 
     audio.updateBgm(state);

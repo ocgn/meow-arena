@@ -1,6 +1,6 @@
 /**
- * 标题/选角、暂停、结算与静音悬浮 UI 管理层
- * 仅在宏观 phase 或选中角色变化时更新 DOM，避免每帧重绘抖动。
+ * 标题/选角、喵星档案（Boss/敌人图鉴、成就徽章、双猫小窝与皮肤）、暂停、结算与音频混音悬浮 UI 管理层
+ * 仅在宏观状态变化时更新 DOM，避免每帧重绘抖动。
  */
 
 import { BGM_TRACKS, type BgmTrackId } from '../audio/bgm-patterns';
@@ -15,9 +15,32 @@ import {
   DUAL_BOSS_REWARD_DESC,
   DUAL_BOSS_REWARD_NAME,
 } from '../game/codex';
-import type { ArenaThemeId, CatId, GamePhase, GameState, UpgradeId } from '../game/types';
+import {
+  ACHIEVEMENT_DEFS,
+  ACHIEVEMENT_ORDER,
+  CHUYI_SKIN_ORDER,
+  CHUYI_SKINS,
+  countDefeatedEnemies,
+  countUnlockedAchievements,
+  ENEMY_CODEX_DEFS,
+  ENEMY_CODEX_ORDER,
+  getMetaSignature,
+  HARU_SKIN_ORDER,
+  HARU_SKINS,
+  NEST_DECOR_ORDER,
+  NEST_DECORS,
+} from '../game/meta';
+import type { ArenaThemeId, CatId, GamePhase, GameState, NestDecorId, UpgradeId } from '../game/types';
 import { UPGRADE_DEFS } from '../game/upgrades';
-import { getBossIconUrl, getPortraitUrl, getUpgradesSheetUrl } from '../render/assets';
+import {
+  getAchievementsSheetUrl,
+  getBossIconUrl,
+  getNestDecorSheetUrl,
+  getSpriteUrl,
+  getUpgradesSheetUrl,
+} from '../render/assets';
+
+export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'nest';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -33,6 +56,9 @@ export interface OverlayCallbacks {
   onSetBgmVolume: (volume: number) => number;
   onSetSfxVolume: (volume: number) => number;
   onPreviewSfx: () => void;
+  onBuyOrEquipSkin: (catId: CatId, skinId: string) => void;
+  onBuyOrEquipNest: (nestId: NestDecorId) => void;
+  getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
 }
 
 /** 渲染 5 格像素属性条 */
@@ -44,10 +70,19 @@ function renderStatBar(label: string, value: number, accentClass: string): strin
   return `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-pips">${pips}</span></div>`;
 }
 
+/** 渲染内联纯像素金枪鱼罐头货币图标（复用 items_sheet.png 切片，避免系统 emoji） */
+function renderCanIconHtml(size = 16): string {
+  const sheetUrl = getSpriteUrl('items_sheet.png');
+  const scale = size / 16;
+  const bgW = Math.round(48 * scale);
+  const bgH = Math.round(16 * scale);
+  const posX = Math.round(-32 * scale);
+  return `<span class="pixel-can-icon" style="width:${size}px;height:${size}px;background-image:url('${sheetUrl}');background-size:${bgW}px ${bgH}px;background-position:${posX}px 0;" aria-hidden="true"></span>`;
+}
+
 /** 渲染单张主角选角卡片 */
-function renderCatCard(catId: CatId, selected: boolean): string {
+function renderCatCard(catId: CatId, selected: boolean, portUrl: string, skinName: string): string {
   const cfg = CAT_CONFIGS[catId];
-  const portUrl = getPortraitUrl(catId);
   return `
     <button
       type="button"
@@ -64,7 +99,7 @@ function renderCatCard(catId: CatId, selected: boolean): string {
           <span class="cat-name">${cfg.name}</span>
           <span class="cat-title">${cfg.title}</span>
         </div>
-        <div class="cat-sub">${cfg.subtitle}</div>
+        <div class="cat-sub">${cfg.subtitle} · ${skinName}</div>
         <div class="stat-grid">
           ${renderStatBar('生命', cfg.stats.hp, catId)}
           ${renderStatBar('攻击', cfg.stats.atk, catId)}
@@ -122,7 +157,8 @@ export class UiOverlay {
   private audioSettings: AudioSettings;
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
-  private codexOpen = false;
+  private archiveOpen = false;
+  private archiveTab: ArchiveTab = 'boss';
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -259,6 +295,33 @@ export class UiOverlay {
         return;
       }
 
+      const tabBtn = target.closest<HTMLElement>('[data-archive-tab]');
+      if (tabBtn) {
+        const tab = tabBtn.dataset.archiveTab as ArchiveTab;
+        if (tab !== this.archiveTab) {
+          this.archiveTab = tab;
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const skinBtn = target.closest<HTMLElement>('[data-skin-cat]');
+      if (skinBtn) {
+        const catId = skinBtn.dataset.skinCat as CatId;
+        const skinId = skinBtn.dataset.skinId ?? 'classic';
+        this.callbacks.onBuyOrEquipSkin(catId, skinId);
+        this.lastKey = '';
+        return;
+      }
+
+      const nestBtn = target.closest<HTMLElement>('[data-nest-id]');
+      if (nestBtn) {
+        const nestId = nestBtn.dataset.nestId as NestDecorId;
+        this.callbacks.onBuyOrEquipNest(nestId);
+        this.lastKey = '';
+        return;
+      }
+
       const actionBtn = target.closest<HTMLElement>('[data-action]');
       if (!actionBtn) return;
       const action = actionBtn.dataset.action;
@@ -272,24 +335,29 @@ export class UiOverlay {
       } else if (action === 'title') {
         this.callbacks.onReturnTitle();
       } else if (action === 'codex-open') {
-        this.codexOpen = true;
+        this.archiveOpen = true;
+        this.archiveTab = 'boss';
+        this.lastKey = '';
+      } else if (action === 'nest-open') {
+        this.archiveOpen = true;
+        this.archiveTab = 'nest';
         this.lastKey = '';
       } else if (action === 'codex-close') {
-        this.codexOpen = false;
+        this.archiveOpen = false;
         this.lastKey = '';
       }
     });
   }
 
-  /** 是否正打开 Boss 图鉴弹窗 */
+  /** 是否正打开喵星档案/小窝弹窗 */
   public isCodexOpen(): boolean {
-    return this.codexOpen;
+    return this.archiveOpen;
   }
 
-  /** 关闭 Boss 图鉴弹窗 */
+  /** 关闭喵星档案/小窝弹窗 */
   public closeCodex(): void {
-    if (this.codexOpen) {
-      this.codexOpen = false;
+    if (this.archiveOpen) {
+      this.archiveOpen = false;
       this.lastKey = '';
     }
   }
@@ -357,12 +425,209 @@ export class UiOverlay {
     this.mixerBtn.textContent = s.bgmEnabled && !s.muted ? '♫ 音轨' : '♫ 关乐';
   }
 
+  /** 渲染「Boss 图鉴」标签内容 */
+  private renderBossTab(state: GameState): string {
+    const unlockedCount = countDefeatedBosses(state.bossCodex);
+    const codexBonus = computeCodexBonuses(state.bossCodex);
+    const cardsHtml = BOSS_CODEX_ORDER.map((id) => {
+      const def = BOSS_CODEX_DEFS[id];
+      const entry = state.bossCodex[id];
+      const iconUrl = getBossIconUrl(def.iconFile);
+      return `
+        <div class="codex-card ${entry.defeated ? 'unlocked' : 'locked'}" style="border-color: ${entry.defeated ? def.accentColor : '#4D3B31'}">
+          <div class="codex-icon-box">
+            <img src="${iconUrl}" width="20" height="20" alt="${def.name}" class="codex-icon ${entry.defeated ? '' : 'silhouette'}" />
+            ${entry.defeated ? '<span class="codex-crown">已击破</span>' : '<span class="codex-q">?</span>'}
+          </div>
+          <div class="codex-body">
+            <div class="codex-name-row">
+              <strong style="color: ${entry.defeated ? def.accentColor : '#A59582'}">${entry.defeated ? def.name : `未知强敌 · ${def.codeName}`}</strong>
+              <span class="codex-meta">${entry.defeated ? `击破 ${entry.kills} 次 · 首次 W${entry.firstWave}` : def.firstWaveLabel}</span>
+            </div>
+            <div class="codex-desc">${entry.defeated ? `招式：${def.patternSummary}` : '击败该 Boss 后解锁完整招式档案与永久开局徽章奖励'}</div>
+            <div class="codex-desc">${entry.defeated ? `二阶段：<strong>${def.phase2Label}</strong>` : `出没波次：${def.firstWaveLabel}`}</div>
+            <div class="codex-reward ${entry.defeated ? 'active' : ''}">
+              <span>奖励 · ${def.rewardName}</span>：${def.rewardDesc}
+              <em>${entry.defeated ? '已生效' : '未解锁'}</em>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `
+      <div class="codex-list">${cardsHtml}</div>
+      <div class="codex-mastery ${codexBonus.dualMastered ? 'active' : ''}">
+        <strong>${DUAL_BOSS_REWARD_NAME}（${unlockedCount}/${BOSS_CODEX_ORDER.length}）</strong>：${DUAL_BOSS_REWARD_DESC}
+        <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
+      </div>
+    `;
+  }
+
+  /** 渲染「全敌人图鉴（7 种）」标签内容 */
+  private renderEnemyTab(state: GameState): string {
+    const cards = ENEMY_CODEX_ORDER.map((kind) => {
+      const def = ENEMY_CODEX_DEFS[kind];
+      const entry = state.meta.enemyCodex[kind];
+      const spriteUrl = def.iconFile ? getBossIconUrl(def.iconFile) : getSpriteUrl(def.sheetFile);
+      const previewHtml = def.iconFile
+        ? `<img src="${spriteUrl}" width="20" height="20" alt="${def.name}" class="enemy-sprite-img ${entry.defeated ? '' : 'silhouette'}" />`
+        : `<span class="enemy-sprite-slice ${entry.defeated ? '' : 'silhouette'}" style="width:${def.frameW}px;height:${def.frameH}px;background-image:url('${spriteUrl}');background-position:-${def.previewFrame * def.frameW}px 0;" aria-hidden="true"></span>`;
+      return `
+        <div class="enemy-card tier-${def.tier} ${entry.defeated ? 'unlocked' : 'locked'}">
+          <div class="enemy-thumb">
+            ${previewHtml}
+            ${entry.defeated ? '' : '<span class="codex-q small">?</span>'}
+          </div>
+          <div class="enemy-info">
+            <div class="enemy-title-row">
+              <strong style="color:${entry.defeated ? def.accentColor : '#9E9084'}">${entry.defeated ? def.name : '未记录目标'}</strong>
+              <span class="enemy-tier-tag">${def.tierLabel}</span>
+            </div>
+            <div class="enemy-desc">${entry.defeated ? def.desc : `出没波次：${def.firstWaveLabel} · 击败后收录档案`}</div>
+            <div class="enemy-meta">${entry.defeated ? `击破 ${entry.kills} 次 · 首次 W${entry.firstWave}` : '尚未击破'}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `<div class="enemy-grid">${cards}</div>`;
+  }
+
+  /** 渲染「成就徽章（12 枚）」标签内容 */
+  private renderAchievementsTab(state: GameState): string {
+    const s = state.meta.stats;
+    const sheetUrl = getAchievementsSheetUrl();
+    const cards = ACHIEVEMENT_ORDER.map((id) => {
+      const def = ACHIEVEMENT_DEFS[id];
+      const unlocked = Boolean(state.meta.achievements[id]);
+      const offsetX = -def.iconIndex * 32;
+      return `
+        <div class="ach-card rarity-${def.rarity} ${unlocked ? 'unlocked' : 'locked'}">
+          <div class="ach-icon-box" style="border-color:${unlocked ? def.accentColor : '#443731'}">
+            <span
+              class="ach-sprite ${unlocked ? '' : 'silhouette'}"
+              style="background-image:url('${sheetUrl}');background-position:${offsetX}px 0;"
+              aria-hidden="true"
+            ></span>
+          </div>
+          <div class="ach-body">
+            <div class="ach-head">
+              <strong style="color:${unlocked ? def.accentColor : '#A59582'}">${def.name}</strong>
+              <span class="ach-reward">${unlocked ? '已达成' : `+${def.rewardCans}罐`}</span>
+            </div>
+            <div class="ach-desc">${def.desc}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `
+      <div class="stats-strip">
+        <span>局数 <strong>${s.totalRuns}</strong></span>
+        <span>总击杀 <strong>${s.totalKills}</strong></span>
+        <span>拆箱 <strong>${s.totalBoxesBroken}</strong></span>
+        <span>完美闪避 <strong>${s.totalPerfectDodges}</strong></span>
+        <span>合体技 <strong>${s.totalDuoUlts}</strong></span>
+        <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
+      </div>
+      <div class="ach-grid">${cards}</div>
+    `;
+  }
+
+  /** 渲染「双猫小窝与配色皮肤」标签内容 */
+  private renderNestTab(state: GameState): string {
+    const nestUrl = getNestDecorSheetUrl();
+    const cans = state.meta.cans;
+
+    const renderSkinCol = (catId: CatId) => {
+      const order = catId === 'haru' ? HARU_SKIN_ORDER : CHUYI_SKIN_ORDER;
+      const defs = catId === 'haru' ? HARU_SKINS : CHUYI_SKINS;
+      const unlockedList = catId === 'haru' ? state.meta.unlockedHaruSkins : state.meta.unlockedChuyiSkins;
+      const equipped = catId === 'haru' ? state.meta.equippedHaruSkin : state.meta.equippedChuyiSkin;
+
+      const items = order
+        .map((id) => {
+          const def = defs[id as keyof typeof defs];
+          const unlocked = unlockedList.includes(id as never);
+          const isEquipped = equipped === id;
+          const canAfford = cans >= def.cost;
+          const previewUrl = this.callbacks.getPortraitPreviewUrl(catId, id);
+          const btnText = isEquipped ? '使用中' : unlocked ? '穿戴' : `${def.cost} 罐`;
+          return `
+            <button
+              type="button"
+              class="shop-skin-card ${isEquipped ? 'equipped' : unlocked ? 'owned' : canAfford ? 'affordable' : 'cant-afford'}"
+              data-skin-cat="${catId}"
+              data-skin-id="${id}"
+              ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+            >
+              <img src="${previewUrl}" width="64" height="64" alt="${def.name}" class="shop-skin-img" />
+              <div class="shop-skin-info">
+                <strong>${def.name}</strong>
+                <div class="swatch-row">
+                  <span style="background:${def.swatchMain}"></span>
+                  <span style="background:${def.swatchAccent}"></span>
+                  <span style="background:${def.swatchEye}"></span>
+                </div>
+                <span class="shop-btn-pill">${unlocked ? btnText : `${renderCanIconHtml(12)} ${btnText}`}</span>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="skin-col">
+          <div class="section-label">${CAT_CONFIGS[catId].name} · 配色皮肤</div>
+          <div class="skin-list">${items}</div>
+        </div>
+      `;
+    };
+
+    const nestCards = NEST_DECOR_ORDER.map((id) => {
+      const def = NEST_DECORS[id];
+      const unlocked = state.meta.unlockedNests.includes(id);
+      const isEquipped = state.meta.equippedNest === id;
+      const canAfford = cans >= def.cost;
+      const offsetX = -def.frameIndex * 72;
+      const btnText = isEquipped ? '已布置' : unlocked ? '布置' : `${def.cost} 罐`;
+      return `
+        <button
+          type="button"
+          class="nest-card ${isEquipped ? 'equipped' : unlocked ? 'owned' : canAfford ? 'affordable' : 'cant-afford'}"
+          data-nest-id="${id}"
+          ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+        >
+          <div class="nest-thumb-box" style="border-color:${isEquipped ? def.accentColor : '#544034'}">
+            <span
+              class="nest-sprite"
+              style="background-image:url('${nestUrl}');background-position:${offsetX}px 0;"
+              aria-hidden="true"
+            ></span>
+          </div>
+          <strong style="color:${def.accentColor}">${def.name}</strong>
+          <span class="nest-desc">${def.desc}</span>
+          <span class="shop-btn-pill">${unlocked ? btnText : `${renderCanIconHtml(12)} ${btnText}`}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="nest-tip">局内拾取罐头 (+3)、击破精英 (+4)、通关波次 (+5)、击败 Boss (+25) 与解锁成就均可获得猫罐头！</div>
+      <div class="skins-two-col">
+        ${renderSkinCol('haru')}
+        ${renderSkinCol('chuyi')}
+      </div>
+      <div class="section-label">双猫小窝装扮（实时显示于竞技场左上角）</div>
+      <div class="nest-grid">${nestCards}</div>
+    `;
+  }
+
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
     const codexSig = BOSS_CODEX_ORDER.map((id) => {
       const e = state.bossCodex[id];
       return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
     }).join(',');
+    const metaSig = getMetaSignature(state.meta);
     const key =
       state.phase === 'playing'
         ? 'playing'
@@ -371,9 +636,13 @@ export class UiOverlay {
             state.selectedStartCat,
             state.selectedStartTheme,
             state.arenaTheme,
-            this.codexOpen ? 1 : 0,
+            this.archiveOpen ? 1 : 0,
+            this.archiveTab,
             codexSig,
+            metaSig,
             state.newBossUnlocks.join(','),
+            state.newAchievements.join(','),
+            state.runCansEarned,
             state.score,
             state.wave,
             state.kills,
@@ -391,53 +660,62 @@ export class UiOverlay {
 
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
-      const unlockedCount = countDefeatedBosses(state.bossCodex);
+      const bossCount = countDefeatedBosses(state.bossCodex);
+      const enemyCount = countDefeatedEnemies(state.meta);
+      const achCount = countUnlockedAchievements(state.meta);
       const codexBonus = computeCodexBonuses(state.bossCodex);
-      if (this.codexOpen) {
-        const cardsHtml = BOSS_CODEX_ORDER.map((id) => {
-          const def = BOSS_CODEX_DEFS[id];
-          const entry = state.bossCodex[id];
-          const iconUrl = getBossIconUrl(def.iconFile);
-          return `
-            <div class="codex-card ${entry.defeated ? 'unlocked' : 'locked'}" style="border-color: ${entry.defeated ? def.accentColor : '#4D3B31'}">
-              <div class="codex-icon-box">
-                <img src="${iconUrl}" width="20" height="20" alt="${def.name}" class="codex-icon ${entry.defeated ? '' : 'silhouette'}" />
-                ${entry.defeated ? '<span class="codex-crown">已击破</span>' : '<span class="codex-q">?</span>'}
-              </div>
-              <div class="codex-body">
-                <div class="codex-name-row">
-                  <strong style="color: ${entry.defeated ? def.accentColor : '#A59582'}">${entry.defeated ? def.name : `未知强敌 · ${def.codeName}`}</strong>
-                  <span class="codex-meta">${entry.defeated ? `击破 ${entry.kills} 次 · 首次 W${entry.firstWave}` : def.firstWaveLabel}</span>
-                </div>
-                <div class="codex-desc">${entry.defeated ? `招式：${def.patternSummary}` : '击败该 Boss 后解锁完整招式档案与永久开局徽章奖励'}</div>
-                <div class="codex-desc">${entry.defeated ? `二阶段：<strong>${def.phase2Label}</strong>` : `出没波次：${def.firstWaveLabel}`}</div>
-                <div class="codex-reward ${entry.defeated ? 'active' : ''}">
-                  <span>奖励 · ${def.rewardName}</span>：${def.rewardDesc}
-                  <em>${entry.defeated ? '已生效' : '未解锁'}</em>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
+
+      if (this.archiveOpen) {
+        const bodyHtml =
+          this.archiveTab === 'boss'
+            ? this.renderBossTab(state)
+            : this.archiveTab === 'enemy'
+              ? this.renderEnemyTab(state)
+              : this.archiveTab === 'ach'
+                ? this.renderAchievementsTab(state)
+                : this.renderNestTab(state);
+
         this.phaseSlot.innerHTML = `
-          <div class="panel codex-panel">
-            <div class="title-header">
-              <div class="title-badge">BOSS CODEX · ${unlockedCount}/${BOSS_CODEX_ORDER.length}</div>
-              <h2 class="modal-title">强敌图鉴与永久奖励</h2>
-              <p class="modal-desc">击败每 5 波交替登场的强敌 Boss，永久解锁双猫开局徽章增益</p>
+          <div class="panel archive-panel">
+            <div class="archive-top-header">
+              <div class="archive-heading">
+                <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
+                <h2 class="modal-title archive-title">图鉴 · 成就 · 双猫小窝</h2>
+              </div>
+              <div class="can-wallet" title="累计可用局外猫罐头">
+                ${renderCanIconHtml(18)}
+                <strong>${state.meta.cans}</strong>
+                <span>罐</span>
+              </div>
             </div>
-            <div class="codex-list">${cardsHtml}</div>
-            <div class="codex-mastery ${codexBonus.dualMastered ? 'active' : ''}">
-              <strong>${DUAL_BOSS_REWARD_NAME}（${unlockedCount}/${BOSS_CODEX_ORDER.length}）</strong>：${DUAL_BOSS_REWARD_DESC}
-              <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
+            <div class="archive-tabs" role="tablist">
+              <button type="button" class="archive-tab ${this.archiveTab === 'boss' ? 'active' : ''}" data-archive-tab="boss">
+                Boss 图鉴 (${bossCount}/${BOSS_CODEX_ORDER.length})
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'enemy' ? 'active' : ''}" data-archive-tab="enemy">
+                敌人图鉴 (${enemyCount}/${ENEMY_CODEX_ORDER.length})
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'ach' ? 'active' : ''}" data-archive-tab="ach">
+                成就徽章 (${achCount}/${ACHIEVEMENT_ORDER.length})
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'nest' ? 'active' : ''}" data-archive-tab="nest">
+                小窝与皮肤
+              </button>
             </div>
-            <div class="modal-actions">
-              <button type="button" class="primary-btn" data-action="codex-close">返回选角 [ESC]</button>
+            <div class="archive-scroll-body">${bodyHtml}</div>
+            <div class="archive-footer">
+              <button type="button" class="primary-btn compact-btn" data-action="codex-close">返回选角 [ESC]</button>
             </div>
           </div>
         `;
         return;
       }
+
+      const haruPortUrl = this.callbacks.getPortraitPreviewUrl('haru', state.meta.equippedHaruSkin);
+      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl('chuyi', state.meta.equippedChuyiSkin);
+      const haruSkinName = HARU_SKINS[state.meta.equippedHaruSkin].name;
+      const chuyiSkinName = CHUYI_SKINS[state.meta.equippedChuyiSkin].name;
+
       const themePills = ARENA_THEME_ORDER.map((id) => {
         const t = ARENA_THEMES[id];
         const active = state.selectedStartTheme === id;
@@ -455,24 +733,29 @@ export class UiOverlay {
         `;
       }).join('');
       const codexBtnLabel = codexBonus.dualMastered
-        ? `★ Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`
-        : `Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`;
+        ? `★ 档案 ${enemyCount}/${ENEMY_CODEX_ORDER.length}`
+        : `档案图鉴 ${achCount}/${ACHIEVEMENT_ORDER.length}`;
+
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.9</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.10</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
           <div class="cat-select-grid">
-            ${renderCatCard('haru', state.selectedStartCat === 'haru')}
-            ${renderCatCard('chuyi', state.selectedStartCat === 'chuyi')}
+            ${renderCatCard('haru', state.selectedStartCat === 'haru', haruPortUrl, haruSkinName)}
+            ${renderCatCard('chuyi', state.selectedStartCat === 'chuyi', chuyiPortUrl, chuyiSkinName)}
           </div>
-          <div class="theme-select-bar" role="group" aria-label="选择开局场景">
-            <span class="theme-bar-label">开局场景</span>
+          <div class="theme-select-bar" role="group" aria-label="选择开局场景与档案入口">
+            <span class="theme-bar-label">场景</span>
             <div class="theme-pills">${themePills}</div>
+            <span class="title-can-pill" title="局外猫罐头">${renderCanIconHtml(14)} <strong>${state.meta.cans}</strong></span>
             <button type="button" class="codex-btn ${codexBonus.dualMastered ? 'mastered' : ''}" data-action="codex-open">
               ${codexBtnLabel}
+            </button>
+            <button type="button" class="nest-btn" data-action="nest-open">
+              小窝换装
             </button>
           </div>
           <div class="title-footer">
@@ -535,21 +818,30 @@ export class UiOverlay {
               .map((id) => `${BOSS_CODEX_DEFS[id].codeName}（${BOSS_CODEX_DEFS[id].rewardName}）`)
               .join('、')}</div>`
           : '';
+      const achNote =
+        state.newAchievements.length > 0
+          ? `<div class="unlock-banner ach-banner">★ 新达成成就：${state.newAchievements
+              .map((id) => `${ACHIEVEMENT_DEFS[id].name} (+${ACHIEVEMENT_DEFS[id].rewardCans}罐)`)
+              .join('、')}</div>`
+          : '';
       this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
           <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
           <h2 class="modal-title">双猫歇业中</h2>
           ${unlockNote}
+          ${achNote}
           <div class="summary-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>抵达波次</span><strong>${state.wave}</strong></div>
             <div class="summary-item"><span>击退敌人</span><strong>${state.kills}</strong></div>
             <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
           </div>
-          <div class="modal-desc">完美闪避 ${state.perfectDodges} 次 · 抵达${ARENA_THEMES[state.arenaTheme].name}</div>
+          <div class="modal-desc summary-cans-row">
+            ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· 完美闪避 ${state.perfectDodges} 次 · ${ARENA_THEMES[state.arenaTheme].name}
+          </div>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
-            <button type="button" class="secondary-btn" data-action="title">切换主角</button>
+            <button type="button" class="secondary-btn" data-action="title">切换主角 / 小窝</button>
           </div>
         </div>
       `;

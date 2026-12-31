@@ -634,6 +634,23 @@ export class RetroAudio {
         this.tone('triangle', 659, 784, 0.18, 0.07 * g, 0.18);
         this.tone('sine', 784, 1046, 0.28, 0.065 * g, 0.28);
         break;
+      case 'achievement_unlock':
+        // 成就达成荣耀四连叮咚音
+        this.tone('square', 587, 587, 0.08, 0.06 * g);
+        this.tone('square', 784, 784, 0.08, 0.06 * g, 0.07);
+        this.tone('triangle', 988, 1174, 0.12, 0.075 * g, 0.14);
+        this.tone('triangle', 1174, 1568, 0.22, 0.08 * g, 0.22);
+        break;
+      case 'shop_buy':
+        // 猫罐头兑换解锁清脆金币双响
+        this.tone('square', 988, 1318, 0.07, 0.065 * g);
+        this.tone('triangle', 1318, 1568, 0.16, 0.07 * g, 0.06);
+        break;
+      case 'skin_equip':
+        // 轻快双音换装反馈
+        this.tone('triangle', 523, 698, 0.08, 0.06 * g);
+        this.tone('triangle', 698, 880, 0.1, 0.055 * g, 0.05);
+        break;
     }
   }
 }

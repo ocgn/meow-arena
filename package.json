@@ -1,7 +1,7 @@
 {
   "name": "meow-arena",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "《喵星竞技场（Meow Arena）》—— 精细像素风双猫（Haru & Chuyi）平面战斗 Web 小游戏",
   "type": "module",
   "scripts": {

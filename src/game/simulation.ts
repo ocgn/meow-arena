@@ -40,6 +40,21 @@ import {
   recordBossDefeat,
 } from './codex';
 import {
+  ACHIEVEMENT_DEFS,
+  CAN_REWARDS,
+  CHUYI_SKIN_ORDER,
+  CHUYI_SKINS,
+  createEmptyMetaProgress,
+  evaluateAchievements,
+  HARU_SKIN_ORDER,
+  HARU_SKINS,
+  NEST_DECOR_ORDER,
+  NEST_DECORS,
+  normalizeMetaProgress,
+  recordEnemyDefeat,
+  recordVisitedTheme,
+} from './meta';
+import {
   circlesOverlap,
   clamp,
   clampToArena,
@@ -56,13 +71,17 @@ import {
   type BossCodexData,
   type BossStrikeTarget,
   type CatId,
+  type ChuyiSkinId,
   type DecorYarnBall,
   type DuoUltState,
   type Enemy,
   type EnemyKind,
   type GameState,
+  type HaruSkinId,
   type HighScoreData,
   type InputState,
+  type MetaProgressData,
+  type NestDecorId,
   type Obstacle,
   type PickupKind,
   type PlayerState,
@@ -203,8 +222,13 @@ export function createGameState(
   highScore: HighScoreData = { bestScore: 0, bestWave: 0, bestCombo: 0 },
   seed = 20261231,
   bossCodex?: Partial<BossCodexData> | null,
+  meta?: Partial<MetaProgressData> | null,
 ): GameState {
   let idCounter = 1;
+  const normalizedBoss = bossCodex ? normalizeBossCodex(bossCodex) : createEmptyBossCodex();
+  const normalizedMeta = meta
+    ? normalizeMetaProgress(meta, normalizedBoss, highScore)
+    : normalizeMetaProgress(null, normalizedBoss, highScore);
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
@@ -247,13 +271,130 @@ export function createGameState(
     decorBall: createInitialDecorBall(),
     highScore: { ...highScore },
     newBestScore: false,
-    bossCodex: bossCodex ? normalizeBossCodex(bossCodex) : createEmptyBossCodex(),
+    bossCodex: normalizedBoss,
     newBossUnlocks: [],
+    meta: normalizedMeta,
+    newAchievements: [],
+    runCansEarned: 0,
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
   return state;
 }
+
+/** 发放局外猫罐头并累加到本局战利品统计 */
+function awardMetaCans(state: GameState, amount: number): void {
+  if (amount <= 0) return;
+  const gain = Math.floor(amount);
+  state.meta.cans += gain;
+  state.meta.totalCansEarned += gain;
+  state.runCansEarned += gain;
+}
+
+/** 实时检测并结算新达成的成就徽章 */
+function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
+  const newly = evaluateAchievements(state.meta, {
+    wave: state.wave,
+    maxCombo: state.maxCombo,
+    bestWave: state.highScore.bestWave,
+    bestCombo: state.highScore.bestCombo,
+  });
+  if (newly.length === 0) return;
+
+  for (const id of newly) {
+    const def = ACHIEVEMENT_DEFS[id];
+    if (!state.newAchievements.includes(id)) {
+      state.newAchievements.push(id);
+    }
+    state.runCansEarned += def.rewardCans;
+    addFloatingText(
+      state,
+      `成就: ${def.name} +${def.rewardCans}罐`,
+      state.player.x,
+      Math.max(54, state.player.y - 42),
+      '#FFE875',
+      0.95,
+      1.25,
+    );
+  }
+  emitAudio(state, 'achievement_unlock', 1);
+  if (showBanner && state.phase === 'playing') {
+    const first = ACHIEVEMENT_DEFS[newly[0]];
+    if (!state.bannerText.includes('图鉴解锁') || state.bannerTimer <= 0) {
+      state.bannerText =
+        newly.length > 1
+          ? `成就达成! ${first.name} 等 ${newly.length} 项`
+          : `成就达成! ${first.name} (+${first.rewardCans}罐)`;
+      state.bannerTimer = 1.65;
+    }
+  }
+}
+
+/** 兑换解锁指定猫咪配色皮肤（余额充足且尚未拥有时成功并自动穿戴） */
+export function purchaseCatSkin(state: GameState, catId: CatId, skinId: string): boolean {
+  if (catId === 'haru') {
+    if (!HARU_SKIN_ORDER.includes(skinId as HaruSkinId)) return false;
+    const id = skinId as HaruSkinId;
+    if (state.meta.unlockedHaruSkins.includes(id)) return false;
+    const cost = HARU_SKINS[id].cost;
+    if (state.meta.cans < cost) return false;
+    state.meta.cans -= cost;
+    state.meta.unlockedHaruSkins.push(id);
+    state.meta.equippedHaruSkin = id;
+    emitAudio(state, 'shop_buy', 1);
+    return true;
+  }
+  if (!CHUYI_SKIN_ORDER.includes(skinId as ChuyiSkinId)) return false;
+  const id = skinId as ChuyiSkinId;
+  if (state.meta.unlockedChuyiSkins.includes(id)) return false;
+  const cost = CHUYI_SKINS[id].cost;
+  if (state.meta.cans < cost) return false;
+  state.meta.cans -= cost;
+  state.meta.unlockedChuyiSkins.push(id);
+  state.meta.equippedChuyiSkin = id;
+  emitAudio(state, 'shop_buy', 1);
+  return true;
+}
+
+/** 穿戴已解锁的指定猫咪配色皮肤 */
+export function equipCatSkin(state: GameState, catId: CatId, skinId: string): boolean {
+  if (catId === 'haru') {
+    const id = skinId as HaruSkinId;
+    if (!state.meta.unlockedHaruSkins.includes(id)) return false;
+    state.meta.equippedHaruSkin = id;
+    emitAudio(state, 'skin_equip', 0.9);
+    return true;
+  }
+  const id = skinId as ChuyiSkinId;
+  if (!state.meta.unlockedChuyiSkins.includes(id)) return false;
+  state.meta.equippedChuyiSkin = id;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
+/** 兑换解锁双猫小窝装扮（余额充足且尚未拥有时成功并自动布置） */
+export function purchaseNestDecor(state: GameState, nestId: NestDecorId): boolean {
+  if (!NEST_DECOR_ORDER.includes(nestId)) return false;
+  if (state.meta.unlockedNests.includes(nestId)) return false;
+  const cost = NEST_DECORS[nestId].cost;
+  if (state.meta.cans < cost) return false;
+  state.meta.cans -= cost;
+  state.meta.unlockedNests.push(nestId);
+  state.meta.equippedNest = nestId;
+  emitAudio(state, 'shop_buy', 1);
+  return true;
+}
+
+/** 布置已解锁的双猫小窝装扮 */
+export function equipNestDecor(state: GameState, nestId: NestDecorId): boolean {
+  if (!state.meta.unlockedNests.includes(nestId)) return false;
+  state.meta.equippedNest = nestId;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
+/** 导出给测试或外部检查空档案的便捷重导出 */
+export { createEmptyMetaProgress };
 
 /** 记录离散音效事件 */
 function emitAudio(state: GameState, type: AudioEventType, gain = 1): void {
@@ -348,6 +489,10 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.decorBall = createInitialDecorBall();
   state.newBestScore = false;
   state.newBossUnlocks = [];
+  state.newAchievements = [];
+  state.runCansEarned = 0;
+  state.meta.stats.totalRuns += 1;
+  recordVisitedTheme(state.meta, state.arenaTheme);
   // 生效 Boss 图鉴永久解锁奖励（不影响默认空图鉴）
   const codexBonus = computeCodexBonuses(state.bossCodex);
   if (codexBonus.startSynergyBonus > 0) {
@@ -367,6 +512,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
     }
   }
   emitAudio(state, 'wave_start', 1);
+  checkAndUnlockAchievements(state, false);
 }
 
 /** 切换暂停状态 */
@@ -409,6 +555,9 @@ function bumpCombo(state: GameState, amount = 1): void {
   state.comboTimer = 3.2;
   if (state.combo > state.maxCombo) {
     state.maxCombo = state.combo;
+  }
+  if (state.combo >= 25 && !state.meta.achievements.combo_25) {
+    checkAndUnlockAchievements(state, true);
   }
 }
 
@@ -488,7 +637,9 @@ function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
     addShake(state, 2.5, 0.12);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 8, 12, '#A8733B', '#F0D2A2', 30, 105);
     state.score += 50;
+    state.meta.stats.totalBoxesBroken += 1;
     addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFE38E', 0.9, 0.6);
+    checkAndUnlockAchievements(state, true);
 
     const roll = nextRand(state);
     if (roll < 0.65) {
@@ -597,10 +748,18 @@ function damageEnemy(
 
   if (enemy.hp <= 0) {
     state.kills += 1;
+    state.meta.stats.totalKills += 1;
+    recordEnemyDefeat(state.meta, enemy.kind, state.wave);
+    if (enemy.isElite && !enemy.isBoss) {
+      state.meta.stats.totalEliteKills += 1;
+      awardMetaCans(state, CAN_REWARDS.eliteKill);
+    }
     const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
     const gained = Math.round(enemy.scoreValue * comboBonus);
     state.score += gained;
     if (enemy.isBoss) {
+      state.meta.stats.totalBossKills += 1;
+      awardMetaCans(state, CAN_REWARDS.bossKill);
       const isGolem = enemy.kind === 'boss_vacuum_golem';
       const unlockedFirst = isBossKind(enemy.kind)
         ? recordBossDefeat(state.bossCodex, enemy.kind, state.wave)
@@ -668,6 +827,7 @@ function damageEnemy(
       if (mods.dropChanceBonus > 0) {
         spawnPickup(state, 'fish', enemy.x - 10, enemy.y - 10);
       }
+      checkAndUnlockAchievements(state, false);
       return;
     }
     emitAudio(state, 'enemy_ko', enemy.isElite ? 1.15 : 0.95);
@@ -703,6 +863,7 @@ function damageEnemy(
         }
       }
     }
+    checkAndUnlockAchievements(state, true);
   } else if (enemy.isBoss && enemy.bossPhase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
     enterBossPhase2(state, enemy);
   }
@@ -1175,6 +1336,7 @@ function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: bool
   p.chargeAttackTier = tier;
   p.chargeAttackCounter = isCounter;
   p.chargeAttackHitDone = false;
+  state.meta.stats.totalChargeAttacks += 1;
   p.chargeAttackDuration = (p.activeCat === 'haru' ? (tier === 2 ? 0.42 : 0.36) : tier === 2 ? 0.38 : 0.32) * haste;
   p.chargeAttackTimer = p.chargeAttackDuration;
   p.anim = 'charge';
@@ -1304,6 +1466,7 @@ function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: numb
   p.dodgeCooldown = Math.max(0, p.dodgeCooldown - 0.25);
   state.bulletTimeTimer = Math.max(state.bulletTimeTimer, BULLET_TIME_DURATION);
   state.perfectDodges += 1;
+  state.meta.stats.totalPerfectDodges += 1;
   state.score += 80;
   // 极轻一帧冲击顿帧，既凸显高光又不打断闪避丝滑脱离感
   state.hitstopTimer = Math.max(state.hitstopTimer, 0.025);
@@ -1311,6 +1474,7 @@ function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: numb
   addSynergy(state, 12);
   addShake(state, 3.0, 0.12);
   emitAudio(state, 'perfect_dodge', 1);
+  checkAndUnlockAchievements(state, true);
 
   const midX = (p.x + threatX) * 0.5;
   const midY = (p.y + threatY) * 0.5;
@@ -1535,6 +1699,8 @@ export function castDuoUlt(state: GameState): boolean {
 
   spawnBurst(state, 'fur_silver', haruX, cy - 8, 12, '#F2F4F7', '#8EA6C2', 30, 105);
   spawnBurst(state, 'fur_gold', chuyiX, cy - 8, 12, '#FAF5EC', '#E6B873', 30, 105);
+  state.meta.stats.totalDuoUlts += 1;
+  checkAndUnlockAchievements(state, false);
   return true;
 }
 
@@ -1900,6 +2066,7 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
     if (state.maxCombo > state.highScore.bestCombo) {
       state.highScore.bestCombo = state.maxCombo;
     }
+    checkAndUnlockAchievements(state, false);
   }
 }
 
@@ -3143,8 +3310,11 @@ function updatePickups(state: GameState, dt: number): void {
         addEnergy(state, p.activeCat, 24);
         addSynergy(state, 14);
         state.score += 150;
+        state.meta.stats.totalCansPicked += 1;
+        awardMetaCans(state, CAN_REWARDS.pickupCan);
         emitAudio(state, 'pickup_can', 1);
-        addFloatingText(state, `大罐头 +${mainHeal}!`, item.x, item.y - 14, '#FFD56B', 1.1, 0.95);
+        addFloatingText(state, `大罐头 +${mainHeal}! +${CAN_REWARDS.pickupCan}罐`, item.x, item.y - 14, '#FFD56B', 1.05, 0.95);
+        checkAndUnlockAchievements(state, true);
       }
       continue;
     }
@@ -3291,6 +3461,7 @@ function beginNextWave(state: GameState): void {
     state.themeTransitionTimer = THEME_TRANSITION_DURATION;
     emitAudio(state, 'scene_shift', 1);
   }
+  recordVisitedTheme(state.meta, nextTheme);
 
   state.pendingSpawns = buildWaveQueue(state.wave);
   state.waveState = 'intro';
@@ -3304,6 +3475,7 @@ function beginNextWave(state: GameState): void {
         : `WAVE ${state.wave}`;
   state.bannerTimer = themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
+  checkAndUnlockAchievements(state, false);
 }
 
 /** 玩家在每波强化三选一界面选择词条 */
@@ -3365,6 +3537,7 @@ function updateWaves(state: GameState, dt: number): void {
       state.waveState = 'clear';
       state.waveTimer = 1.35;
       state.score += state.wave * 150;
+      awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
       vital.hp = Math.min(vital.maxHp, vital.hp + 15);
       addSynergy(state, 12);

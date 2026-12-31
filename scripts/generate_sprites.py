@@ -2502,6 +2502,235 @@ def build_upgrades_sheet() -> Image.Image:
     return sheet
 
 
+def build_achievements_sheet() -> Image.Image:
+    """生成 12 枚 16×16 成就徽章精细像素图标（192×16，统一选择性深色轮廓与 4 层明暗）。"""
+    sheet = Image.new("RGBA", (192, 16), (0, 0, 0, 0))
+
+    # 0: first_paw 初展猫爪（圆润银白肉垫猫爪）
+    ic0 = PixelCanvas(16, 16)
+    ic0.fill_ellipse(8, 10.6, 3.8, 2.7, lambda x, y, nx, ny: hex_rgba("#F2F4F7") if ny < -0.1 else hex_rgba("#B8C1CC"))
+    for px_c, py_c in ((3.6, 7.2), (6.3, 4.6), (9.7, 4.6), (12.4, 7.2)):
+        ic0.fill_ellipse(px_c, py_c, 1.45, 1.65, lambda x, y, nx, ny: hex_rgba("#F2F4F7") if ny < 0 else hex_rgba("#9AA3AE"))
+        ic0.set(int(round(px_c)), int(round(py_c)), hex_rgba("#F2A6B3"))
+    ic0.fill_ellipse(8, 10.8, 1.8, 1.4, lambda x, y, nx, ny: hex_rgba("#F5B0BC") if ny < 0 else hex_rgba("#D87F90"))
+    ic0.apply_outline(hex_rgba("#232934"))
+
+    # 1: wave_3_guard 客厅小卫士（翡翠金边小木盾）
+    ic1 = PixelCanvas(16, 16)
+    ic1.fill_poly(
+        [(8, 2), (13, 4), (12, 10), (8, 14), (4, 10), (3, 4)],
+        lambda x, y: hex_rgba("#A8F088") if y < 6 else (hex_rgba("#5AC458") if y < 11 else hex_rgba("#2F8A3A")),
+    )
+    ic1.draw_line(8, 3, 8, 12, hex_rgba("#E8FFD2"))
+    ic1.draw_line(5, 7, 11, 7, hex_rgba("#FFE58F"))
+    ic1.set(8, 7, hex_rgba("#FFFFFF"))
+    ic1.apply_outline(hex_rgba("#1B3620"))
+
+    # 2: balcony_sunset 暮光漫步者（紫粉晚霞落日圆徽）
+    ic2 = PixelCanvas(16, 16)
+    ic2.fill_ellipse(
+        8,
+        8,
+        5.5,
+        5.5,
+        lambda x, y, nx, ny: hex_rgba("#6E3A5E") if y < 6 else (hex_rgba("#D66E68") if y < 10 else hex_rgba("#38233C")),
+    )
+    ic2.fill_ellipse(8, 8.5, 3.1, 2.8, lambda x, y, nx, ny: hex_rgba("#FFF2B8") if y < 8 else hex_rgba("#F59A5A"))
+    ic2.draw_line(3, 10, 13, 10, hex_rgba("#2A1D33"))
+    ic2.apply_outline(hex_rgba("#221629"))
+
+    # 3: study_night 深夜跑酷王（星月胡桃书徽）
+    ic3 = PixelCanvas(16, 16)
+    ic3.fill_rect(3, 3, 10, 11, hex_rgba("#293C73"))
+    ic3.fill_rect(3, 3, 2, 11, hex_rgba("#1C284E"))
+    ic3.fill_rect(12, 4, 1, 9, hex_rgba("#F4ECE0"))
+    ic3.fill_rect(5, 4, 6, 1, hex_rgba("#F0C975"))
+    ic3.fill_ellipse(8.2, 8.2, 2.5, 2.6, lambda x, y, nx, ny: hex_rgba("#FFF3C4"))
+    ic3.fill_ellipse(9.4, 7.6, 2.0, 2.1, lambda x, y, nx, ny: hex_rgba("#293C73"))
+    ic3.set(6, 11, hex_rgba("#A9C8FF"))
+    ic3.apply_outline(hex_rgba("#14192E"))
+
+    # 4: combo_25 疾风连爪（金橙双闪锯齿雷）
+    ic4 = PixelCanvas(16, 16)
+    ic4.fill_poly([(9, 1), (4, 8), (8, 8), (6, 14), (12, 7), (8, 7)], lambda x, y: (
+        hex_rgba("#FFF7B2") if y < 6 else (hex_rgba("#FFC845") if y < 10 else hex_rgba("#E07A28"))
+    ))
+    ic4.set(8, 5, hex_rgba("#FFFFFF"))
+    ic4.set(2, 5, hex_rgba("#FFE58F"))
+    ic4.set(13, 11, hex_rgba("#FFE58F"))
+    ic4.apply_outline(hex_rgba("#381D0D"))
+
+    # 5: perfect_dodge_5 残影大师（青蓝流光羽翼）
+    ic5 = PixelCanvas(16, 16)
+    ic5.fill_poly([(2, 11), (6, 5), (14, 3), (11, 8), (13, 10), (7, 12)], lambda x, y: (
+        hex_rgba("#FFFFFF") if y < 5 else (hex_rgba("#8CF2FF") if y < 9 else hex_rgba("#3598C4"))
+    ))
+    ic5.draw_line(3, 10, 11, 5, hex_rgba("#FFFFFF"))
+    ic5.set(14, 3, hex_rgba("#FFF5B8"))
+    ic5.apply_outline(hex_rgba("#162B3D"))
+
+    # 6: duo_symphony 双猫合鸣（银金双色交汇星心）
+    ic6 = PixelCanvas(16, 16)
+    ic6.fill_ellipse(5.5, 6.5, 3.3, 3.0, lambda x, y, nx, ny: hex_rgba("#F2F4F7") if ny < 0 else hex_rgba("#9FB6D1"))
+    ic6.fill_ellipse(10.5, 6.5, 3.3, 3.0, lambda x, y, nx, ny: hex_rgba("#FFF5C2") if ny < 0 else hex_rgba("#E0A863"))
+    ic6.fill_poly([(2.8, 7.6), (13.2, 7.6), (8, 13.8)], lambda x, y: hex_rgba("#DCE8F7") if x < 8 else hex_rgba("#F5B864"))
+    ic6.fill_rect(7, 6, 2, 4, hex_rgba("#FF9EAA"))
+    ic6.fill_rect(6, 7, 4, 2, hex_rgba("#FF9EAA"))
+    ic6.set(7, 7, hex_rgba("#FFFFFF"))
+    ic6.apply_outline(hex_rgba("#241B1F"))
+
+    # 7: box_breaker 拆箱狂魔（爆裂瓦楞纸箱+飞溅木屑）
+    ic7 = PixelCanvas(16, 16)
+    ic7.fill_rect(3, 6, 10, 7, hex_rgba("#C69054"))
+    ic7.fill_rect(3, 10, 10, 3, hex_rgba("#966332"))
+    ic7.fill_poly([(2, 6), (6, 3), (7, 6)], lambda x, y: hex_rgba("#E6B778"))
+    ic7.fill_poly([(9, 6), (11, 3), (14, 6)], lambda x, y: hex_rgba("#D4A166"))
+    ic7.draw_line(7, 6, 9, 10, hex_rgba("#4A2B14"))
+    ic7.set(8, 2, hex_rgba("#FFE58F"))
+    ic7.set(2, 3, hex_rgba("#F0D2A2"))
+    ic7.set(14, 3, hex_rgba("#F0D2A2"))
+    ic7.apply_outline(hex_rgba("#2E1D11"))
+
+    # 8: elite_hunter 皇冠猎手（三尖鎏金皇冠配绯红宝石）
+    ic8 = PixelCanvas(16, 16)
+    ic8.fill_poly([(2, 12), (2, 5), (5, 8), (8, 3), (11, 8), (14, 5), (14, 12)], lambda x, y: (
+        hex_rgba("#FFF5B8") if y < 6 else (hex_rgba("#F2B830") if y < 10 else hex_rgba("#B57A18"))
+    ))
+    ic8.fill_rect(7, 8, 2, 2, hex_rgba("#FF4842"))
+    ic8.set(4, 10, hex_rgba("#8CF2FF"))
+    ic8.set(11, 10, hex_rgba("#8CF2FF"))
+    ic8.apply_outline(hex_rgba("#2B1A10"))
+
+    # 9: boss_slayer 吸尘器克星（猩红紫雷双刃徽）
+    ic9 = PixelCanvas(16, 16)
+    ic9.fill_ellipse(8, 8, 5.8, 5.8, lambda x, y, nx, ny: (
+        hex_rgba("#4D2342") if ny < 0 else hex_rgba("#2A1328")
+    ))
+    ic9.draw_line(4, 12, 12, 4, hex_rgba("#FFE994"))
+    ic9.draw_line(12, 12, 4, 4, hex_rgba("#8CF2FF"))
+    ic9.fill_rect(6, 6, 4, 4, hex_rgba("#FF4D42"))
+    ic9.fill_rect(7, 7, 2, 2, hex_rgba("#FFFFFF"))
+    ic9.apply_outline(hex_rgba("#1A0D1A"))
+
+    # 10: enemy_scholar 全敌档案员（精装紫金图鉴厚典）
+    ic10 = PixelCanvas(16, 16)
+    ic10.fill_rect(3, 2, 10, 12, hex_rgba("#6A4C93"))
+    ic10.fill_rect(3, 2, 2, 12, hex_rgba("#432B66"))
+    ic10.fill_rect(12, 3, 1, 10, hex_rgba("#F4ECE0"))
+    ic10.fill_rect(6, 4, 5, 2, hex_rgba("#FFE07A"))
+    ic10.fill_rect(6, 7, 5, 4, hex_rgba("#9C7ED6"))
+    ic10.set(8, 8, hex_rgba("#FFF5B8"))
+    ic10.apply_outline(hex_rgba("#1F1430"))
+
+    # 11: can_collector 罐头富翁（闪亮双层金枪鱼大罐头塔）
+    ic11 = PixelCanvas(16, 16)
+    # 底层蓝罐
+    ic11.fill_rect(2, 9, 12, 5, hex_rgba("#2C8EB5"))
+    ic11.fill_rect(2, 12, 12, 2, hex_rgba("#1C6382"))
+    ic11.fill_rect(4, 10, 8, 2, hex_rgba("#FFD56B"))
+    ic11.fill_rect(3, 8, 10, 1, hex_rgba("#DCE4F0"))
+    # 上层金罐
+    ic11.fill_rect(4, 4, 8, 5, hex_rgba("#E0A638"))
+    ic11.fill_rect(4, 7, 8, 2, hex_rgba("#B57A18"))
+    ic11.fill_rect(5, 5, 6, 1, hex_rgba("#FFF5B8"))
+    ic11.fill_rect(5, 3, 6, 2, hex_rgba("#F7BAC0"))
+    ic11.set(6, 3, hex_rgba("#FFE5EA"))
+    ic11.set(13, 2, hex_rgba("#FFFFFF"))
+    ic11.set(2, 4, hex_rgba("#FFE97D"))
+    ic11.apply_outline(hex_rgba("#19222E"))
+
+    icons = [ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7, ic8, ic9, ic10, ic11]
+    for idx, ic in enumerate(icons):
+        sheet.alpha_composite(ic.img, (idx * 16, 0))
+    return sheet
+
+
+def build_nest_decor_sheet() -> Image.Image:
+    """生成 4 套双猫小窝装扮精灵表（192×40，每套 48×40，中心锚点 (24, 26)）。"""
+    sheet = Image.new("RGBA", (192, 40), (0, 0, 0, 0))
+    outline = hex_rgba("#2B1A10")
+
+    def make_base_bed(cv: PixelCanvas, outer_hi: RGBA, outer_dk: RGBA, inner_hi: RGBA, inner_dk: RGBA) -> None:
+        cv.fill_ellipse(24, 26, 15.4, 9.5, lambda x, y, nx, ny: outer_dk if ny > 0.25 else outer_hi)
+        cv.fill_ellipse(24, 25, 10.6, 5.7, lambda x, y, nx, ny: inner_hi if ny < 0 else inner_dk)
+
+    # 0: default 素雅棉窝（与原猫窝保持一致并增加柔和针脚）
+    b0 = PixelCanvas(48, 40)
+    make_base_bed(b0, hex_rgba("#EB9482"), hex_rgba("#D66E5E"), hex_rgba("#F2E5D2"), hex_rgba("#DAC8B0"))
+    b0.set(16, 25, hex_rgba("#C8B49A"))
+    b0.set(32, 25, hex_rgba("#C8B49A"))
+    b0.apply_outline(outline)
+    sheet.alpha_composite(b0.img, (0, 0))
+
+    # 1: ribbon_cushion 绯红蝴蝶结靠垫（蕾丝花边 + 蝴蝶结 + 迷你金铃铛）
+    b1 = PixelCanvas(48, 40)
+    make_base_bed(b1, hex_rgba("#E85D66"), hex_rgba("#A8303B"), hex_rgba("#FFF5E8"), hex_rgba("#E6D2BC"))
+    # 奶油蕾丝点缀外缘
+    for ang_i in range(12):
+        a = ang_i * math.tau / 12
+        lx = int(round(24 + math.cos(a) * 14.5))
+        ly = int(round(25 + math.sin(a) * 8.8))
+        b1.set(lx, ly, hex_rgba("#FAF5EC"))
+    # 正前方绯红大蝴蝶结 + 金铃铛
+    b1.fill_poly([(17, 31), (24, 34), (17, 37)], lambda x, y: hex_rgba("#FF8D96") if y < 34 else hex_rgba("#CC3A46"))
+    b1.fill_poly([(31, 31), (24, 34), (31, 37)], lambda x, y: hex_rgba("#FF8D96") if y < 34 else hex_rgba("#CC3A46"))
+    b1.fill_ellipse(24, 34.5, 2.3, 2.3, lambda x, y, nx, ny: hex_rgba("#FFF5B8") if ny < 0 else hex_rgba("#E6A638"))
+    b1.set(24, 35, hex_rgba("#8A5810"))
+    b1.apply_outline(outline)
+    sheet.alpha_composite(b1.img, (48, 0))
+
+    # 2: star_rug 星月小夜灯（靛蓝星月圆毯 + 右侧矮脚暖黄小夜灯）
+    b2 = PixelCanvas(48, 40)
+    # 垫底圆毯
+    b2.fill_ellipse(24, 28, 21.2, 10.5, lambda x, y, nx, ny: (
+        hex_rgba("#F0C975") if nx * nx + ny * ny > 0.82 else (hex_rgba("#384D8C") if ny < 0 else hex_rgba("#243361"))
+    ))
+    b2.set(10, 29, hex_rgba("#FFF3C4"))
+    b2.set(36, 32, hex_rgba("#FFF3C4"))
+    b2.set(16, 35, hex_rgba("#A9C8FF"))
+    b2.set(30, 36, hex_rgba("#F0C975"))
+    # 星夜小窝主体
+    make_base_bed(b2, hex_rgba("#526EB8"), hex_rgba("#31447C"), hex_rgba("#E8F0FF"), hex_rgba("#C2D2EE"))
+    b2.set(21, 24, hex_rgba("#FFE58F"))
+    b2.set(27, 26, hex_rgba("#FFE58F"))
+    # 右上迷你暖黄梯形灯罩小夜灯
+    b2.fill_poly([(38, 12), (43, 12), (45, 18), (36, 18)], lambda x, y: hex_rgba("#FFFCE0") if y < 15 else hex_rgba("#FFD37A"))
+    b2.fill_rect(38, 12, 5, 1, hex_rgba("#C99B59"))
+    b2.fill_rect(36, 18, 9, 1, hex_rgba("#E0A638"))
+    b2.fill_rect(40, 19, 1, 4, hex_rgba("#6E4B32"))
+    b2.fill_rect(38, 23, 5, 2, hex_rgba("#4D311E"))
+    b2.apply_outline(hex_rgba("#1B1624"))
+    sheet.alpha_composite(b2.img, (96, 0))
+
+    # 3: fish_crown 黄金小鱼干宝座（皇家紫金窝 + 双耳金冠靠背 + 闪亮小鱼干小旗）
+    b3 = PixelCanvas(48, 40)
+    # 底层鎏金流苏垫
+    b3.fill_ellipse(24, 28, 20.6, 10.2, lambda x, y, nx, ny: (
+        hex_rgba("#FFE58F") if (x + y) % 3 == 0 and nx * nx + ny * ny > 0.78 else (hex_rgba("#6E336E") if ny < 0 else hex_rgba("#471E47"))
+    ))
+    # 皇家金冠靠背
+    b3.fill_poly([(12, 22), (14, 12), (19, 18), (24, 10), (29, 18), (34, 12), (36, 22)], lambda x, y: (
+        hex_rgba("#FFF5B8") if y < 15 else (hex_rgba("#F2B830") if y < 19 else hex_rgba("#B57A18"))
+    ))
+    b3.set(24, 16, hex_rgba("#FF4D5A"))
+    b3.set(17, 19, hex_rgba("#8CF2FF"))
+    b3.set(31, 19, hex_rgba("#8CF2FF"))
+    # 天鹅绒软窝
+    make_base_bed(b3, hex_rgba("#9E3B72"), hex_rgba("#66204A"), hex_rgba("#FFF5E8"), hex_rgba("#F2D2B4"))
+    # 左侧冠军小鱼干小旗（带清晰鱼尾与鱼眼）
+    b3.draw_line(6, 26, 6, 8, hex_rgba("#E6B873"))
+    b3.fill_rect(7, 8, 10, 6, hex_rgba("#2C8EB5"))
+    b3.fill_rect(7, 13, 10, 1, hex_rgba("#1C6382"))
+    b3.fill_ellipse(10.5, 10.8, 2.3, 1.3, lambda x, y, nx, ny: hex_rgba("#FFF2B8") if ny < 0 else hex_rgba("#FFE066"))
+    b3.fill_poly([(13, 11), (15, 9), (15, 13)], lambda x, y: hex_rgba("#FFE066"))
+    b3.set(9, 10, hex_rgba("#2B1A10"))
+    b3.set(6, 6, hex_rgba("#FFFFFF"))
+    b3.apply_outline(hex_rgba("#24121F"))
+    sheet.alpha_composite(b3.img, (144, 0))
+
+    return sheet
+
+
 def build_duo_emblem() -> Image.Image:
     """绘制 24×24 双猫合体连携徽章（左银右金双猫清晰侧脸 + 顶部共鸣星辉）。"""
     c = PixelCanvas(24, 24)
@@ -2570,8 +2799,10 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     items = Image.open(os.path.join(assets_dir, "items_sheet.png"))
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
+    ach = Image.open(os.path.join(assets_dir, "achievements_sheet.png"))
+    nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
 
-    canvas = Image.new("RGBA", (1800, 2120), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 2320), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -2594,6 +2825,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_icon, 1220, 1640, 4)
     paste_s(boss_golem, 16, 1840, 3)
     paste_s(boss_golem_icon, 1220, 1880, 4)
+    paste_s(ach, 16, 2060, 4)
+    paste_s(nests, 840, 2060, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -2623,6 +2856,8 @@ def main() -> None:
         "items_sheet.png": build_items_sheet(),
         "upgrades_sheet.png": build_upgrades_sheet(),
         "duo_emblem.png": build_duo_emblem(),
+        "achievements_sheet.png": build_achievements_sheet(),
+        "nest_decor_sheet.png": build_nest_decor_sheet(),
     }
 
     for name, img in assets.items():

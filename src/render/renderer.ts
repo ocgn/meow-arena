@@ -16,6 +16,7 @@ import {
   SWAP_COOLDOWN,
 } from '../game/characters';
 import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS } from '../game/simulation';
+import { NEST_DECORS } from '../game/meta';
 import {
   type ArenaThemeId,
   CANVAS_HEIGHT,
@@ -31,6 +32,7 @@ import { getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
+import { SkinPaletteCache } from './skin-palette';
 
 /** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
 const SUN_DUST_SEEDS = Array.from({ length: 16 }, (_, i) => ({
@@ -129,7 +131,10 @@ export class GameRenderer {
   private readonly tintCanvas: HTMLCanvasElement;
   private readonly tintCtx: CanvasRenderingContext2D;
   private readonly assets: SpriteAssets;
+  private readonly skinCache = new SkinPaletteCache();
   private mousePos: { x: number; y: number } | null = null;
+  private activeHaruSkin = 'classic';
+  private activeChuyiSkin = 'classic';
 
   constructor(canvas: HTMLCanvasElement, assets: SpriteAssets) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -155,10 +160,18 @@ export class GameRenderer {
     this.mousePos = pos;
   }
 
+  /** 获取指定猫咪当前皮肤的 64×64 像素头像 URL（供选角与小窝预览） */
+  public getPortraitUrlForSkin(catId: CatId, skinId: string): string {
+    const baseImg = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+    return this.skinCache.getPortraitUrl(catId, skinId, baseImg);
+  }
+
   /** 绘制单帧完整画面 */
   public render(state: GameState): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
+    this.activeHaruSkin = state.meta.equippedHaruSkin;
+    this.activeChuyiSkin = state.meta.equippedChuyiSkin;
 
     // 屏幕震动偏移
     let sx = 0;
@@ -194,19 +207,32 @@ export class GameRenderer {
       ctx.fillRect(14, 60, CANVAS_WIDTH - 28, CANVAS_HEIGHT - 74);
     }
 
-    // 2. 地面软装饰（猫窝固定，毛线球已升级为 Y-sort 可互动滚球）
+    // 2. 地面软装饰（支持切换 4 款双猫小窝装扮，星月小夜灯自带柔和呼吸光晕）
     const bed = ARENA_DECOR.catBed;
-    const br = PROP_RECTS.catBed;
+    const nestDef = NEST_DECORS[state.meta.equippedNest] ?? NEST_DECORS.default;
+    if (nestDef.id === 'star_rug') {
+      const glow = 0.2 + (Math.sin(state.time * 2.6) * 0.5 + 0.5) * 0.14;
+      ctx.fillStyle = `rgba(255, 224, 130, ${glow.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(bed.x + 16, bed.y - 11, 13, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (nestDef.id === 'fish_crown') {
+      const glint = 0.24 + (Math.sin(state.time * 3.4) * 0.5 + 0.5) * 0.22;
+      ctx.fillStyle = `rgba(255, 232, 130, ${glint.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(bed.x, bed.y + 1, 23, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.drawImage(
-      this.assets.propsSheet,
-      br.x,
-      br.y,
-      br.w,
-      br.h,
-      Math.round(bed.x - br.w / 2),
-      Math.round(bed.y - br.h / 2),
-      br.w,
-      br.h,
+      this.assets.nestDecorSheet,
+      nestDef.frameIndex * 48,
+      0,
+      48,
+      40,
+      Math.round(bed.x - 24),
+      Math.round(bed.y - 26),
+      48,
+      40,
     );
 
     // 3. 扫地机器人、精英怪与 Boss 攻击预警/旋风吸尘场（贴地绘制）
@@ -898,7 +924,7 @@ export class GameRenderer {
 
   /** 将一帧精灵图以纯白轮廓闪光形式画到屏幕 */
   private drawFlashedFrame(
-    img: HTMLImageElement,
+    img: CanvasImageSource,
     sx: number,
     sy: number,
     sw: number,
@@ -947,7 +973,9 @@ export class GameRenderer {
       this.drawShadow(x, y + 3, Math.round(12 * shScale), Math.round(5 * shScale));
     }
 
-    const sheet = catId === 'haru' ? this.assets.haruSheet : this.assets.chuyiSheet;
+    const baseSheet = catId === 'haru' ? this.assets.haruSheet : this.assets.chuyiSheet;
+    const skinId = catId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin;
+    const sheet = this.skinCache.getSheet(catId, skinId, baseSheet);
     const { row, col } = getCatFrame(anim, animTime, comboStep);
     const sx = col * 48;
     const sy = row * 48;
@@ -1553,7 +1581,12 @@ export class GameRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(8.5, 6.5, 133, 37);
 
-    const portrait = p.activeCat === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+    const basePortrait = p.activeCat === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+    const portrait = this.skinCache.getPortraitCanvas(
+      p.activeCat,
+      p.activeCat === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
+      basePortrait,
+    );
     ctx.drawImage(portrait, 0, 0, 64, 64, 11, 9, 32, 32);
 
     // 名字
@@ -1624,7 +1657,12 @@ export class GameRenderer {
     ctx.fillRect(146, 6, 30, 38);
     ctx.strokeStyle = partnerVital.fainted ? '#4A3F3B' : p.swapCooldown <= 0 ? '#9CE288' : '#7A6E66';
     ctx.strokeRect(146.5, 6.5, 29, 37);
-    const partnerPort = partnerId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+    const basePartnerPort = partnerId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+    const partnerPort = this.skinCache.getPortraitCanvas(
+      partnerId,
+      partnerId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
+      basePartnerPort,
+    );
     ctx.save();
     if (partnerVital.fainted || p.swapCooldown > 0) ctx.globalAlpha = 0.45;
     ctx.drawImage(partnerPort, 0, 0, 64, 64, 151, 9, 20, 20);
@@ -1815,7 +1853,11 @@ export class GameRenderer {
       const boxX = Math.round((CANVAS_WIDTH - boxW) / 2);
       ctx.fillStyle = 'rgba(24, 18, 16, 0.8)';
       ctx.fillRect(boxX, 88, boxW, 22);
-      ctx.strokeStyle = state.bannerText.includes('图鉴解锁') ? '#8CF2FF' : '#E6B873';
+      ctx.strokeStyle = state.bannerText.includes('图鉴解锁')
+      ? '#8CF2FF'
+      : state.bannerText.includes('成就达成')
+        ? '#FFE875'
+        : '#E6B873';
       ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
       drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 11, 'center');
       ctx.restore();

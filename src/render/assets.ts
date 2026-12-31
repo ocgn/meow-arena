@@ -22,6 +22,8 @@ export interface SpriteAssets {
   itemsSheet: HTMLImageElement;
   upgradesSheet: HTMLImageElement;
   duoEmblem: HTMLImageElement;
+  achievementsSheet: HTMLImageElement;
+  nestDecorSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -71,6 +73,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     itemsSheet,
     upgradesSheet,
     duoEmblem,
+    achievementsSheet,
+    nestDecorSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -90,6 +94,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}items_sheet.png`),
     loadImage(`${base}upgrades_sheet.png`),
     loadImage(`${base}duo_emblem.png`),
+    loadImage(`${base}achievements_sheet.png`),
+    loadImage(`${base}nest_decor_sheet.png`),
   ]);
 
   return {
@@ -111,6 +117,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     itemsSheet,
     upgradesSheet,
     duoEmblem,
+    achievementsSheet,
+    nestDecorSheet,
   };
 }
 
@@ -127,4 +135,19 @@ export function getUpgradesSheetUrl(): string {
 /** 获取指定 Boss 徽章头像静态 URL（供 Boss 图鉴弹窗展示） */
 export function getBossIconUrl(iconFile: string): string {
   return `${import.meta.env.BASE_URL}assets/sprites/${iconFile}`;
+}
+
+/** 获取指定敌人精灵表静态 URL（供全敌人图鉴预览） */
+export function getSpriteUrl(file: string): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/${file}`;
+}
+
+/** 获取成就徽章精灵表 URL */
+export function getAchievementsSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/achievements_sheet.png`;
+}
+
+/** 获取双猫小窝装扮精灵表 URL */
+export function getNestDecorSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/nest_decor_sheet.png`;
 }

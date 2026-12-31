@@ -2,6 +2,27 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 02:49（北京时间）· v0.10.0 喵星档案：成就徽章、全敌人图鉴、局外猫罐头与双猫小窝/皮肤
+
+- **本次目标**：完成阶段四第二项闭环迭代——构建基于 `localStorage` 持久化的局外猫罐头经济、全 7 种敌人图鉴、12 枚成就徽章、双猫精准色板换色皮肤（各 3 款）与实时可见的 4 套双猫小窝装扮。
+- **美术与视觉亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增并放大目检调优两张精细像素精灵表：
+    - `public/assets/sprites/achievements_sheet.png`（`192×16`，12 枚 `16×16` 成就像素徽章，修复圆徽 1px 尖突、圆润化猫爪肉垫与双层罐头塔轮廓）；
+    - `public/assets/sprites/nest_decor_sheet.png`（`192×40`，4 套 `48×40` 双猫小窝装扮：素雅棉窝、绯红蝴蝶结与金铃铛、星月圆毯与梯形暖黄小夜灯、皇家紫金黄金鱼干宝座配冠军小鱼旗）。
+  - 新增 [`src/render/skin-palette.ts`](src/render/skin-palette.ts) 离屏精准色板重映射器与缓存，100% 保留 4 层明暗、Bayer 抖动、粉鼻头、**Haru 深炭黑后爪垫**与**Chuyi 黑色猞猁耳尖毛簇**：
+    - Haru：`classic` 原版银渐层、`blue_frost` 星夜蓝霜、`sakura_snow` 樱雪奶灰；
+    - Chuyi：`classic` 原版金棕虎斑、`crimson_lion` 夕阳赤狮、`moon_lynx` 月影金猞；
+    - 战斗精灵、闪避残影、双猫合体演出、左上角/伙伴 HUD 头像与标题选角 64×64 像素头像全链路实时同步换色；星月小夜灯与黄金鱼干宝座在客厅左上角额外带柔和呼吸光晕。
+- **玩法与系统亮点**：
+  - 新增纯逻辑模块 [`src/game/meta.ts`](src/game/meta.ts)（零 DOM/Canvas 依赖），实现向下兼容旧版 `bossCodex` / `highScore` 的存档归一化、`CAN_REWARDS` 局外猫罐头收益（拾取罐头 `+3`、击破精英 `+4`、波次通关 `+5`、击败 Boss `+25` 与成就一次性发放）及 12 枚成就判定防重复领奖逻辑。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 接入全部生涯统计钩子（游布局数、总击杀、精英/Boss 击破、破箱数、拾取罐头、完美闪避、合体技、蓄力重击与已抵达场景），并导出 `purchaseCatSkin` / `equipCatSkin` / `purchaseNestDecor` / `equipNestDecor` 商店/换装函数。
+  - 音频引擎 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `achievement_unlock`、`shop_buy`、`skin_equip` 三组芯片风音效。
+  - 升级 [`src/ui/overlay.ts`](src/ui/overlay.ts) 标题栏为紧凑猫罐头像素徽章（复用 `items_sheet.png` 切片替代 emoji）+「档案图鉴」+「小窝换装」双入口，新增四标签「喵星档案」弹窗（Boss 图鉴 / 敌人图鉴 7 种 / 成就徽章 12 枚 / 小窝与皮肤），结算页面同步展示本局猫罐头收益与新达成成就。
+- **实机校验与微调**：经无头 Chrome 实际截图逐页目检（标题、敌人图鉴、成就徽章、小窝商店、换装后标题与实战画面，零控制台报错），将「小窝与皮肤」页卡片与缩略框适当收紧至 `82×66` / `48×48`，实现整页一屏完整展示无按钮裁切。
+- **测试覆盖**：新增 [`tests/meta.test.ts`](tests/meta.test.ts)（4 项测试，覆盖存档归一化与旧版 Boss 图鉴兼容、全 7 种敌人图鉴与 12 枚成就防重复发奖、局内罐头/成就统计联动、皮肤与小窝购买/余额校验/换装与持久化签名）；全套 `typecheck`、`test`（11 文件 56 项用例）与 `build` 全部通过。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段四第三项——增加移动端触控虚拟摇杆与技能按钮适配，并扩充波次伤害曲线回归测试与平衡性调优。
+
 ## 2027-01-01 01:46（北京时间）· v0.9.0 16-bit 芯片风循环 BGM 与独立音效/音乐音量控制
 
 - **本次目标**：正式开启阶段四——为零外部依赖的 Web Audio 音频引擎新增 5 首原创 16-bit 芯片风循环 BGM、动态切曲/滤波氛围与右下角复古像素风独立音量控制浮窗。

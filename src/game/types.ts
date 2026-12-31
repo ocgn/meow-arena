@@ -72,6 +72,66 @@ export interface BossCodexEntry {
 /** Boss 图鉴持久化结构 */
 export type BossCodexData = Record<BossKind, BossCodexEntry>;
 
+/** 敌人图鉴单条记录 */
+export interface EnemyCodexEntry {
+  defeated: boolean;
+  kills: number;
+  firstWave: number;
+}
+
+/** 12 枚成就徽章标识 */
+export type AchievementId =
+  | 'first_paw'
+  | 'wave_3_guard'
+  | 'balcony_sunset'
+  | 'study_night'
+  | 'combo_25'
+  | 'perfect_dodge_5'
+  | 'duo_symphony'
+  | 'box_breaker'
+  | 'elite_hunter'
+  | 'boss_slayer'
+  | 'enemy_scholar'
+  | 'can_collector';
+
+/** Haru 可解锁配色皮肤标识 */
+export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow';
+
+/** Chuyi 可解锁配色皮肤标识 */
+export type ChuyiSkinId = 'classic' | 'crimson_lion' | 'moon_lynx';
+
+/** 双猫小窝装扮标识 */
+export type NestDecorId = 'default' | 'ribbon_cushion' | 'star_rug' | 'fish_crown';
+
+/** 累计生涯统计 */
+export interface LifetimeStats {
+  totalRuns: number;
+  totalKills: number;
+  totalEliteKills: number;
+  totalBossKills: number;
+  totalBoxesBroken: number;
+  totalCansPicked: number;
+  totalPerfectDodges: number;
+  totalDuoUlts: number;
+  totalChargeAttacks: number;
+  visitedThemes: ArenaThemeId[];
+}
+
+/** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤与小窝装扮） */
+export interface MetaProgressData {
+  cans: number;
+  totalCansEarned: number;
+  stats: LifetimeStats;
+  enemyCodex: Record<EnemyKind, EnemyCodexEntry>;
+  achievements: Record<AchievementId, boolean>;
+  unlockedHaruSkins: HaruSkinId[];
+  unlockedChuyiSkins: ChuyiSkinId[];
+  equippedHaruSkin: HaruSkinId;
+  equippedChuyiSkin: ChuyiSkinId;
+  unlockedNests: NestDecorId[];
+  equippedNest: NestDecorId;
+}
+
 /** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段） */
 export type BossPattern =
   | 'none'
@@ -469,7 +529,10 @@ export type AudioEventType =
   | 'boss_ko'
   | 'boss_suction'
   | 'boss_thunder'
-  | 'scene_shift';
+  | 'scene_shift'
+  | 'achievement_unlock'
+  | 'shop_buy'
+  | 'skin_equip';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -563,6 +626,12 @@ export interface GameState {
   bossCodex: BossCodexData;
   /** 本局新解锁的 Boss 图鉴 ID（供结算界面高亮庆祝） */
   newBossUnlocks: BossKind[];
+  /** 局外档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤与小窝装扮） */
+  meta: MetaProgressData;
+  /** 本局新解锁的成就徽章 ID（供结算界面庆祝） */
+  newAchievements: AchievementId[];
+  /** 本局累计获得的局外猫罐头 */
+  runCansEarned: number;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */
