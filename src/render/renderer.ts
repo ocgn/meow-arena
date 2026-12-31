@@ -1821,13 +1821,13 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // --- 底部极简键位提示条 ---
+    // --- 底部极简键位提示条（右侧预留音频混音双按钮区避免遮挡） ---
     ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-    ctx.fillRect(14, 253, 452, 13);
+    ctx.fillRect(10, 253, 386, 13);
     drawOutlinedText(
       ctx,
-      'WASD移动 左键/J连招 L/C/中键蓄力 空格/右键闪避 Q大招 E切换 F合体 1-3强化 P暂停 M静音',
-      240,
+      'WASD移动 J/左键连招 L/C蓄力 空格闪避 Q大招 E切换 F合体 P暂停 B关乐 M静音',
+      203,
       256,
       '#E2D6C5',
       6,

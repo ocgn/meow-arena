@@ -146,8 +146,27 @@ async function bootstrap(): Promise<void> {
         if (!muted) audio.unlock();
         return muted;
       },
+      onToggleBgm: () => {
+        audio.unlock();
+        return audio.toggleBgm();
+      },
+      onToggleSfx: () => {
+        audio.unlock();
+        return audio.toggleSfx();
+      },
+      onSetBgmVolume: (volume: number) => {
+        audio.unlock();
+        return audio.setBgmVolume(volume);
+      },
+      onSetSfxVolume: (volume: number) => {
+        audio.unlock();
+        return audio.setSfxVolume(volume);
+      },
+      onPreviewSfx: () => {
+        audio.previewSfx();
+      },
     },
-    audio.isMuted(),
+    audio.getSettings(),
   );
 
   // -------------------- 输入监听 --------------------
@@ -215,12 +234,22 @@ async function bootstrap(): Promise<void> {
     keys.add(code);
 
     if (code === 'KeyM') {
-      const muted = audio.toggleMute();
-      ui.setMuted(muted);
+      audio.toggleMute();
+      ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
+      return;
+    }
+
+    if (code === 'KeyB') {
+      audio.toggleBgm();
+      ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
       return;
     }
 
     if (state.phase === 'title') {
+      if (ui.isAudioPanelOpen() && code === 'Escape') {
+        ui.closeAudioPanel();
+        return;
+      }
       if (ui.isCodexOpen()) {
         if (code === 'Escape' || code === 'Enter' || code === 'Space') ui.closeCodex();
         return;
@@ -247,6 +276,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (code === 'KeyP' || code === 'Escape') {
+      if (code === 'Escape' && ui.isAudioPanelOpen()) {
+        ui.closeAudioPanel();
+        return;
+      }
       togglePause(state);
       return;
     }
@@ -333,12 +366,16 @@ async function bootstrap(): Promise<void> {
       saveBossCodex(state.bossCodex);
     }
 
+    audio.updateBgm(state);
     audio.playEvents(state.audioEvents);
     renderer.render(state);
+    ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
     ui.sync(state);
     requestAnimationFrame(frame);
   };
 
+  audio.updateBgm(state);
+  ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
   ui.sync(state);
   renderer.render(state);
   requestAnimationFrame(frame);

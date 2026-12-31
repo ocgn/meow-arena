@@ -1,58 +1,390 @@
 /**
- * 8-bit/16-bit 芯片风程序化音效引擎（基于 Web Audio API）
- * - 零外部音频依赖，首次交互自动解锁 AudioContext
- * - 支持静音开关并持久化至 localStorage
+ * 16-bit 芯片风程序化音效与循环 BGM 音频引擎（基于 Web Audio API）
+ * - 零外部音频依赖，首次用户交互自动解锁 AudioContext
+ * - 独立 SFX 与 BGM 总线：总静音、单独开关、0–100% 音量控制并持久化至 localStorage
+ * - BGM 采用前瞻调度器（Lookahead Scheduler）驱动 4 声部芯片乐（主旋律/琶音/贝斯/鼓组）
+ * - 随场景主题、Boss 战一/二阶段、暂停、选卡、子弹时间动态切换曲目、倍率与低通滤波
  */
 
-import type { AudioEvent } from '../game/types';
+import type { AudioEvent, GameState } from '../game/types';
+import {
+  BGM_TRACKS,
+  type BgmTrackDef,
+  type BgmTrackId,
+  type DrumHit,
+  midiToFreq,
+  resolveBgmTrack,
+} from './bgm-patterns';
+import {
+  AUDIO_STORAGE_KEY,
+  type AudioSettings,
+  clampVolume,
+  DEFAULT_AUDIO_SETTINGS,
+  getEffectiveBgmGain,
+  getEffectiveSfxGain,
+  LEGACY_MUTE_KEY,
+  normalizeAudioSettings,
+} from './preferences';
 
-const MUTE_KEY = 'meow-arena-muted';
+/** BGM 前瞻调度窗口（秒），确保帧率波动也不拖拍 */
+const BGM_LOOKAHEAD_SEC = 0.14;
+
+/** 构造确定性白噪声缓冲区，供军鼓/踩镲/边击合成使用 */
+function createNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * 0.45);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 0x5f3759df;
+  for (let i = 0; i < length; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    data[i] = (seed / 0xffffffff) * 2 - 1;
+  }
+  return buffer;
+}
 
 export class RetroAudio {
   private ctx: AudioContext | null = null;
-  private muted: boolean;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private bgmFilter: BiquadFilterNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private settings: AudioSettings;
+  private currentTrack: BgmTrackId = 'title';
+  private stepIndex = 0;
+  private nextStepTime = 0;
+  private lastDuckFactor = 1;
+  private lastFilterCutoff = 6500;
+  private lastPlaybackRate = 1;
 
   constructor() {
-    this.muted = this.readMuted();
+    this.settings = this.readSettings();
   }
 
-  private readMuted(): boolean {
+  /** 读取本地音频设置，自动兼容旧版仅存静音状态的键 */
+  private readSettings(): AudioSettings {
     try {
-      return window.localStorage.getItem(MUTE_KEY) === '1';
+      const legacyMuted = window.localStorage.getItem(LEGACY_MUTE_KEY) === '1';
+      const rawText = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+      if (!rawText) {
+        return normalizeAudioSettings(null, legacyMuted);
+      }
+      const parsed = JSON.parse(rawText) as Partial<AudioSettings>;
+      return normalizeAudioSettings(parsed, legacyMuted);
     } catch {
-      return false;
+      return { ...DEFAULT_AUDIO_SETTINGS };
     }
   }
 
-  public isMuted(): boolean {
-    return this.muted;
-  }
-
-  public toggleMute(): boolean {
-    this.muted = !this.muted;
+  /** 持久化当前音频设置并同步旧版静音键 */
+  private saveSettings(): void {
     try {
-      window.localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
+      window.localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(this.settings));
+      window.localStorage.setItem(LEGACY_MUTE_KEY, this.settings.muted ? '1' : '0');
     } catch {
       // 隐私模式下忽略写入异常
     }
-    return this.muted;
   }
 
-  /** 在用户点击或按键时解锁音频上下文 */
-  public unlock(): void {
-    if (this.muted) return;
-    if (!this.ctx && typeof window !== 'undefined' && 'AudioContext' in window) {
-      this.ctx = new window.AudioContext();
+  /** 同步总线 GainNode 与低通滤波器参数 */
+  private applyGainNodes(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || !this.sfxGain || !this.bgmGain || !this.bgmFilter) return;
+    const now = ctx.currentTime;
+    const sfxTarget = getEffectiveSfxGain(this.settings);
+    const bgmTarget = getEffectiveBgmGain(this.settings, this.lastDuckFactor);
+
+    this.masterGain.gain.setTargetAtTime(this.settings.muted ? 0 : 1, now, 0.02);
+    this.sfxGain.gain.setTargetAtTime(sfxTarget, now, 0.02);
+    this.bgmGain.gain.setTargetAtTime(bgmTarget, now, 0.06);
+    this.bgmFilter.frequency.setTargetAtTime(this.lastFilterCutoff, now, 0.08);
+  }
+
+  /** 获取当前音频设置副本 */
+  public getSettings(): AudioSettings {
+    return { ...this.settings };
+  }
+
+  /** 获取当前正在调度或对应的 BGM 曲目 ID */
+  public getCurrentTrack(): BgmTrackId {
+    return this.currentTrack;
+  }
+
+  /** 是否处于总静音状态 */
+  public isMuted(): boolean {
+    return this.settings.muted;
+  }
+
+  /** 切换总静音状态 */
+  public toggleMute(): boolean {
+    this.settings.muted = !this.settings.muted;
+    this.saveSettings();
+    this.applyGainNodes();
+    if (!this.settings.muted && this.ctx) {
+      this.nextStepTime = Math.max(this.nextStepTime, this.ctx.currentTime + 0.03);
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    return this.settings.muted;
+  }
+
+  /** 设置独立音效音量（0..1） */
+  public setSfxVolume(volume: number): number {
+    const v = clampVolume(volume, this.settings.sfxVolume);
+    this.settings.sfxVolume = v;
+    if (v > 0 && !this.settings.sfxEnabled) {
+      this.settings.sfxEnabled = true;
+    }
+    this.saveSettings();
+    this.applyGainNodes();
+    return v;
+  }
+
+  /** 设置独立背景音乐音量（0..1） */
+  public setBgmVolume(volume: number): number {
+    const v = clampVolume(volume, this.settings.bgmVolume);
+    this.settings.bgmVolume = v;
+    if (v > 0 && !this.settings.bgmEnabled) {
+      this.settings.bgmEnabled = true;
+    }
+    this.saveSettings();
+    this.applyGainNodes();
+    return v;
+  }
+
+  /** 单独开关背景音乐 */
+  public toggleBgm(): boolean {
+    this.settings.bgmEnabled = !this.settings.bgmEnabled;
+    this.saveSettings();
+    this.applyGainNodes();
+    if (this.settings.bgmEnabled && this.ctx) {
+      this.nextStepTime = this.ctx.currentTime + 0.04;
+    }
+    return this.settings.bgmEnabled;
+  }
+
+  /** 单独开关离散音效 */
+  public toggleSfx(): boolean {
+    this.settings.sfxEnabled = !this.settings.sfxEnabled;
+    this.saveSettings();
+    this.applyGainNodes();
+    return this.settings.sfxEnabled;
+  }
+
+  /** 播放一声清脆试听音（供滑块调节音效音量时即时反馈） */
+  public previewSfx(): void {
+    this.unlock();
+    if (getEffectiveSfxGain(this.settings) <= 0) return;
+    this.playOne('select', 0.9);
+  }
+
+  /** 在用户点击或按键时初始化/唤醒音频上下文 */
+  public unlock(): void {
+    if (typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!this.ctx && AudioCtx) {
+      const ctx = new AudioCtx();
+      const masterGain = ctx.createGain();
+      const sfxGain = ctx.createGain();
+      const bgmGain = ctx.createGain();
+      const bgmFilter = ctx.createBiquadFilter();
+      bgmFilter.type = 'lowpass';
+      bgmFilter.frequency.value = this.lastFilterCutoff;
+      bgmFilter.Q.value = 0.7;
+
+      sfxGain.connect(masterGain);
+      bgmGain.connect(bgmFilter);
+      bgmFilter.connect(masterGain);
+      masterGain.connect(ctx.destination);
+
+      this.ctx = ctx;
+      this.masterGain = masterGain;
+      this.sfxGain = sfxGain;
+      this.bgmGain = bgmGain;
+      this.bgmFilter = bgmFilter;
+      this.noiseBuffer = createNoiseBuffer(ctx);
+      this.nextStepTime = ctx.currentTime + 0.05;
+      this.applyGainNodes();
+    }
+    if (this.ctx && this.ctx.state === 'suspended' && !this.settings.muted) {
       void this.ctx.resume();
     }
+  }
+
+  /** 每帧由主循环调用，根据游戏状态前瞻调度 16-bit 循环 BGM */
+  public updateBgm(state: Pick<GameState, 'phase' | 'arenaTheme' | 'enemies' | 'bulletTimeTimer'>): void {
+    const directive = resolveBgmTrack(state);
+    const trackChanged = directive.track !== this.currentTrack;
+
+    this.lastDuckFactor = directive.duckFactor;
+    this.lastFilterCutoff = directive.filterCutoff;
+    this.lastPlaybackRate = directive.playbackRate;
+
+    if (trackChanged) {
+      this.currentTrack = directive.track;
+      this.stepIndex = 0;
+      if (this.ctx) {
+        // 切曲时预留极短缓冲避开瞬时爆音
+        this.nextStepTime = this.ctx.currentTime + 0.05;
+      }
+    }
+
+    this.applyGainNodes();
+
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (getEffectiveBgmGain(this.settings, this.lastDuckFactor) <= 0.001) {
+      // 静音或关音乐时保持时钟对齐，恢复播放时立刻衔接不断拍
+      this.nextStepTime = ctx.currentTime + 0.06;
+      return;
+    }
+
+    // 切后台回来导致落后过多时重新对齐，避免一次爆出一堆音符
+    if (this.nextStepTime < ctx.currentTime - 0.15) {
+      this.nextStepTime = ctx.currentTime + 0.04;
+    }
+
+    const def = BGM_TRACKS[this.currentTrack];
+    while (this.nextStepTime < ctx.currentTime + BGM_LOOKAHEAD_SEC) {
+      const stepDuration = 60 / (def.bpm * this.lastPlaybackRate) / 4;
+      this.scheduleBgmStep(def, this.stepIndex, this.nextStepTime, stepDuration);
+      this.stepIndex = (this.stepIndex + 1) % def.steps;
+      this.nextStepTime += stepDuration;
+    }
+  }
+
+  /** 调度 BGM 单个十六分音符步进的四条声部 */
+  private scheduleBgmStep(def: BgmTrackDef, step: number, time: number, stepDur: number): void {
+    const leadMidi = def.lead[step];
+    if (leadMidi !== null && leadMidi !== undefined) {
+      const durSteps = def.leadDur[step] ?? 1.5;
+      this.bgmTone(
+        def.leadWave,
+        midiToFreq(leadMidi),
+        time,
+        Math.max(0.05, durSteps * stepDur * 0.92),
+        def.leadGain,
+        0.008,
+      );
+    }
+
+    const arpMidi = def.arp[step];
+    if (arpMidi !== null && arpMidi !== undefined) {
+      this.bgmTone(def.arpWave, midiToFreq(arpMidi), time, stepDur * 0.78, def.arpGain, 0.005);
+    }
+
+    const bassMidi = def.bass[step];
+    if (bassMidi !== null && bassMidi !== undefined) {
+      this.bgmTone(def.bassWave, midiToFreq(bassMidi), time, stepDur * 1.15, def.bassGain, 0.006);
+    }
+
+    const drumHit = def.drum[step];
+    if (drumHit) {
+      this.scheduleDrum(drumHit, time, def.id === 'boss' ? 1.12 : 1);
+    }
+  }
+
+  /** 播放单个 BGM 芯片音符（路由至 bgmGain） */
+  private bgmTone(
+    wave: OscillatorType,
+    freq: number,
+    startTime: number,
+    duration: number,
+    peak: number,
+    attack: number,
+  ): void {
+    const ctx = this.ctx;
+    const bus = this.bgmGain;
+    if (!ctx || !bus) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peak, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+  }
+
+  /** 合成复古 16-bit 鼓组（底鼓俯冲 / 噪声军鼓 / 闭镲 / 开镲 / 轻边击） */
+  private scheduleDrum(hit: DrumHit, startTime: number, energy: number): void {
+    const ctx = this.ctx;
+    const bus = this.bgmGain;
+    if (!ctx || !bus || !hit) return;
+
+    if (hit === 'K') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(148, startTime);
+      osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.1);
+      gain.gain.setValueAtTime(0.24 * energy, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(startTime);
+      osc.stop(startTime + 0.14);
+      return;
+    }
+
+    if (hit === 'T') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(640, startTime);
+      osc.frequency.exponentialRampToValueAtTime(260, startTime + 0.045);
+      gain.gain.setValueAtTime(0.075 * energy, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(startTime);
+      osc.stop(startTime + 0.07);
+      return;
+    }
+
+    if (!this.noiseBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    if (hit === 'S') {
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1650, startTime);
+      filter.Q.value = 0.9;
+      gain.gain.setValueAtTime(0.11 * energy, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.11);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(bus);
+      src.start(startTime);
+      src.stop(startTime + 0.13);
+      return;
+    }
+
+    // 闭镲 H / 开镲 O
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(hit === 'O' ? 5400 : 7200, startTime);
+    const dur = hit === 'O' ? 0.11 : 0.036;
+    const peak = hit === 'O' ? 0.05 : 0.038;
+    gain.gain.setValueAtTime(peak * energy, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    src.start(startTime);
+    src.stop(startTime + dur + 0.02);
   }
 
   /** 播放一组离散音效事件 */
   public playEvents(events: AudioEvent[]): void {
     if (events.length === 0) return;
-    if (!this.muted) {
+    if (getEffectiveSfxGain(this.settings) > 0) {
       for (const ev of events) {
         this.playOne(ev.type, ev.gain ?? 1);
       }
@@ -60,6 +392,7 @@ export class RetroAudio {
     events.length = 0;
   }
 
+  /** 播放单个离散音效音符（路由至独立 sfxGain） */
   private tone(
     type: OscillatorType,
     freqStart: number,
@@ -69,7 +402,8 @@ export class RetroAudio {
     delay = 0,
   ): void {
     const ctx = this.ctx;
-    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const bus = this.sfxGain;
+    if (!ctx || !bus || ctx.state !== 'running' || getEffectiveSfxGain(this.settings) <= 0) return;
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -82,7 +416,7 @@ export class RetroAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(bus);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }

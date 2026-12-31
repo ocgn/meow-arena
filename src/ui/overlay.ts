@@ -3,6 +3,8 @@
  * 仅在宏观 phase 或选中角色变化时更新 DOM，避免每帧重绘抖动。
  */
 
+import { BGM_TRACKS, type BgmTrackId } from '../audio/bgm-patterns';
+import type { AudioSettings } from '../audio/preferences';
 import { ARENA_THEME_ORDER, ARENA_THEMES } from '../game/arena';
 import { CAT_CONFIGS } from '../game/characters';
 import {
@@ -26,6 +28,11 @@ export interface OverlayCallbacks {
   onRestart: () => void;
   onReturnTitle: () => void;
   onToggleMute: () => boolean;
+  onToggleBgm: () => boolean;
+  onToggleSfx: () => boolean;
+  onSetBgmVolume: (volume: number) => number;
+  onSetSfxVolume: (volume: number) => number;
+  onPreviewSfx: () => void;
 }
 
 /** 渲染 5 格像素属性条 */
@@ -108,18 +115,126 @@ function renderUpgradeCard(
 
 export class UiOverlay {
   private readonly root: HTMLElement;
+  private readonly phaseSlot: HTMLElement;
+  private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
   private lastKey = '';
-  private muted: boolean;
+  private audioSettings: AudioSettings;
+  private currentTrack: BgmTrackId = 'title';
+  private audioPanelOpen = false;
   private codexOpen = false;
 
-  constructor(root: HTMLElement, callbacks: OverlayCallbacks, initialMuted: boolean) {
+  // 持久音频控制节点引用（避免拖动滑块时重建失焦）
+  private readonly audioPanelEl: HTMLElement;
+  private readonly trackLabelEl: HTMLElement;
+  private readonly bgmToggleBtn: HTMLButtonElement;
+  private readonly sfxToggleBtn: HTMLButtonElement;
+  private readonly bgmSlider: HTMLInputElement;
+  private readonly sfxSlider: HTMLInputElement;
+  private readonly bgmPctEl: HTMLElement;
+  private readonly sfxPctEl: HTMLElement;
+  private readonly mixerBtn: HTMLButtonElement;
+  private readonly muteBtn: HTMLButtonElement;
+
+  constructor(
+    root: HTMLElement,
+    callbacks: OverlayCallbacks,
+    initialAudio: AudioSettings,
+  ) {
     this.root = root;
     this.callbacks = callbacks;
-    this.muted = initialMuted;
+    this.audioSettings = { ...initialAudio };
 
-    // 统一事件委托
-    this.root.addEventListener('click', (ev) => {
+    // 分离主阶段覆盖层与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
+    this.root.innerHTML = '';
+    this.phaseSlot = document.createElement('div');
+    this.phaseSlot.className = 'phase-slot';
+    this.audioDock = document.createElement('div');
+    this.audioDock.className = 'audio-dock';
+    this.audioDock.innerHTML = `
+      <div class="audio-panel" hidden>
+        <div class="audio-panel-header">
+          <span class="audio-now-label">♪ 正在播放</span>
+          <strong class="audio-track-name"></strong>
+        </div>
+        <div class="audio-row">
+          <button type="button" class="audio-chip-btn" data-audio-action="toggle-bgm" title="开关背景音乐 (B)">BGM</button>
+          <input type="range" min="0" max="100" step="5" class="pixel-slider" data-audio-slider="bgm" aria-label="背景音乐音量" />
+          <span class="audio-pct" data-audio-pct="bgm"></span>
+        </div>
+        <div class="audio-row">
+          <button type="button" class="audio-chip-btn" data-audio-action="toggle-sfx" title="开关离散音效">SFX</button>
+          <input type="range" min="0" max="100" step="5" class="pixel-slider" data-audio-slider="sfx" aria-label="音效音量" />
+          <span class="audio-pct" data-audio-pct="sfx"></span>
+        </div>
+        <div class="audio-panel-hint">M 总静音 · B 开关BGM</div>
+      </div>
+      <div class="audio-bar">
+        <button type="button" class="audio-bar-btn mixer-btn" data-audio-action="toggle-panel" title="音量与音轨设置">
+          ♫ 音轨
+        </button>
+        <button type="button" class="audio-bar-btn mute-btn" data-audio-action="toggle-mute" title="静音/开启全部声音 (M)"></button>
+      </div>
+    `;
+    this.root.appendChild(this.phaseSlot);
+    this.root.appendChild(this.audioDock);
+
+    this.audioPanelEl = this.audioDock.querySelector('.audio-panel') as HTMLElement;
+    this.trackLabelEl = this.audioDock.querySelector('.audio-track-name') as HTMLElement;
+    this.bgmToggleBtn = this.audioDock.querySelector('[data-audio-action="toggle-bgm"]') as HTMLButtonElement;
+    this.sfxToggleBtn = this.audioDock.querySelector('[data-audio-action="toggle-sfx"]') as HTMLButtonElement;
+    this.bgmSlider = this.audioDock.querySelector('[data-audio-slider="bgm"]') as HTMLInputElement;
+    this.sfxSlider = this.audioDock.querySelector('[data-audio-slider="sfx"]') as HTMLInputElement;
+    this.bgmPctEl = this.audioDock.querySelector('[data-audio-pct="bgm"]') as HTMLElement;
+    this.sfxPctEl = this.audioDock.querySelector('[data-audio-pct="sfx"]') as HTMLElement;
+    this.mixerBtn = this.audioDock.querySelector('[data-audio-action="toggle-panel"]') as HTMLButtonElement;
+    this.muteBtn = this.audioDock.querySelector('[data-audio-action="toggle-mute"]') as HTMLButtonElement;
+
+    this.refreshAudioDock();
+
+    // 音频混音坞独立事件监听（避免冒泡触发 canvas 或其他按钮）
+    this.audioDock.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.audioDock.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = ev.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-audio-action]');
+      if (!btn) return;
+      const action = btn.dataset.audioAction;
+      if (action === 'toggle-panel') {
+        this.audioPanelOpen = !this.audioPanelOpen;
+        this.refreshAudioDock();
+      } else if (action === 'toggle-mute') {
+        this.audioSettings.muted = this.callbacks.onToggleMute();
+        this.refreshAudioDock();
+      } else if (action === 'toggle-bgm') {
+        this.audioSettings.bgmEnabled = this.callbacks.onToggleBgm();
+        this.refreshAudioDock();
+      } else if (action === 'toggle-sfx') {
+        this.audioSettings.sfxEnabled = this.callbacks.onToggleSfx();
+        this.refreshAudioDock();
+      }
+    });
+
+    this.bgmSlider.addEventListener('input', () => {
+      const vol = this.callbacks.onSetBgmVolume(Number(this.bgmSlider.value) / 100);
+      this.audioSettings.bgmVolume = vol;
+      if (vol > 0) this.audioSettings.bgmEnabled = true;
+      this.refreshAudioDock();
+    });
+
+    this.sfxSlider.addEventListener('input', () => {
+      const vol = this.callbacks.onSetSfxVolume(Number(this.sfxSlider.value) / 100);
+      this.audioSettings.sfxVolume = vol;
+      if (vol > 0) this.audioSettings.sfxEnabled = true;
+      this.refreshAudioDock();
+    });
+    // 松开音效滑块时试听一声，便于直观确认响度
+    this.sfxSlider.addEventListener('change', () => {
+      this.callbacks.onPreviewSfx();
+    });
+
+    // 阶段覆盖层统一事件委托
+    this.phaseSlot.addEventListener('click', (ev) => {
       const target = ev.target as HTMLElement | null;
       if (!target) return;
 
@@ -148,7 +263,7 @@ export class UiOverlay {
       if (!actionBtn) return;
       const action = actionBtn.dataset.action;
       if (action === 'start') {
-        const active = this.root.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
+        const active = this.phaseSlot.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
         this.callbacks.onStart(active ?? 'haru');
       } else if (action === 'resume') {
         this.callbacks.onResume();
@@ -156,9 +271,6 @@ export class UiOverlay {
         this.callbacks.onRestart();
       } else if (action === 'title') {
         this.callbacks.onReturnTitle();
-      } else if (action === 'mute') {
-        this.muted = this.callbacks.onToggleMute();
-        this.lastKey = '';
       } else if (action === 'codex-open') {
         this.codexOpen = true;
         this.lastKey = '';
@@ -182,12 +294,67 @@ export class UiOverlay {
     }
   }
 
-  /** 同步静音图标状态 */
-  public setMuted(muted: boolean): void {
-    if (this.muted !== muted) {
-      this.muted = muted;
-      this.lastKey = '';
+  /** 是否正展开音频混音浮窗 */
+  public isAudioPanelOpen(): boolean {
+    return this.audioPanelOpen;
+  }
+
+  /** 关闭音频混音浮窗 */
+  public closeAudioPanel(): void {
+    if (this.audioPanelOpen) {
+      this.audioPanelOpen = false;
+      this.refreshAudioDock();
     }
+  }
+
+  /** 同步最新音频设置与当前曲目名 */
+  public syncAudioState(settings: AudioSettings, trackId: BgmTrackId): void {
+    const changed =
+      this.currentTrack !== trackId ||
+      this.audioSettings.muted !== settings.muted ||
+      this.audioSettings.bgmEnabled !== settings.bgmEnabled ||
+      this.audioSettings.sfxEnabled !== settings.sfxEnabled ||
+      this.audioSettings.bgmVolume !== settings.bgmVolume ||
+      this.audioSettings.sfxVolume !== settings.sfxVolume;
+    if (!changed) return;
+    this.audioSettings = { ...settings };
+    this.currentTrack = trackId;
+    this.refreshAudioDock();
+  }
+
+  /** 局部刷新右下角持久音频混音坞 DOM */
+  private refreshAudioDock(): void {
+    const s = this.audioSettings;
+    this.audioPanelEl.hidden = !this.audioPanelOpen;
+    this.mixerBtn.classList.toggle('active', this.audioPanelOpen);
+
+    const trackTitle = BGM_TRACKS[this.currentTrack]?.title ?? '喵星序曲';
+    this.trackLabelEl.textContent =
+      s.muted || !s.bgmEnabled || s.bgmVolume <= 0 ? `${trackTitle}（已静音）` : trackTitle;
+    this.trackLabelEl.classList.toggle('paused', s.muted || !s.bgmEnabled || s.bgmVolume <= 0);
+
+    const bgmActive = !s.muted && s.bgmEnabled && s.bgmVolume > 0;
+    const sfxActive = !s.muted && s.sfxEnabled && s.sfxVolume > 0;
+    this.bgmToggleBtn.textContent = s.bgmEnabled ? 'BGM 开' : 'BGM 关';
+    this.bgmToggleBtn.classList.toggle('off', !bgmActive);
+    this.sfxToggleBtn.textContent = s.sfxEnabled ? 'SFX 开' : 'SFX 关';
+    this.sfxToggleBtn.classList.toggle('off', !sfxActive);
+
+    const bgmPct = Math.round(s.bgmVolume * 100);
+    const sfxPct = Math.round(s.sfxVolume * 100);
+    if (document.activeElement !== this.bgmSlider) {
+      this.bgmSlider.value = String(bgmPct);
+    }
+    if (document.activeElement !== this.sfxSlider) {
+      this.sfxSlider.value = String(sfxPct);
+    }
+    this.bgmPctEl.textContent = `${bgmPct}%`;
+    this.sfxPctEl.textContent = `${sfxPct}%`;
+
+    this.muteBtn.textContent = s.muted ? '🔇' : '🔊';
+    this.muteBtn.setAttribute('aria-label', s.muted ? '取消静音' : '总静音');
+    this.muteBtn.classList.toggle('muted', s.muted);
+    this.mixerBtn.textContent = s.bgmEnabled && !s.muted ? '♫ 音轨' : '♫ 关乐';
   }
 
   /** 根据游戏状态按需更新覆盖层 */
@@ -198,13 +365,12 @@ export class UiOverlay {
     }).join(',');
     const key =
       state.phase === 'playing'
-        ? `playing|${this.muted ? 1 : 0}`
+        ? 'playing'
         : [
             state.phase,
             state.selectedStartCat,
             state.selectedStartTheme,
             state.arenaTheme,
-            this.muted ? 1 : 0,
             this.codexOpen ? 1 : 0,
             codexSig,
             state.newBossUnlocks.join(','),
@@ -222,12 +388,6 @@ export class UiOverlay {
 
     if (key === this.lastKey) return;
     this.lastKey = key;
-
-    const muteBtn = `
-      <button type="button" class="mute-btn" data-action="mute" title="静音/开启音效 (M)">
-        ${this.muted ? '🔇 静音' : '🔊 音效'}
-      </button>
-    `;
 
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
@@ -259,8 +419,7 @@ export class UiOverlay {
             </div>
           `;
         }).join('');
-        this.root.innerHTML = `
-          ${muteBtn}
+        this.phaseSlot.innerHTML = `
           <div class="panel codex-panel">
             <div class="title-header">
               <div class="title-badge">BOSS CODEX · ${unlockedCount}/${BOSS_CODEX_ORDER.length}</div>
@@ -298,11 +457,10 @@ export class UiOverlay {
       const codexBtnLabel = codexBonus.dualMastered
         ? `★ Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`
         : `Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`;
-      this.root.innerHTML = `
-        ${muteBtn}
+      this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.8</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.9</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -326,7 +484,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避(完美闪避) · Q 大招 · E/Tab 切换 · F 合体 · 每 5 波双 Boss 轮战
+            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避 · Q 大招 · E/Tab 切换 · F 合体 · B 开关BGM · M 总静音
           </div>
         </div>
       `;
@@ -336,8 +494,7 @@ export class UiOverlay {
     if (state.phase === 'upgrade') {
       this.root.dataset.phase = 'upgrade';
       const sheetUrl = getUpgradesSheetUrl();
-      this.root.innerHTML = `
-        ${muteBtn}
+      this.phaseSlot.innerHTML = `
         <div class="panel upgrade-panel">
           <div class="title-header">
             <div class="title-badge">WAVE ${state.wave} CLEAR · 战利品三选一</div>
@@ -356,8 +513,7 @@ export class UiOverlay {
 
     if (state.phase === 'paused') {
       this.root.dataset.phase = 'paused';
-      this.root.innerHTML = `
-        ${muteBtn}
+      this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
           <h2 class="modal-title">已暂停</h2>
           <p class="modal-desc">休息一下，给两只小猫顺顺毛吧</p>
@@ -379,8 +535,7 @@ export class UiOverlay {
               .map((id) => `${BOSS_CODEX_DEFS[id].codeName}（${BOSS_CODEX_DEFS[id].rewardName}）`)
               .join('、')}</div>`
           : '';
-      this.root.innerHTML = `
-        ${muteBtn}
+      this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
           <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
           <h2 class="modal-title">双猫歇业中</h2>
@@ -401,8 +556,8 @@ export class UiOverlay {
       return;
     }
 
-    // playing 态仅保留极轻量静音按钮，完全不挡战斗视线
+    // playing 态清空主覆盖层，右下角持久音频混音坞独立悬浮不挡视野
     this.root.dataset.phase = 'playing' as GamePhase;
-    this.root.innerHTML = muteBtn;
+    this.phaseSlot.innerHTML = '';
   }
 }
