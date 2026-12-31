@@ -3,13 +3,15 @@
  * 仅在宏观 phase 或选中角色变化时更新 DOM，避免每帧重绘抖动。
  */
 
+import { ARENA_THEME_ORDER, ARENA_THEMES } from '../game/arena';
 import { CAT_CONFIGS } from '../game/characters';
-import type { CatId, GamePhase, GameState, UpgradeId } from '../game/types';
+import type { ArenaThemeId, CatId, GamePhase, GameState, UpgradeId } from '../game/types';
 import { UPGRADE_DEFS } from '../game/upgrades';
 import { getPortraitUrl, getUpgradesSheetUrl } from '../render/assets';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
+  onSelectTheme: (themeId: ArenaThemeId) => void;
   onStart: (catId: CatId) => void;
   onChooseUpgrade: (upgradeId: UpgradeId) => void;
   onResume: () => void;
@@ -119,6 +121,13 @@ export class UiOverlay {
         return;
       }
 
+      const themeBtn = target.closest<HTMLElement>('[data-select-theme]');
+      if (themeBtn) {
+        const themeId = themeBtn.dataset.selectTheme as ArenaThemeId;
+        this.callbacks.onSelectTheme(themeId);
+        return;
+      }
+
       const upgradeBtn = target.closest<HTMLElement>('[data-choose-upgrade]');
       if (upgradeBtn) {
         const upgradeId = upgradeBtn.dataset.chooseUpgrade as UpgradeId;
@@ -161,6 +170,8 @@ export class UiOverlay {
         : [
             state.phase,
             state.selectedStartCat,
+            state.selectedStartTheme,
+            state.arenaTheme,
             this.muted ? 1 : 0,
             state.score,
             state.wave,
@@ -185,17 +196,38 @@ export class UiOverlay {
 
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
+      const themePills = ARENA_THEME_ORDER.map((id) => {
+        const t = ARENA_THEMES[id];
+        const active = state.selectedStartTheme === id;
+        return `
+          <button
+            type="button"
+            class="theme-pill theme-${id} ${active ? 'selected' : ''}"
+            data-select-theme="${id}"
+            aria-pressed="${active ? 'true' : 'false'}"
+            title="${t.desc}"
+          >
+            <span class="theme-dot" style="background: ${t.accentColor};"></span>
+            ${t.name}
+          </button>
+        `;
+      }).join('');
       this.root.innerHTML = `
         ${muteBtn}
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.6</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.7</div>
             <h1 class="game-title">喵星竞技场</h1>
-            <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的客厅大乱斗</div>
+            <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
           <div class="cat-select-grid">
             ${renderCatCard('haru', state.selectedStartCat === 'haru')}
             ${renderCatCard('chuyi', state.selectedStartCat === 'chuyi')}
+          </div>
+          <div class="theme-select-bar" role="group" aria-label="选择开局场景">
+            <span class="theme-bar-label">开局场景</span>
+            <div class="theme-pills">${themePills}</div>
+            <span class="theme-bar-hint">每 5 波自动切换</span>
           </div>
           <div class="title-footer">
             <div class="record-bar">
@@ -264,7 +296,7 @@ export class UiOverlay {
             <div class="summary-item"><span>击退敌人</span><strong>${state.kills}</strong></div>
             <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
           </div>
-          <div class="modal-desc">完美闪避 ${state.perfectDodges} 次</div>
+          <div class="modal-desc">完美闪避 ${state.perfectDodges} 次 · 抵达${ARENA_THEMES[state.arenaTheme].name}</div>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
             <button type="button" class="secondary-btn" data-action="title">切换主角</button>

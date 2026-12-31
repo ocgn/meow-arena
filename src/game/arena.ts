@@ -2,7 +2,68 @@
  * 客厅竞技场障碍物布局与波次刷怪配置
  */
 
-import type { EnemyKind, GameState, Obstacle } from './types';
+import type { ArenaThemeId, EnemyKind, GameState, Obstacle } from './types';
+
+/** 场景主题元数据（午后客厅 → 暮光阳台 → 深夜书房，每 5 波自动切换并循环） */
+export interface ArenaThemeDef {
+  id: ArenaThemeId;
+  name: string;
+  shortName: string;
+  desc: string;
+  accentColor: string;
+  /** 外框底色（避免震屏露白） */
+  frameBg: string;
+  /** 切换场景时的柔光过渡幕布色（RGB） */
+  transitionRgb: string;
+  /** 战斗场景轻度氛围光影叠色（极低透明度，绝不削弱像素角色对比度） */
+  ambientOverlay: string;
+}
+
+export const ARENA_THEME_ORDER: readonly ArenaThemeId[] = ['living', 'balcony', 'study'] as const;
+
+export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
+  living: {
+    id: 'living',
+    name: '午后客厅',
+    shortName: '客厅',
+    desc: '暖阳木地板 · 阳光微尘',
+    accentColor: '#F0C975',
+    frameBg: '#2D201A',
+    transitionRgb: '255, 240, 200',
+    ambientOverlay: '',
+  },
+  balcony: {
+    id: 'balcony',
+    name: '暮光阳台',
+    shortName: '阳台',
+    desc: '晚霞赤陶砖 · 暖黄串灯',
+    accentColor: '#F29379',
+    frameBg: '#241824',
+    transitionRgb: '242, 138, 108',
+    ambientOverlay: 'rgba(130, 56, 86, 0.08)',
+  },
+  study: {
+    id: 'study',
+    name: '深夜书房',
+    shortName: '书房',
+    desc: '星月胡桃木 · 暖灯微光',
+    accentColor: '#8FB8FF',
+    frameBg: '#12111D',
+    transitionRgb: '48, 66, 128',
+    ambientOverlay: 'rgba(18, 28, 60, 0.13)',
+  },
+};
+
+/** 场景主题幕布过渡总时长（秒） */
+export const THEME_TRANSITION_DURATION = 0.85;
+
+/** 根据当前波次与开局自选主题计算应激活的场景主题（每 5 波切换一次） */
+export function getThemeForWave(wave: number, startTheme: ArenaThemeId = 'living'): ArenaThemeId {
+  const safeWave = Math.max(1, Math.floor(wave));
+  const actOffset = Math.floor((safeWave - 1) / 5);
+  const startIdx = Math.max(0, ARENA_THEME_ORDER.indexOf(startTheme));
+  return ARENA_THEME_ORDER[(startIdx + actOffset) % ARENA_THEME_ORDER.length];
+}
 
 /** 装饰性地面物件位置（无碰撞，仅用于统一渲染层 Y-sort 与背景搭配） */
 export const ARENA_DECOR = {

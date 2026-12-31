@@ -281,6 +281,13 @@ export class RetroAudio {
         this.tone('triangle', 659, 784, 0.14, 0.08 * g, 0.34);
         this.tone('triangle', 784, 1046, 0.32, 0.09 * g, 0.48);
         break;
+      case 'scene_shift':
+        // 场景主题切换柔和四连上行芯片琶音
+        this.tone('triangle', 392, 494, 0.14, 0.06 * g);
+        this.tone('triangle', 523, 659, 0.16, 0.065 * g, 0.09);
+        this.tone('triangle', 659, 784, 0.18, 0.07 * g, 0.18);
+        this.tone('sine', 784, 1046, 0.28, 0.065 * g, 0.28);
+        break;
     }
   }
 }

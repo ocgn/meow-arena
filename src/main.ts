@@ -15,11 +15,13 @@ import {
   createGameState,
   returnToTitle,
   selectStartCat,
+  selectStartTheme,
   startNewGame,
   tickGame,
   togglePause,
 } from './game/simulation';
 import {
+  type ArenaThemeId,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatId,
@@ -81,6 +83,10 @@ async function bootstrap(): Promise<void> {
       onSelectCat: (catId: CatId) => {
         audio.unlock();
         selectStartCat(state, catId);
+      },
+      onSelectTheme: (themeId: ArenaThemeId) => {
+        audio.unlock();
+        selectStartTheme(state, themeId);
       },
       onStart: (catId: CatId) => {
         audio.unlock();

@@ -5,7 +5,7 @@
  * - 复古像素街机 HUD（64×64 像素立绘头像缩放至 32×32 + 血条/能量/切换徽章/波次/连击）
  */
 
-import { ARENA_DECOR } from '../game/arena';
+import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
 import {
   BULLET_TIME_DURATION,
   CAT_CONFIGS,
@@ -17,6 +17,7 @@ import {
 } from '../game/characters';
 import { BOSS_LASER_LENGTH } from '../game/simulation';
 import {
+  type ArenaThemeId,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatAnimState,
@@ -38,6 +39,31 @@ const SUN_DUST_SEEDS = Array.from({ length: 16 }, (_, i) => ({
   speedX: 3 + (i % 4) * 1.1,
   phase: i * 1.37,
   big: i % 5 === 0,
+}));
+
+/** 暮光阳台飘浮萤火/落瓣种子 */
+const BALCONY_FIREFLY_SEEDS = Array.from({ length: 14 }, (_, i) => ({
+  baseX: 48 + ((i * 37) % 384),
+  baseY: 74 + ((i * 29) % 156),
+  driftX: 6 + (i % 3) * 3.5,
+  phase: i * 1.73,
+  warm: i % 3 !== 0,
+}));
+
+/** 深夜书房窗外眨眼繁星种子 */
+const STUDY_STAR_SEEDS = Array.from({ length: 18 }, (_, i) => ({
+  x: 82 + ((i * 19 + (i % 3) * 7) % 58),
+  y: 12 + ((i * 11 + (i % 2) * 5) % 24),
+  phase: i * 0.91,
+  cross: i % 6 === 0,
+}));
+
+/** 深夜书房月光微尘种子 */
+const STUDY_DUST_SEEDS = Array.from({ length: 12 }, (_, i) => ({
+  baseX: i < 7 ? 78 + ((i * 23) % 120) : 340 + ((i * 19) % 106),
+  baseY: 70 + ((i * 31) % 126),
+  phase: i * 1.41,
+  isWarm: i >= 7,
 }));
 
 /** Y-sort 可渲染条目 */
@@ -99,7 +125,7 @@ function drawOutlinedText(
 
 export class GameRenderer {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly bg: HTMLCanvasElement;
+  private readonly bgs: Record<ArenaThemeId, HTMLCanvasElement>;
   private readonly tintCanvas: HTMLCanvasElement;
   private readonly tintCtx: CanvasRenderingContext2D;
   private readonly assets: SpriteAssets;
@@ -109,7 +135,12 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.ctx.imageSmoothingEnabled = false;
     this.assets = assets;
-    this.bg = buildArenaBackground();
+    // 预烘焙全部三套主题离屏背景，切换零卡顿
+    this.bgs = {
+      living: buildArenaBackground('living'),
+      balcony: buildArenaBackground('balcony'),
+      study: buildArenaBackground('study'),
+    };
 
     // 复用离屏闪白着色画布（适配最大 64×64 Boss 精灵）
     this.tintCanvas = document.createElement('canvas');
@@ -138,17 +169,30 @@ export class GameRenderer {
       sy = Math.round((Math.cos(state.time * 110) * 0.7 + Math.sin(state.time * 80) * 0.3) * m);
     }
 
+    const themeDef = ARENA_THEMES[state.arenaTheme];
     ctx.save();
-    ctx.fillStyle = '#2D201A';
+    ctx.fillStyle = themeDef.frameBg;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     ctx.translate(sx, sy);
 
-    // 1. 预烘焙客厅竞技场背景
-    ctx.drawImage(this.bg, 0, 0);
+    // 1. 预烘焙多主题竞技场背景
+    ctx.drawImage(this.bgs[state.arenaTheme], 0, 0);
 
-    // 1.5 动态客厅环境细节：窗外缓动白云、挂钟实时走针
-    this.drawWindowClouds(state.time);
-    this.drawWallClock(state.time);
+    // 1.5 分主题动态环境细节（白云/挂钟、晚霞串灯/飞鸟、星月/流星/暖灯）
+    if (state.arenaTheme === 'living') {
+      this.drawWindowClouds(state.time);
+      this.drawWallClock(state.time);
+    } else if (state.arenaTheme === 'balcony') {
+      this.drawBalconySkyAndLights(state.time);
+    } else {
+      this.drawStudyWindowAndLamp(state.time);
+    }
+
+    // 1.6 极轻度氛围色统一地板与道具色调（绝不削弱角色及红色预警可读性）
+    if (themeDef.ambientOverlay) {
+      ctx.fillStyle = themeDef.ambientOverlay;
+      ctx.fillRect(14, 60, CANVAS_WIDTH - 28, CANVAS_HEIGHT - 74);
+    }
 
     // 2. 地面软装饰（猫窝固定，毛线球已升级为 Y-sort 可互动滚球）
     const bed = ARENA_DECOR.catBed;
@@ -453,8 +497,14 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 9.5 斜射阳光飘浮微尘粒子（柔和空气感）
-    this.drawSunDust(state.time);
+    // 9.5 分主题飘浮微尘/萤火虫/星屑氛围粒子
+    if (state.arenaTheme === 'living') {
+      this.drawSunDust(state.time);
+    } else if (state.arenaTheme === 'balcony') {
+      this.drawBalconyFireflies(state.time);
+    } else {
+      this.drawStudyStarDust(state.time);
+    }
 
     // 10. 瞄准准星（战斗中）
     if (state.phase === 'playing' && this.mousePos) {
@@ -462,6 +512,14 @@ export class GameRenderer {
     }
 
     ctx.restore();
+
+    // 10.5 场景主题切换柔和幕布过渡
+    if (state.themeTransitionTimer > 0) {
+      const progress = Math.max(0, Math.min(1, 1 - state.themeTransitionTimer / THEME_TRANSITION_DURATION));
+      const alpha = Math.sin(progress * Math.PI) * 0.56;
+      ctx.fillStyle = `rgba(${themeDef.transitionRgb}, ${alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
 
     // 11. 街机 HUD（非标题界面显示，不受屏幕震动影响）
     if (state.phase !== 'title') {
@@ -560,6 +618,157 @@ export class GameRenderer {
       ctx.fillStyle = `rgba(255, 246, 204, ${alpha.toFixed(2)})`;
       const s = seed.big ? 2 : 1;
       ctx.fillRect(x, y, s, s);
+    }
+  }
+
+  /** 绘制暮光阳台动态晚霞云带、归巢飞鸟与脉冲串灯 */
+  private drawBalconySkyAndLights(time: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(32, 6, CANVAS_WIDTH - 64, 36);
+    ctx.clip();
+
+    // 晚霞紫粉与橘金云带错速飘动
+    const c1x = 20 + Math.floor(((time * 3.8 + 40) % 470));
+    ctx.fillStyle = '#F7B88A';
+    ctx.fillRect(c1x, 22, 34, 3);
+    ctx.fillRect(c1x + 6, 19, 18, 3);
+    ctx.fillStyle = '#D97E7B';
+    ctx.fillRect(c1x + 2, 24, 30, 1);
+
+    const c2x = 12 + Math.floor(((time * 2.5 + 260) % 470));
+    ctx.fillStyle = '#B8728C';
+    ctx.fillRect(c2x, 12, 26, 3);
+    ctx.fillRect(c2x + 5, 10, 14, 2);
+
+    // 傍晚双飞鸟剪影
+    for (let i = 0; i < 2; i++) {
+      const bx = 30 + Math.floor(((time * 12 + i * 210) % 520));
+      const by = 14 + i * 6 + Math.round(Math.sin(time * 2 + i) * 1.5);
+      const wing = Math.floor(time * 9 + i * 2) % 2 === 0 ? -1 : 0;
+      ctx.fillStyle = '#2A1D33';
+      ctx.fillRect(bx, by, 1, 1);
+      ctx.fillRect(bx - 1, by + wing, 1, 1);
+      ctx.fillRect(bx + 1, by + wing, 1, 1);
+    }
+    ctx.restore();
+
+    // 阳台顶部暖黄串灯灯泡（柔和错相呼吸）
+    for (let x = 44; x <= CANVAS_WIDTH - 44; x += 26) {
+      const t = ((x - 28) % 106) / 106;
+      const by = Math.round(9 + Math.sin(t * Math.PI) * 10) + 1;
+      const glow = 0.55 + (Math.sin(time * 2.8 + x * 0.13) * 0.5 + 0.5) * 0.4;
+      ctx.fillStyle = `rgba(255, 198, 104, ${(glow * 0.28).toFixed(2)})`;
+      ctx.fillRect(x - 3, by - 2, 7, 7);
+      ctx.fillStyle = '#4A3628';
+      ctx.fillRect(x, by - 1, 1, 1);
+      ctx.fillStyle = glow > 0.78 ? '#FFF5C2' : '#FFD37A';
+      ctx.fillRect(x - 1, by, 3, 3);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(x, by, 1, 1);
+    }
+  }
+
+  /** 绘制暮光阳台飘浮萤火与晚风落瓣 */
+  private drawBalconyFireflies(time: number): void {
+    const ctx = this.ctx;
+    for (const seed of BALCONY_FIREFLY_SEEDS) {
+      const x = Math.round(seed.baseX + Math.sin(time * 0.65 + seed.phase) * 11 + ((time * seed.driftX) % 36));
+      const y = Math.round(seed.baseY + Math.cos(time * 0.55 + seed.phase * 1.1) * 7);
+      const alpha = 0.25 + (Math.sin(time * 3.1 + seed.phase) * 0.5 + 0.5) * 0.58;
+      if (seed.warm) {
+        ctx.fillStyle = `rgba(255, 224, 130, ${alpha.toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 2);
+      } else {
+        ctx.fillStyle = `rgba(255, 168, 152, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 1);
+      }
+    }
+  }
+
+  /** 绘制深夜书房月夜窗（闪烁星辰/弯月/流星）与暖黄壁灯光晕 */
+  private drawStudyWindowAndLamp(time: number): void {
+    const ctx = this.ctx;
+    const wx = 78;
+    const wy = 10;
+    const ww = 66;
+    const wh = 30;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(wx, wy, ww, wh);
+    ctx.clip();
+
+    // 眨眼繁星
+    for (const st of STUDY_STAR_SEEDS) {
+      const tw = Math.sin(time * 2.4 + st.phase) * 0.5 + 0.5;
+      if (tw < 0.25) continue;
+      ctx.fillStyle = tw > 0.78 ? '#FFFFFF' : '#A9C8FF';
+      ctx.fillRect(st.x, st.y, 1, 1);
+      if (st.cross && tw > 0.72) {
+        ctx.fillStyle = 'rgba(200, 224, 255, 0.65)';
+        ctx.fillRect(st.x - 1, st.y, 3, 1);
+        ctx.fillRect(st.x, st.y - 1, 1, 3);
+      }
+    }
+
+    // 柔和月光圆盘 + 浅金弯月
+    const mx = wx + 46;
+    const my = wy + 10;
+    ctx.fillStyle = 'rgba(210, 228, 255, 0.2)';
+    ctx.beginPath();
+    ctx.arc(mx, my, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF3C4';
+    ctx.fillRect(mx - 3, my - 4, 6, 8);
+    ctx.fillRect(mx - 4, my - 3, 8, 6);
+    ctx.fillStyle = '#18244A';
+    ctx.fillRect(mx - 1, my - 4, 4, 6);
+    ctx.fillRect(mx, my - 3, 4, 5);
+
+    // 偶发流星斜划夜空（每 9 秒闪过一次）
+    const cycle = time % 9;
+    if (cycle < 0.55) {
+      const p = cycle / 0.55;
+      const sx = Math.round(wx + 8 + p * 44);
+      const sy = Math.round(wy + 4 + p * 20);
+      ctx.fillStyle = 'rgba(190, 222, 255, 0.55)';
+      ctx.fillRect(sx - 6, sy - 3, 3, 1);
+      ctx.fillRect(sx - 3, sy - 1, 3, 1);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(sx, sy, 2, 1);
+    }
+
+    ctx.restore();
+
+    // 书房胡桃木十字窗框盖在星空上方
+    ctx.fillStyle = '#3D281E';
+    ctx.fillRect(wx + 21, wy, 2, wh);
+    ctx.fillRect(wx + 43, wy, 2, wh);
+    ctx.fillRect(wx, wy + 15, ww, 2);
+
+    // 右侧复古黄铜壁灯温暖呼吸光晕
+    const pulse = 0.8 + Math.sin(time * 2.1) * 0.16;
+    ctx.fillStyle = `rgba(255, 214, 128, ${(0.22 * pulse).toFixed(2)})`;
+    ctx.fillRect(438, 16, 18, 16);
+    ctx.fillStyle = `rgba(255, 232, 166, ${(0.42 * pulse).toFixed(2)})`;
+    ctx.fillRect(442, 20, 10, 8);
+    ctx.fillStyle = '#FFF6CF';
+    ctx.fillRect(445, 23, 4, 2);
+  }
+
+  /** 绘制深夜书房月光银尘与壁灯暖微粒 */
+  private drawStudyStarDust(time: number): void {
+    const ctx = this.ctx;
+    for (const seed of STUDY_DUST_SEEDS) {
+      const x = Math.round(seed.baseX + Math.sin(time * 0.45 + seed.phase) * 8);
+      const y = Math.round(seed.baseY + Math.cos(time * 0.38 + seed.phase) * 6);
+      const alpha = 0.24 + (Math.sin(time * 2.0 + seed.phase) * 0.5 + 0.5) * 0.44;
+      ctx.fillStyle = seed.isWarm
+        ? `rgba(255, 224, 146, ${alpha.toFixed(2)})`
+        : `rgba(186, 218, 255, ${alpha.toFixed(2)})`;
+      ctx.fillRect(x, y, 1, 1);
     }
   }
 
@@ -1207,7 +1416,7 @@ export class GameRenderer {
     const cfg = CAT_CONFIGS[p.activeCat];
 
     // --- 左上：主战角色头像框 + 血条 + 大招能量条 ---
-    ctx.fillStyle = 'rgba(26, 20, 18, 0.86)';
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(8, 6, 134, 38);
     ctx.strokeStyle = cfg.accentColor;
     ctx.lineWidth = 1;
@@ -1280,7 +1489,7 @@ export class GameRenderer {
     }
 
     // 离场伙伴徽章（[E] 切换援护）
-    ctx.fillStyle = 'rgba(26, 20, 18, 0.86)';
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(146, 6, 30, 38);
     ctx.strokeStyle = partnerVital.fainted ? '#4A3F3B' : p.swapCooldown <= 0 ? '#9CE288' : '#7A6E66';
     ctx.strokeRect(146.5, 6.5, 29, 37);
@@ -1311,13 +1520,14 @@ export class GameRenderer {
       'center',
     );
 
-    // --- 顶部中央偏左：波次与剩余敌人 ---
+    // --- 顶部中央偏左：波次、场景标签与剩余敌人 ---
     const remain = state.enemies.length + state.pendingSpawns.length;
-    ctx.fillStyle = 'rgba(26, 20, 18, 0.84)';
+    const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(180, 6, 74, 24);
-    ctx.strokeStyle = '#9C7B52';
+    ctx.strokeStyle = ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(180.5, 6.5, 73, 23);
-    drawOutlinedText(ctx, `WAVE ${state.wave}`, 217, 8, '#FFE59B', 8, 'center');
+    drawOutlinedText(ctx, `${themeShort} · W${state.wave}`, 217, 8, '#FFE59B', 7, 'center');
     drawOutlinedText(ctx, `剩余 ${remain}`, 217, 19, '#DCE2EA', 6, 'center');
 
     // 猫薄荷增益倒计时条（或子弹时间倒计时条）
@@ -1342,7 +1552,7 @@ export class GameRenderer {
     const synPct = Math.max(0, Math.min(1, p.synergy / p.maxSynergy));
     const synReady = synPct >= 1;
     const synBlink = Math.floor(state.time * 10) % 2 === 0;
-    ctx.fillStyle = 'rgba(26, 20, 22, 0.86)';
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(259, 6, 91, 24);
     ctx.strokeStyle = synReady ? (synBlink ? '#FFE97D' : '#9CEBFF') : '#8A7058';
     ctx.strokeRect(259.5, 6.5, 90, 23);
@@ -1390,7 +1600,7 @@ export class GameRenderer {
     }
 
     // --- 右上：分数、最高分、连击 ---
-    ctx.fillStyle = 'rgba(26, 20, 18, 0.86)';
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(354, 6, 118, 32);
     ctx.strokeStyle = '#8F7352';
     ctx.strokeRect(354.5, 6.5, 117, 31);

@@ -1,12 +1,23 @@
 /**
- * 预烘焙 480×270 客厅像素竞技场背景离屏 Canvas
- * 包含暖色条纹壁纸、窗外晴空与斜射阳光光斑、像素猫爪挂画、挂钟、橡木地板与编织地毯。
+ * 预烘焙 480×270 多主题竞技场像素背景离屏 Canvas
+ * 支持三套高精细像素风主题：
+ * - living（午后客厅）：奶杏条纹壁纸、阳光窗户、猫爪挂画、橡木地板与红陶地毯
+ * - balcony（暮光阳台）：Bayer 抖动晚霞渐变、城市剪影、铁艺护栏、盆栽、赤陶方砖与青灰户外垫
+ * - study（深夜书房）：深蓝护墙板、月夜格窗、满排精装书架、星图挂画、胡桃木地板与宝蓝金纹地毯
  */
 
 import { ARENA_DECOR } from '../game/arena';
-import { ARENA_BOUNDS, CANVAS_HEIGHT, CANVAS_WIDTH } from '../game/types';
+import { ARENA_BOUNDS, type ArenaThemeId, CANVAS_HEIGHT, CANVAS_WIDTH } from '../game/types';
 
-/** 确定性微弱像素噪点，营造温暖手工木纹感 */
+/** 4×4 Bayer 有序抖动阈值矩阵，用于天空与光影的细腻像素渐变 */
+const BAYER4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+] as const;
+
+/** 确定性微弱像素噪点，营造温暖手工木纹/陶砖肌理 */
 function hash2D(x: number, y: number): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   n = (n ^ (n >>> 13)) | 0;
@@ -27,27 +38,144 @@ function px(
   ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
 }
 
-/** 构建完整客厅背景离屏缓存 */
-export function buildArenaBackground(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_WIDTH;
-  canvas.height = CANVAS_HEIGHT;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+/** 绘制带 2×2/4×4 有序抖动的竖向像素渐变色带 */
+function drawDitheredSky(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  bands: readonly string[],
+): void {
+  const segCount = bands.length - 1;
+  for (let y = 0; y < h; y++) {
+    const t = (y / Math.max(1, h - 1)) * segCount;
+    const idx = Math.min(segCount - 1, Math.floor(t));
+    const frac = t - idx;
+    const c0 = bands[idx];
+    const c1 = bands[idx + 1];
+    for (let x = 0; x < w; x++) {
+      const thresh = BAYER4[y & 3][x & 3] / 16;
+      ctx.fillStyle = frac > thresh ? c1 : c0;
+      ctx.fillRect(x0 + x, y0 + y, 1, 1);
+    }
+  }
+}
 
-  // 1. 外框暗暖木墙边
+/** 绘制地板四周投影与真实边界暗线 */
+function drawArenaBorderOverlay(ctx: CanvasRenderingContext2D, frameDark: string, frameTrim: string): void {
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = `rgba(20, 14, 18, ${0.28 - i * 0.04})`;
+    ctx.fillRect(18, 64 + i, CANVAS_WIDTH - 36, 1);
+  }
+  px(ctx, 14, 60, 6, CANVAS_HEIGHT - 74, frameDark);
+  px(ctx, 20, 60, 2, CANVAS_HEIGHT - 74, frameTrim);
+  px(ctx, CANVAS_WIDTH - 20, 60, 6, CANVAS_HEIGHT - 74, frameDark);
+  px(ctx, CANVAS_WIDTH - 22, 60, 2, CANVAS_HEIGHT - 74, frameTrim);
+  px(ctx, 14, CANVAS_HEIGHT - 16, CANVAS_WIDTH - 28, 6, frameDark);
+  px(ctx, 14, CANVAS_HEIGHT - 18, CANVAS_WIDTH - 28, 2, frameTrim);
+
+  ctx.strokeStyle = 'rgba(24, 16, 18, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(
+    ARENA_BOUNDS.left - 0.5,
+    ARENA_BOUNDS.top - 0.5,
+    ARENA_BOUNDS.right - ARENA_BOUNDS.left + 1,
+    ARENA_BOUNDS.bottom - ARENA_BOUNDS.top + 1,
+  );
+}
+
+/** 绘制带两侧流苏与低对比纹样的客厅/阳台/书房中央地毯 */
+function drawThemedRug(
+  ctx: CanvasRenderingContext2D,
+  outerCol: string,
+  innerCol: string,
+  goldCol: string,
+  centerCol: string,
+  patternCol: string,
+  patternBaseCol: string,
+  fringeCol: string,
+  motif: 'paw' | 'wave' | 'star',
+): void {
+  const { rug } = ARENA_DECOR;
+  ctx.fillStyle = 'rgba(22, 14, 16, 0.25)';
+  ctx.fillRect(rug.x + 2, rug.y + 3, rug.w, rug.h);
+  for (let ry = rug.y + 4; ry < rug.y + rug.h - 4; ry += 5) {
+    px(ctx, rug.x - 4, ry, 4, 2, fringeCol);
+    px(ctx, rug.x + rug.w, ry, 4, 2, fringeCol);
+  }
+  px(ctx, rug.x, rug.y, rug.w, rug.h, outerCol);
+  px(ctx, rug.x + 2, rug.y + 2, rug.w - 4, rug.h - 4, innerCol);
+  px(ctx, rug.x + 6, rug.y + 6, rug.w - 12, rug.h - 12, goldCol);
+  px(ctx, rug.x + 9, rug.y + 9, rug.w - 18, rug.h - 18, centerCol);
+
+  for (let ry = rug.y + 12; ry < rug.y + rug.h - 12; ry++) {
+    for (let rx = rug.x + 12; rx < rug.x + rug.w - 12; rx++) {
+      const dx = Math.abs(((rx - rug.x) % 24) - 12);
+      const dy = Math.abs(((ry - rug.y) % 24) - 12);
+      if (motif === 'wave') {
+        const wave = ((rx - rug.x) + Math.floor(Math.sin((ry - rug.y) * 0.26) * 4)) % 18;
+        if (wave === 0 || wave === 1) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
+      } else if (motif === 'star') {
+        if ((dx === 0 && dy < 3) || (dy === 0 && dx < 3)) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
+      } else {
+        if (dx + dy === 8 || dx + dy === 9) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
+      }
+    }
+  }
+
+  // 中央低调主题徽记
+  const mx = rug.x + Math.floor(rug.w / 2);
+  const my = rug.y + Math.floor(rug.h / 2);
+  if (motif === 'star') {
+    // 鎏金罗盘星芒 + 中心暗宝蓝核
+    px(ctx, mx - 14, my - 1, 28, 3, goldCol);
+    px(ctx, mx - 1, my - 11, 3, 22, goldCol);
+    px(ctx, mx - 7, my - 6, 14, 12, goldCol);
+    px(ctx, mx - 5, my - 4, 10, 8, centerCol);
+    px(ctx, mx - 2, my - 2, 4, 4, goldCol);
+  } else if (motif === 'wave') {
+    // 落日与双海浪圆纹
+    px(ctx, mx - 9, my - 7, 18, 14, goldCol);
+    px(ctx, mx - 7, my - 5, 14, 10, '#C9705C');
+    px(ctx, mx - 9, my + 1, 18, 2, fringeCol);
+    px(ctx, mx - 7, my + 4, 14, 2, centerCol);
+    px(ctx, mx - 5, my - 3, 4, 2, '#F4C983');
+  } else {
+    px(ctx, mx - 8, my - 4, 16, 12, goldCol);
+    px(ctx, mx - 6, my - 2, 12, 8, innerCol);
+    px(ctx, mx - 11, my - 10, 4, 4, goldCol);
+    px(ctx, mx - 4, my - 14, 4, 4, goldCol);
+    px(ctx, mx + 2, my - 14, 4, 4, goldCol);
+    px(ctx, mx + 8, my - 10, 4, 4, goldCol);
+  }
+}
+
+/** 主题 1：午后客厅（保留标志性暖阳居家像素风） */
+function drawLivingBackground(ctx: CanvasRenderingContext2D): void {
   px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#2D201A');
 
-  // 2. 顶部壁纸区域（奶杏色竖条纹）
+  // 顶部奶杏竖条纹壁纸
   for (let x = 14; x < CANVAS_WIDTH - 14; x++) {
     const isStripe = Math.floor(x / 8) % 2 === 0;
     px(ctx, x, 6, 1, 40, isStripe ? '#EFE0C6' : '#E5D2B2');
   }
-  // 墙顶冠线
   px(ctx, 14, 4, CANVAS_WIDTH - 28, 3, '#A87D52');
   px(ctx, 14, 7, CANVAS_WIDTH - 28, 1, '#C99E70');
 
-  // 3. 墙裙与木质踢脚线
+  // 墙裙与木质踢脚线
   px(ctx, 14, 44, CANVAS_WIDTH - 28, 16, '#8B6240');
   px(ctx, 14, 44, CANVAS_WIDTH - 28, 2, '#B6885E');
   px(ctx, 14, 58, CANVAS_WIDTH - 28, 3, '#63432B');
@@ -57,46 +185,41 @@ export function buildArenaBackground(): HTMLCanvasElement {
     px(ctx, x, 48, 20, 1, '#9E734E');
   }
 
-  // 4. 左侧阳光窗户（动态白云与窗框十字格在渲染层叠绘，便于白云平滑穿越玻璃）
+  // 左侧阳光窗户（动态白云与窗框十字格在渲染层叠绘）
   const wx = 86;
   const wy = 10;
   px(ctx, wx - 3, wy - 2, 66, 36, '#6E4B30');
   px(ctx, wx, wy, 60, 30, '#8AD4F5');
   px(ctx, wx, wy + 12, 60, 18, '#B8ECFA');
-  // 窗台底托
   px(ctx, wx - 5, wy + 30, 70, 4, '#D9C0A0');
   px(ctx, wx - 5, wy + 33, 70, 2, '#8F6A47');
-  // 窗帘两侧（柔和鼠尾草绿）
   px(ctx, wx - 8, wy - 2, 9, 34, '#6A8F73');
   px(ctx, wx - 5, wy - 2, 3, 34, '#84AB8B');
   px(ctx, wx + 59, wy - 2, 9, 34, '#6A8F73');
   px(ctx, wx + 62, wy - 2, 3, 34, '#84AB8B');
 
-  // 5. 中右方像素猫爪挂画与小壁钟
+  // 中右方像素猫爪挂画与挂钟表盘
   const fx = 286;
   const fy = 12;
   px(ctx, fx - 2, fy - 2, 34, 26, '#5A3A24');
   px(ctx, fx, fy, 30, 22, '#F8F0E0');
   px(ctx, fx + 2, fy + 2, 26, 18, '#B98C6A');
-  // 小猫爪印像素
   px(ctx, fx + 12, fy + 11, 6, 5, '#FAF5EC');
   px(ctx, fx + 9, fy + 8, 2, 2, '#FAF5EC');
   px(ctx, fx + 12, fy + 6, 2, 2, '#FAF5EC');
   px(ctx, fx + 16, fy + 6, 2, 2, '#FAF5EC');
   px(ctx, fx + 19, fy + 8, 2, 2, '#FAF5EC');
 
-  // 小猫挂钟表盘（动态指针在渲染层按时间实时绘制）
   const cx = 362;
   const cy = 24;
   px(ctx, cx - 9, cy - 9, 18, 18, '#5C3B24');
   px(ctx, cx - 7, cy - 7, 14, 14, '#FAF5EC');
-  // 四个整点刻度
   px(ctx, cx, cy - 6, 1, 1, '#9A7C5E');
   px(ctx, cx, cy + 5, 1, 1, '#9A7C5E');
   px(ctx, cx - 6, cy, 1, 1, '#9A7C5E');
   px(ctx, cx + 5, cy, 1, 1, '#9A7C5E');
 
-  // 6. 客厅暖橡木地板拼接瓦片
+  // 暖橡木地板
   const plankH = 12;
   const floorPalette = ['#C89A68', '#C0915F', '#CE9F6E', '#BA8B59'];
   for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
@@ -107,69 +230,18 @@ export function buildArenaBackground(): HTMLCanvasElement {
       const col = Math.floor((x + offset) / 52);
       const localX = (x + offset) % 52;
       let color = floorPalette[(row * 7 + col * 3) % floorPalette.length];
-      if (localY === 0) {
-        color = '#9E7144';
-      } else if (localY === 1 && localX > 1 && localX < 50) {
-        color = '#DAB07E';
-      } else if (localX === 0) {
-        color = '#94683D';
-      } else if (localY % 4 === 2 && hash2D(x >> 2, y) > 0.72) {
-        color = '#B08050';
-      }
+      if (localY === 0) color = '#9E7144';
+      else if (localY === 1 && localX > 1 && localX < 50) color = '#DAB07E';
+      else if (localX === 0) color = '#94683D';
+      else if (localY % 4 === 2 && hash2D(x >> 2, y) > 0.72) color = '#B08050';
       px(ctx, x, y, 1, 1, color);
     }
   }
 
-  // 7. 地板边缘投影与两侧木框压边
-  for (let i = 0; i < 6; i++) {
-    ctx.fillStyle = `rgba(38, 22, 12, ${0.26 - i * 0.04})`;
-    ctx.fillRect(18, 64 + i, CANVAS_WIDTH - 36, 1);
-  }
-  px(ctx, 14, 60, 6, CANVAS_HEIGHT - 74, '#4E3422');
-  px(ctx, 20, 60, 2, CANVAS_HEIGHT - 74, '#7D5838');
-  px(ctx, CANVAS_WIDTH - 20, 60, 6, CANVAS_HEIGHT - 74, '#4E3422');
-  px(ctx, CANVAS_WIDTH - 22, 60, 2, CANVAS_HEIGHT - 74, '#7D5838');
-  px(ctx, 14, CANVAS_HEIGHT - 16, CANVAS_WIDTH - 28, 6, '#4E3422');
-  px(ctx, 14, CANVAS_HEIGHT - 18, CANVAS_WIDTH - 28, 2, '#7D5838');
+  drawArenaBorderOverlay(ctx, '#4E3422', '#7D5838');
+  drawThemedRug(ctx, '#914338', '#B55B4B', '#E2C084', '#A94F41', '#C46C59', '#9E4639', '#EFE2C9', 'paw');
 
-  // 8. 编织客厅地毯（中央战斗视觉焦点）
-  const { rug } = ARENA_DECOR;
-  // 轻微投影
-  ctx.fillStyle = 'rgba(42, 26, 16, 0.22)';
-  ctx.fillRect(rug.x + 2, rug.y + 3, rug.w, rug.h);
-  // 流苏边
-  for (let ry = rug.y + 4; ry < rug.y + rug.h - 4; ry += 5) {
-    px(ctx, rug.x - 4, ry, 4, 2, '#EFE2C9');
-    px(ctx, rug.x + rug.w, ry, 4, 2, '#EFE2C9');
-  }
-  // 外框红陶与金线
-  px(ctx, rug.x, rug.y, rug.w, rug.h, '#914338');
-  px(ctx, rug.x + 2, rug.y + 2, rug.w - 4, rug.h - 4, '#B55B4B');
-  px(ctx, rug.x + 6, rug.y + 6, rug.w - 12, rug.h - 12, '#E2C084');
-  px(ctx, rug.x + 9, rug.y + 9, rug.w - 18, rug.h - 18, '#A94F41');
-  // 织纹菱形点缀（低对比度不抢角色视线）
-  for (let ry = rug.y + 12; ry < rug.y + rug.h - 12; ry++) {
-    for (let rx = rug.x + 12; rx < rug.x + rug.w - 12; rx++) {
-      const dx = Math.abs(((rx - rug.x) % 24) - 12);
-      const dy = Math.abs(((ry - rug.y) % 24) - 12);
-      if (dx + dy === 8 || dx + dy === 9) {
-        px(ctx, rx, ry, 1, 1, '#C46C59');
-      } else if ((rx + ry) % 4 === 0) {
-        px(ctx, rx, ry, 1, 1, '#9E4639');
-      }
-    }
-  }
-  // 中央低调喵星徽记
-  const mx = rug.x + Math.floor(rug.w / 2);
-  const my = rug.y + Math.floor(rug.h / 2);
-  px(ctx, mx - 8, my - 4, 16, 12, '#D9B173');
-  px(ctx, mx - 6, my - 2, 12, 8, '#B86250');
-  px(ctx, mx - 11, my - 10, 4, 4, '#D9B173');
-  px(ctx, mx - 4, my - 14, 4, 4, '#D9B173');
-  px(ctx, mx + 2, my - 14, 4, 4, '#D9B173');
-  px(ctx, mx + 8, my - 10, 4, 4, '#D9B173');
-
-  // 9. 斜射阳光光斑（柔和透明暖金层，增加空间通透感）
+  // 斜射阳光光斑
   ctx.save();
   ctx.fillStyle = 'rgba(255, 240, 196, 0.13)';
   ctx.beginPath();
@@ -189,16 +261,329 @@ export function buildArenaBackground(): HTMLCanvasElement {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+}
 
-  // 10. 角落微弱暗角指示竞技场真实边界
-  ctx.strokeStyle = 'rgba(42, 24, 14, 0.25)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(
-    ARENA_BOUNDS.left - 0.5,
-    ARENA_BOUNDS.top - 0.5,
-    ARENA_BOUNDS.right - ARENA_BOUNDS.left + 1,
-    ARENA_BOUNDS.bottom - ARENA_BOUNDS.top + 1,
-  );
+/** 主题 2：暮光阳台（晚霞渐变、屋顶剪影、铁艺护栏、赤陶砖与青灰户外垫） */
+function drawBalconyBackground(ctx: CanvasRenderingContext2D): void {
+  px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#241824');
+
+  // 1. 开放式晚霞天空（4×4 Bayer 有序抖动）
+  drawDitheredSky(ctx, 14, 6, CANVAS_WIDTH - 28, 38, [
+    '#2F2854',
+    '#5D3D6A',
+    '#A4536A',
+    '#DB7D5E',
+    '#F5B472',
+  ]);
+
+  // 落日余晖圆盘（柔和双层像素太阳）
+  const sunX = 114;
+  const sunY = 34;
+  ctx.fillStyle = 'rgba(255, 214, 138, 0.28)';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 17, 0, Math.PI * 2);
+  ctx.fill();
+  px(ctx, sunX - 10, sunY - 6, 20, 12, '#FFE08A');
+  px(ctx, sunX - 8, sunY - 8, 16, 16, '#FFE08A');
+  px(ctx, sunX - 6, sunY - 6, 12, 12, '#FFF3C4');
+
+  // 2. 远处屋顶与树梢剪影 + 暖黄灯火小窗
+  const skyline = [
+    { x: 14, w: 34, h: 14 },
+    { x: 48, w: 22, h: 10 },
+    { x: 70, w: 26, h: 7 },
+    { x: 142, w: 30, h: 11 },
+    { x: 172, w: 22, h: 17 },
+    { x: 194, w: 38, h: 9 },
+    { x: 232, w: 28, h: 14 },
+    { x: 260, w: 46, h: 8 },
+    { x: 306, w: 26, h: 16 },
+    { x: 332, w: 36, h: 11 },
+    { x: 368, w: 24, h: 19 },
+    { x: 392, w: 34, h: 12 },
+    { x: 426, w: 40, h: 15 },
+  ];
+  for (const b of skyline) {
+    px(ctx, b.x, 44 - b.h, b.w, b.h, '#3A2842');
+    px(ctx, b.x, 44 - b.h, b.w, 1, '#6C4359');
+    for (let wy = 44 - b.h + 3; wy < 42; wy += 3) {
+      for (let wx = b.x + 3; wx < b.x + b.w - 4; wx += 5) {
+        if (hash2D(wx, wy) > 0.5) {
+          px(ctx, wx, wy, 2, 2, wy >= 38 ? '#FFE8A0' : '#FFD37A');
+        }
+      }
+    }
+  }
+  // 小型屋顶尖顶与松树剪影点缀
+  px(ctx, 180, 23, 6, 4, '#3A2842');
+  px(ctx, 182, 20, 2, 3, '#3A2842');
+  px(ctx, 377, 21, 6, 4, '#3A2842');
+  px(ctx, 379, 17, 2, 4, '#3A2842');
+
+  // 3. 阳台石质矮墙与深青铁艺护栏（位于可走边界上方 y=42..64）
+  px(ctx, 14, 42, CANVAS_WIDTH - 28, 3, '#4B5B66');
+  px(ctx, 14, 42, CANVAS_WIDTH - 28, 1, '#849BA3');
+  for (let x = 22; x < CANVAS_WIDTH - 22; x += 12) {
+    px(ctx, x, 45, 2, 13, '#323E48');
+    // 铁艺菱形花纹
+    if (x + 6 < CANVAS_WIDTH - 22) {
+      px(ctx, x + 5, 49, 2, 2, '#536873');
+      px(ctx, x + 4, 51, 1, 2, '#41525C');
+      px(ctx, x + 7, 51, 1, 2, '#41525C');
+      px(ctx, x + 5, 53, 2, 2, '#536873');
+    }
+  }
+  // 下缘石墩台基
+  px(ctx, 14, 57, CANVAS_WIDTH - 28, 4, '#7E6568');
+  px(ctx, 14, 57, CANVAS_WIDTH - 28, 1, '#A68884');
+  px(ctx, 14, 61, CANVAS_WIDTH - 28, 3, '#4C363C');
+
+  // 两侧石柱与赤陶花盆绿植
+  for (const pillarX of [14, CANVAS_WIDTH - 32]) {
+    px(ctx, pillarX, 12, 18, 52, '#6A535B');
+    px(ctx, pillarX + 2, 14, 14, 46, '#7E656B');
+    px(ctx, pillarX - 1, 10, 20, 4, '#9E8281');
+    px(ctx, pillarX, 14, 3, 46, '#9B7F80');
+  }
+  for (const potX of [36, 426]) {
+    // 陶土花盆
+    px(ctx, potX + 2, 50, 14, 10, '#B05D46');
+    px(ctx, potX, 48, 18, 3, '#C97257');
+    px(ctx, potX + 2, 50, 3, 9, '#D88A6F');
+    px(ctx, potX + 12, 50, 4, 9, '#7E3D2E');
+    // 龟背竹/蕨类叶片（4 层绿阶）
+    px(ctx, potX + 4, 38, 10, 10, '#2F5C44');
+    px(ctx, potX + 1, 41, 6, 5, '#467D58');
+    px(ctx, potX + 11, 40, 6, 6, '#467D58');
+    px(ctx, potX + 5, 34, 8, 6, '#5D9B66');
+    px(ctx, potX + 6, 35, 3, 2, '#8CC47E');
+    px(ctx, potX + 12, 41, 2, 2, '#7AB372');
+  }
+
+  // 4. 悬挂串灯电线（发光暖灯泡在渲染层按相位闪烁）
+  ctx.fillStyle = '#2B222F';
+  for (let x = 28; x <= CANVAS_WIDTH - 28; x++) {
+    const t = ((x - 28) % 106) / 106;
+    const sag = Math.sin(t * Math.PI) * 10;
+    ctx.fillRect(x, Math.round(9 + sag), 1, 1);
+  }
+
+  // 5. 地中海风赤陶方砖地板
+  const tileW = 24;
+  const tileH = 16;
+  const tilePalette = ['#B56D54', '#AA634B', '#BD765B', '#A05B45'];
+  for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
+    const row = Math.floor((y - 64) / tileH);
+    const localY = (y - 64) % tileH;
+    const offset = (row % 2) * 12;
+    for (let x = 18; x < CANVAS_WIDTH - 18; x++) {
+      const col = Math.floor((x + offset) / tileW);
+      const localX = (x + offset) % tileW;
+      let color = tilePalette[(row * 5 + col * 3) % tilePalette.length];
+      if (localY === 0 || localX === 0) color = '#6E3E34';
+      else if (localY === 1 && localX > 1 && localX < tileW - 1) color = '#D1896A';
+      else if (localX === 1 && localY > 1) color = '#C47B5E';
+      else if (hash2D(x, y) > 0.94) color = '#94523E';
+      px(ctx, x, y, 1, 1, color);
+    }
+  }
+
+  drawArenaBorderOverlay(ctx, '#47303C', '#7D5B63');
+  // 冷青灰户外编织垫：与暖橙砖面互补，令银猫 Haru 和金猫 Chuyi 双双极度显眼
+  drawThemedRug(ctx, '#2C515C', '#3F6F7A', '#EED3A1', '#35606B', '#4F8996', '#2D525C', '#F2E5CE', 'wave');
+
+  // 6. 暮光斜射晚霞光柱（暖杏玫瑰柔和色）
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 188, 128, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(76, 64);
+  ctx.lineTo(156, 64);
+  ctx.lineTo(240, 198);
+  ctx.lineTo(118, 198);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 224, 168, 0.08)';
+  ctx.beginPath();
+  ctx.moveTo(96, 64);
+  ctx.lineTo(136, 64);
+  ctx.lineTo(192, 162);
+  ctx.lineTo(134, 162);
+  ctx.closePath();
+  ctx.fill();
+
+  // 栏杆上方串灯投映在赤陶砖北缘的柔和暖橙光晕
+  for (const gx of [70, 174, 278, 382]) {
+    const glow = ctx.createRadialGradient(gx, 66, 2, gx, 74, 34);
+    glow.addColorStop(0, 'rgba(255, 214, 128, 0.17)');
+    glow.addColorStop(1, 'rgba(255, 180, 110, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(gx - 34, 62, 68, 42);
+  }
+  ctx.restore();
+}
+
+/** 绘制书架单排精细像素精装书脊 */
+function drawBookRow(ctx: CanvasRenderingContext2D, x0: number, yBottom: number, width: number, seed: number): void {
+  const bookColors = ['#8F3F49', '#3E6E58', '#3E5A82', '#B5884B', '#CBBBA0', '#6E4C78', '#99583D', '#4A7B80'];
+  let x = x0;
+  let i = 0;
+  while (x < x0 + width - 4) {
+    const hHash = hash2D(x + seed, yBottom);
+    const w = hHash > 0.72 ? 5 : 4;
+    const h = 8 + Math.floor(hash2D(x, seed * 3) * 5);
+    if (hash2D(i * 11, seed) > 0.88 && x + w < x0 + width - 5) {
+      // 偶留空隙增加呼吸感
+      x += 4;
+      i++;
+      continue;
+    }
+    const base = bookColors[(i * 3 + seed) % bookColors.length];
+    px(ctx, x, yBottom - h, w, h, base);
+    px(ctx, x, yBottom - h, 1, h, 'rgba(255, 248, 228, 0.22)');
+    px(ctx, x + w - 1, yBottom - h, 1, h, 'rgba(12, 10, 18, 0.35)');
+    // 金箔书脊细条纹
+    px(ctx, x + 1, yBottom - h + 2, w - 2, 1, '#E0C07A');
+    if (h >= 11) {
+      px(ctx, x + 1, yBottom - 3, w - 2, 1, '#E0C07A');
+    }
+    x += w + 1;
+    i++;
+  }
+}
+
+/** 主题 3：深夜书房（星月拱窗、精装书架、星图挂画、胡桃木地板与宝蓝金纹地毯） */
+function drawStudyBackground(ctx: CanvasRenderingContext2D): void {
+  px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#12111D');
+
+  // 1. 深海蓝暗纹护墙壁纸
+  for (let x = 14; x < CANVAS_WIDTH - 14; x++) {
+    const isStripe = Math.floor(x / 10) % 2 === 0;
+    px(ctx, x, 6, 1, 40, isStripe ? '#202E44' : '#1B273B');
+  }
+  px(ctx, 14, 4, CANVAS_WIDTH - 28, 3, '#5E3D2D');
+  px(ctx, 14, 7, CANVAS_WIDTH - 28, 1, '#855A42');
+
+  // 胡桃木墙裙与踢脚线
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 16, '#462E24');
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 2, '#6E4A39');
+  px(ctx, 14, 58, CANVAS_WIDTH - 28, 3, '#2E1E17');
+  px(ctx, 14, 61, CANVAS_WIDTH - 28, 3, '#1B120E');
+  for (let x = 22; x < CANVAS_WIDTH - 22; x += 28) {
+    px(ctx, x, 48, 20, 8, '#3B261E');
+    px(ctx, x, 48, 20, 1, '#5B3D2F');
+  }
+
+  // 2. 左侧月夜书房大窗（动态满月、繁星与流星在渲染层叠绘）
+  const wx = 78;
+  const wy = 10;
+  px(ctx, wx - 4, wy - 2, 74, 36, '#3D281E');
+  drawDitheredSky(ctx, wx, wy, 66, 30, ['#0E142B', '#18244A', '#26396B']);
+  // 窗台与书堆
+  px(ctx, wx - 6, wy + 30, 78, 4, '#6E4B39');
+  px(ctx, wx - 6, wy + 33, 78, 2, '#3D281E');
+  px(ctx, wx + 4, wy + 27, 11, 3, '#8F3F49');
+  px(ctx, wx + 6, wy + 24, 9, 3, '#3E6E58');
+  // 深藏蓝绒布窗帘
+  px(ctx, wx - 9, wy - 2, 10, 34, '#2A3A5E');
+  px(ctx, wx - 6, wy - 2, 3, 34, '#3D5382');
+  px(ctx, wx + 65, wy - 2, 10, 34, '#2A3A5E');
+  px(ctx, wx + 68, wy - 2, 3, 34, '#3D5382');
+
+  // 3. 中央星图挂画（月亮与北斗小猫星座）
+  const cx = 286;
+  const cy = 12;
+  px(ctx, cx - 2, cy - 2, 32, 28, '#5C3C28');
+  px(ctx, cx, cy, 28, 24, '#C8A052');
+  px(ctx, cx + 2, cy + 2, 24, 20, '#16223D');
+  // 金色小星座连线
+  px(ctx, cx + 6, cy + 14, 1, 1, '#FFE89E');
+  px(ctx, cx + 11, cy + 11, 1, 1, '#FFE89E');
+  px(ctx, cx + 16, cy + 12, 1, 1, '#FFE89E');
+  px(ctx, cx + 20, cy + 7, 1, 1, '#FFE89E');
+  px(ctx, cx + 8, cy + 6, 3, 3, '#FFE89E');
+  px(ctx, cx + 9, cy + 6, 2, 2, '#16223D');
+
+  // 4. 两侧红木书架（精装彩脊书排）
+  for (const shelf of [
+    { x: 176, w: 96, seed: 3 },
+    { x: 326, w: 108, seed: 9 },
+  ]) {
+    px(ctx, shelf.x - 2, 9, shelf.w + 4, 37, '#2C1B14');
+    px(ctx, shelf.x, 11, shelf.w, 33, '#3D261C');
+    // 上下隔板背景凹槽
+    px(ctx, shelf.x + 2, 13, shelf.w - 4, 13, '#1F1412');
+    px(ctx, shelf.x + 2, 29, shelf.w - 4, 13, '#1F1412');
+    drawBookRow(ctx, shelf.x + 4, 26, shelf.w - 8, shelf.seed);
+    drawBookRow(ctx, shelf.x + 4, 42, shelf.w - 8, shelf.seed + 5);
+    // 横隔板高光边缘
+    px(ctx, shelf.x, 26, shelf.w, 2, '#6A4636');
+    px(ctx, shelf.x, 42, shelf.w, 2, '#6A4636');
+  }
+
+  // 右侧复古黄铜壁灯座（温暖呼吸光晕在渲染层叠绘）
+  px(ctx, 444, 21, 6, 10, '#8A6332');
+  px(ctx, 442, 18, 10, 5, '#D4A553');
+  px(ctx, 444, 23, 6, 3, '#FFE89E');
+
+  // 5. 深胡桃木地板（保留中暗明度，确保敌人与红线预警绝不淹没）
+  const plankH = 12;
+  const floorPalette = ['#544033', '#4B382C', '#5C4638', '#443328'];
+  for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
+    const row = Math.floor((y - 64) / plankH);
+    const localY = (y - 64) % plankH;
+    const offset = (row % 2) * 28;
+    for (let x = 18; x < CANVAS_WIDTH - 18; x++) {
+      const col = Math.floor((x + offset) / 56);
+      const localX = (x + offset) % 56;
+      let color = floorPalette[(row * 7 + col * 3) % floorPalette.length];
+      if (localY === 0) color = '#2E2119';
+      else if (localY === 1 && localX > 1 && localX < 54) color = '#6E5544';
+      else if (localX === 0) color = '#291D16';
+      else if (localY % 4 === 2 && hash2D(x >> 2, y) > 0.72) color = '#3C2C23';
+      px(ctx, x, y, 1, 1, color);
+    }
+  }
+
+  drawArenaBorderOverlay(ctx, '#261A16', '#563D31');
+  // 宝蓝鎏金星纹地毯
+  drawThemedRug(ctx, '#1E2D4D', '#2C4270', '#CCA354', '#24355C', '#3F5D94', '#1E2D4D', '#E8D6B0', 'star');
+
+  // 6. 冷银月光斜照 + 右侧黄铜壁灯暖金光晕（绝美冷暖对比）
+  ctx.save();
+  ctx.fillStyle = 'rgba(170, 208, 255, 0.13)';
+  ctx.beginPath();
+  ctx.moveTo(wx, 64);
+  ctx.lineTo(wx + 66, 64);
+  ctx.lineTo(wx + 138, 192);
+  ctx.lineTo(wx + 48, 192);
+  ctx.closePath();
+  ctx.fill();
+
+  const lampGrad = ctx.createRadialGradient(444, 48, 8, 422, 98, 126);
+  lampGrad.addColorStop(0, 'rgba(255, 214, 128, 0.28)');
+  lampGrad.addColorStop(0.45, 'rgba(255, 198, 108, 0.14)');
+  lampGrad.addColorStop(1, 'rgba(255, 190, 90, 0)');
+  ctx.fillStyle = lampGrad;
+  ctx.fillRect(280, 4, 190, 210);
+  ctx.restore();
+}
+
+/** 根据主题构建完整背景离屏缓存 */
+export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = CANVAS_WIDTH;
+  canvas.height = CANVAS_HEIGHT;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  if (theme === 'balcony') {
+    drawBalconyBackground(ctx);
+  } else if (theme === 'study') {
+    drawStudyBackground(ctx);
+  } else {
+    drawLivingBackground(ctx);
+  }
 
   return canvas;
 }

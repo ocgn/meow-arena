@@ -9,10 +9,13 @@
 
 import {
   ARENA_DECOR,
+  ARENA_THEMES,
   buildWaveQueue,
   createInitialObstacles,
   ENEMY_TEMPLATES,
+  getThemeForWave,
   replenishBoxes,
+  THEME_TRANSITION_DURATION,
 } from './arena';
 import {
   BENCH_REGEN_PER_SEC,
@@ -40,6 +43,7 @@ import {
 import { nextRand, randRange } from './rng';
 import {
   ARENA_BOUNDS,
+  type ArenaThemeId,
   type AudioEventType,
   type CatId,
   type DecorYarnBall,
@@ -193,6 +197,9 @@ export function createGameState(
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
+    selectedStartTheme: 'living',
+    arenaTheme: 'living',
+    themeTransitionTimer: 0,
     time: 0,
     player: createInitialPlayer('haru'),
     enemies: [],
@@ -277,10 +284,20 @@ export function selectStartCat(state: GameState, catId: CatId): void {
   emitAudio(state, 'select', 0.85);
 }
 
+/** 选择初始开局场景主题（标题界面实时预览背景） */
+export function selectStartTheme(state: GameState, themeId: ArenaThemeId): void {
+  state.selectedStartTheme = themeId;
+  state.arenaTheme = themeId;
+  state.themeTransitionTimer = 0;
+  emitAudio(state, 'select', 0.78);
+}
+
 /** 正式开始一局新游戏 */
 export function startNewGame(state: GameState, catId?: CatId): void {
   const chosen = catId ?? state.selectedStartCat;
   state.selectedStartCat = chosen;
+  state.arenaTheme = state.selectedStartTheme;
+  state.themeTransitionTimer = 0;
   state.phase = 'playing';
   state.time = 0;
   state.nextEntityId = 1;
@@ -309,7 +326,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
-  state.bannerText = 'WAVE 1';
+  state.bannerText = `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
   state.bannerTimer = 1.15;
   state.eliteBannerShownWave = 0;
   state.upgrades = createEmptyUpgrades();
@@ -332,6 +349,8 @@ export function togglePause(state: GameState): void {
 /** 回到标题/选角画面 */
 export function returnToTitle(state: GameState): void {
   state.phase = 'title';
+  state.arenaTheme = state.selectedStartTheme;
+  state.themeTransitionTimer = 0;
   state.enemies = [];
   state.enemyOrbs = [];
   state.projectiles = [];
@@ -2872,7 +2891,7 @@ function updateDecorBall(state: GameState, dt: number): void {
   }
 }
 
-/** 正式开始下一波并自动补充护盾与纸箱 */
+/** 正式开始下一波并自动补充护盾、纸箱与检测场景主题切换 */
 function beginNextWave(state: GameState): void {
   state.wave += 1;
   if (state.wave % 2 === 1) {
@@ -2882,11 +2901,26 @@ function beginNextWave(state: GameState): void {
   const mods = computeUpgradeMods(state.upgrades);
   state.player.shieldCharges = mods.maxShields;
 
+  // 每 5 波自动切换场景主题（午后客厅 → 暮光阳台 → 深夜书房 循环）
+  const nextTheme = getThemeForWave(state.wave, state.selectedStartTheme);
+  const themeChanged = nextTheme !== state.arenaTheme;
+  if (themeChanged) {
+    state.arenaTheme = nextTheme;
+    state.themeTransitionTimer = THEME_TRANSITION_DURATION;
+    emitAudio(state, 'scene_shift', 1);
+  }
+
   state.pendingSpawns = buildWaveQueue(state.wave);
   state.waveState = 'intro';
   state.waveTimer = 1.05;
-  state.bannerText = state.wave % 5 === 0 ? `BOSS WAVE ${state.wave}!` : `WAVE ${state.wave}`;
-  state.bannerTimer = 1.25;
+  const themeName = ARENA_THEMES[nextTheme].name;
+  state.bannerText =
+    state.wave % 5 === 0
+      ? `BOSS WAVE ${state.wave}!`
+      : themeChanged
+        ? `${themeName} · WAVE ${state.wave}`
+        : `WAVE ${state.wave}`;
+  state.bannerTimer = themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
 }
 
@@ -3007,6 +3041,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   if (state.shakeTimer <= 0) state.shakeMagnitude = 0;
   state.ultSpotlightTimer = Math.max(0, state.ultSpotlightTimer - dt);
   state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - dt);
+  state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
 
   if (state.comboTimer > 0) {

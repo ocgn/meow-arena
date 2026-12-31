@@ -21,6 +21,9 @@ export type CatId = 'haru' | 'chuyi';
 /** 游戏宏观状态 */
 export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
 
+/** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房） */
+export type ArenaThemeId = 'living' | 'balcony' | 'study';
+
 /** 肉鸽强化词条标识 */
 export type UpgradeId =
   | 'sharp_claws'
@@ -423,7 +426,8 @@ export type AudioEventType =
   | 'boss_phase2'
   | 'boss_slam'
   | 'boss_laser'
-  | 'boss_ko';
+  | 'boss_ko'
+  | 'scene_shift';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -460,6 +464,12 @@ export interface HighScoreData {
 export interface GameState {
   phase: GamePhase;
   selectedStartCat: CatId;
+  /** 玩家在选角界面预选的开局场景主题 */
+  selectedStartTheme: ArenaThemeId;
+  /** 当前战斗激活的场景主题 */
+  arenaTheme: ArenaThemeId;
+  /** 场景主题切换幕布过渡计时器（秒） */
+  themeTransitionTimer: number;
   time: number;
   player: PlayerState;
   enemies: Enemy[];
