@@ -379,6 +379,188 @@ body {
   color: #b7a48e;
 }
 
+/* Boss 图鉴按钮与弹窗样式 */
+.codex-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe399;
+  background: #3a2335;
+  border: 2px solid #9d68b8;
+  cursor: pointer;
+}
+
+.codex-btn:hover {
+  background: #4e2f48;
+  border-color: #d4a6ff;
+}
+
+.codex-btn.mastered {
+  background: #4d3817;
+  border-color: #f5c956;
+  color: #fff5bf;
+}
+
+.codex-panel {
+  width: min(92%, 700px);
+  max-height: 92%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.codex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.codex-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: rgba(32, 24, 34, 0.94);
+  border: 3px solid #4d3b31;
+}
+
+.codex-card.locked {
+  background: rgba(28, 22, 22, 0.88);
+}
+
+.codex-icon-box {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #17121b;
+  border: 2px solid #483a54;
+}
+
+.codex-icon {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.codex-icon.silhouette {
+  filter: brightness(0.18) saturate(0);
+}
+
+.codex-q {
+  position: absolute;
+  font-size: 20px;
+  font-weight: 800;
+  color: #cbbbe0;
+  text-shadow: 2px 2px 0 #120c18;
+}
+
+.codex-crown {
+  position: absolute;
+  bottom: -7px;
+  background: #f0b849;
+  color: #1e130c;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0 5px;
+  border: 1px solid #2b1a10;
+  white-space: nowrap;
+}
+
+.codex-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+
+.codex-name-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.codex-name-row strong {
+  font-size: 14px;
+}
+
+.codex-meta {
+  font-size: 10px;
+  color: #c6b6a6;
+}
+
+.codex-desc {
+  font-size: 11px;
+  color: #e4d8c8;
+  line-height: 1.3;
+}
+
+.codex-desc strong {
+  color: #ffe285;
+}
+
+.codex-reward {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #b7a89a;
+  padding: 3px 6px;
+  background: rgba(18, 14, 20, 0.72);
+  border: 1px solid #4d3e34;
+}
+
+.codex-reward.active {
+  color: #fff2c2;
+  border-color: #c99b59;
+}
+
+.codex-reward em,
+.codex-mastery em {
+  font-style: normal;
+  font-weight: 800;
+  margin-left: 6px;
+  font-size: 10px;
+  color: #9e8f80;
+}
+
+.codex-reward.active em,
+.codex-mastery.active em {
+  color: #82f09a;
+}
+
+.codex-mastery {
+  font-size: 11px;
+  text-align: center;
+  padding: 6px 10px;
+  background: rgba(34, 26, 20, 0.9);
+  border: 2px dashed #6b523e;
+  color: #d6c8b6;
+}
+
+.codex-mastery.active {
+  border-style: solid;
+  border-color: #f5c956;
+  background: rgba(66, 48, 22, 0.92);
+  color: #fff5c2;
+}
+
+.unlock-banner {
+  font-size: 11px;
+  font-weight: 800;
+  color: #1f140d;
+  background: #ffe07d;
+  border: 2px solid #9c6822;
+  padding: 4px 8px;
+}
+
 .record-bar {
   display: flex;
   gap: 14px;

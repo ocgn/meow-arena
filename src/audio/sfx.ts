@@ -281,6 +281,18 @@ export class RetroAudio {
         this.tone('triangle', 659, 784, 0.14, 0.08 * g, 0.34);
         this.tone('triangle', 784, 1046, 0.32, 0.09 * g, 0.48);
         break;
+      case 'boss_suction':
+        // 雷霆魔像旋风吸尘低沉负压嗡鸣
+        this.tone('sawtooth', 96, 178, 0.42, 0.08 * g);
+        this.tone('triangle', 142, 82, 0.56, 0.07 * g, 0.14);
+        this.tone('sine', 210, 120, 0.48, 0.05 * g, 0.32);
+        break;
+      case 'boss_thunder':
+        // 雷霆落雷阵噼啪爆裂惊雷
+        this.tone('sawtooth', 1280, 160, 0.18, 0.11 * g);
+        this.tone('square', 420, 58, 0.32, 0.1 * g, 0.02);
+        this.tone('sawtooth', 120, 34, 0.36, 0.12 * g, 0.06);
+        break;
       case 'scene_shift':
         // 场景主题切换柔和四连上行芯片琶音
         this.tone('triangle', 392, 494, 0.14, 0.06 * g);

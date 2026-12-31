@@ -21,7 +21,13 @@ import {
   togglePause,
 } from './game/simulation';
 import {
+  BOSS_CODEX_ORDER,
+  createEmptyBossCodex,
+  normalizeBossCodex,
+} from './game/codex';
+import {
   type ArenaThemeId,
+  type BossCodexData,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatId,
@@ -34,7 +40,33 @@ import { GameRenderer } from './render/renderer';
 import { UiOverlay } from './ui/overlay';
 
 const STORAGE_KEY = 'meow-arena-highscore-v1';
+const CODEX_STORAGE_KEY = 'meow-arena-boss-codex-v1';
 const FIXED_DT = 1 / 60;
+
+/** 读取本地 Boss 图鉴记录 */
+function loadBossCodex(): BossCodexData {
+  try {
+    const raw = window.localStorage.getItem(CODEX_STORAGE_KEY);
+    if (!raw) return createEmptyBossCodex();
+    return normalizeBossCodex(JSON.parse(raw) as Partial<BossCodexData>);
+  } catch {
+    return createEmptyBossCodex();
+  }
+}
+
+/** 写入本地 Boss 图鉴记录 */
+function saveBossCodex(codex: BossCodexData): void {
+  try {
+    window.localStorage.setItem(CODEX_STORAGE_KEY, JSON.stringify(codex));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
+/** 计算图鉴击破总次数（用于检测变更触发落盘） */
+function getCodexTotalKills(codex: BossCodexData): number {
+  return BOSS_CODEX_ORDER.reduce((sum, id) => sum + (codex[id]?.kills ?? 0), 0);
+}
 
 /** 读取本地最高分记录 */
 function loadHighScore(): HighScoreData {
@@ -71,11 +103,12 @@ async function bootstrap(): Promise<void> {
   const assets = await loadSpriteAssets();
   const audio = new RetroAudio();
   const renderer = new GameRenderer(canvas, assets);
-  const state = createGameState(loadHighScore(), (Date.now() & 0xffffffff) | 1);
+  const state = createGameState(loadHighScore(), (Date.now() & 0xffffffff) | 1, loadBossCodex());
 
   let lastSavedBest = state.highScore.bestScore;
   let lastSavedWave = state.highScore.bestWave;
   let lastSavedCombo = state.highScore.bestCombo;
+  let lastSavedCodexKills = getCodexTotalKills(state.bossCodex);
 
   const ui = new UiOverlay(
     overlayEl,
@@ -188,6 +221,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (state.phase === 'title') {
+      if (ui.isCodexOpen()) {
+        if (code === 'Escape' || code === 'Enter' || code === 'Space') ui.closeCodex();
+        return;
+      }
       if (code === 'ArrowLeft' || code === 'KeyA') selectStartCat(state, 'haru');
       else if (code === 'ArrowRight' || code === 'KeyD') selectStartCat(state, 'chuyi');
       else if (code === 'Enter' || code === 'Space') startNewGame(state, state.selectedStartCat);
@@ -287,6 +324,13 @@ async function bootstrap(): Promise<void> {
       lastSavedWave = state.highScore.bestWave;
       lastSavedCombo = state.highScore.bestCombo;
       saveHighScore(state.highScore);
+    }
+
+    // 若产生新 Boss 图鉴击破或解锁则立即持久化
+    const currentCodexKills = getCodexTotalKills(state.bossCodex);
+    if (currentCodexKills > lastSavedCodexKills) {
+      lastSavedCodexKills = currentCodexKills;
+      saveBossCodex(state.bossCodex);
     }
 
     audio.playEvents(state.audioEvents);

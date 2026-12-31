@@ -13,6 +13,8 @@ export interface SpriteAssets {
   robovacSheet: HTMLImageElement;
   bossRobovacSheet: HTMLImageElement;
   bossIcon: HTMLImageElement;
+  bossGolemSheet: HTMLImageElement;
+  bossGolemIcon: HTMLImageElement;
   eliteMouseSheet: HTMLImageElement;
   eliteYarnSheet: HTMLImageElement;
   eliteCrown: HTMLImageElement;
@@ -60,6 +62,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     robovacSheet,
     bossRobovacSheet,
     bossIcon,
+    bossGolemSheet,
+    bossGolemIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,
@@ -77,6 +81,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}robovac_sheet.png`),
     loadImage(`${base}boss_robovac_sheet.png`),
     loadImage(`${base}boss_icon.png`),
+    loadImage(`${base}boss_vacuum_golem_sheet.png`),
+    loadImage(`${base}boss_golem_icon.png`),
     loadImage(`${base}elite_mouse_sheet.png`),
     loadImage(`${base}elite_yarn_sheet.png`),
     loadImage(`${base}elite_crown.png`),
@@ -96,6 +102,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     robovacSheet,
     bossRobovacSheet,
     bossIcon,
+    bossGolemSheet,
+    bossGolemIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,
@@ -114,4 +122,9 @@ export function getPortraitUrl(catId: 'haru' | 'chuyi'): string {
 /** 获取肉鸽强化词条图标精灵表 URL（供三选一卡片切片展示） */
 export function getUpgradesSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/upgrades_sheet.png`;
+}
+
+/** 获取指定 Boss 徽章头像静态 URL（供 Boss 图鉴弹窗展示） */
+export function getBossIconUrl(iconFile: string): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/${iconFile}`;
 }

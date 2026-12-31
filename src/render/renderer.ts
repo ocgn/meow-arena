@@ -15,7 +15,7 @@ import {
   getPartnerCat,
   SWAP_COOLDOWN,
 } from '../game/characters';
-import { BOSS_LASER_LENGTH } from '../game/simulation';
+import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS } from '../game/simulation';
 import {
   type ArenaThemeId,
   CANVAS_HEIGHT,
@@ -209,11 +209,17 @@ export class GameRenderer {
       br.h,
     );
 
-    // 3. 扫地机器人、精英怪与 Boss 攻击预警（贴地绘制）
+    // 3. 扫地机器人、精英怪与 Boss 攻击预警/旋风吸尘场（贴地绘制）
     for (const enemy of state.enemies) {
       if (enemy.isBoss) {
         if (enemy.behavior === 'windup') {
           this.drawBossTelegraph(enemy, state.time);
+        } else if (
+          enemy.kind === 'boss_vacuum_golem' &&
+          enemy.behavior === 'dash' &&
+          enemy.bossPattern === 'suction'
+        ) {
+          this.drawGolemSuctionField(enemy, state.time);
         }
         continue;
       }
@@ -1095,12 +1101,93 @@ export class GameRenderer {
     ctx.fillRect(bx - 1, by + 5, 2, 2);
   }
 
-  /** 绘制巨型暴走扫地机 Boss 三类地面预警（冲刺轨道 / 红圈重砸 / 旋转激光预告） */
+  /** 绘制巨型暴走扫地机与雷霆吸尘器魔像 Boss 的地面预警 */
   private drawBossTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
     const flash = Math.floor(time * 24) % 2 === 0;
     const p2 = enemy.bossPhase === 2;
     ctx.save();
+    if (enemy.bossPattern === 'suction') {
+      const r = GOLEM_SUCTION_RADIUS;
+      const pull = (time * 90) % 26;
+      ctx.fillStyle = flash ? 'rgba(82, 209, 236, 0.14)' : 'rgba(155, 92, 246, 0.14)';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 2), r, Math.round(r * 0.56), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = flash ? '#6CE5FF' : '#C4A0FF';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 2), r - pull * 0.5, Math.round((r - pull * 0.5) * 0.56), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      drawOutlinedText(ctx, '旋风吸尘!', enemy.x, enemy.y - 62, '#8CF2FF', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'lightning_strikes') {
+      const maxWindup = p2 ? 0.7 : 0.85;
+      const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
+      for (const t of enemy.bossStrikeTargets) {
+        const tx = Math.round(t.x);
+        const ty = Math.round(t.y);
+        const r = t.radius;
+        ctx.fillStyle = flash ? 'rgba(108, 229, 255, 0.24)' : 'rgba(155, 92, 246, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = flash ? '#FFF5B8' : '#6CE5FF';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 内部收缩/扩展锁定环 + 雷击十字靶点
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(
+          tx,
+          ty,
+          Math.round(5 + progress * (r - 5)),
+          Math.round((5 + progress * (r - 5)) * 0.62),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.fillStyle = flash ? '#FFF5B8' : '#8CF2FF';
+        ctx.fillRect(tx - 4, ty - 1, 8, 2);
+        ctx.fillRect(tx - 1, ty - 3, 2, 6);
+      }
+      ctx.restore();
+      drawOutlinedText(ctx, p2 ? '雷霆五连!' : '落雷预警!', enemy.x, enemy.y - 62, '#FFF5B8', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'arc_burst') {
+      const count = p2 ? 6 : 4;
+      for (let i = 0; i < count; i++) {
+        const ang = enemy.telegraphAngle + (i * Math.PI * 2) / count;
+        ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 245, 184, 0.78)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 10));
+        ctx.lineTo(
+          Math.round(enemy.x + Math.cos(ang) * 76),
+          Math.round(enemy.y - 10 + Math.sin(ang) * 52),
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+      drawOutlinedText(ctx, p2 ? '超频螺旋!' : '电弧弹!', enemy.x, enemy.y - 62, '#C4A0FF', 8, 'center');
+      return;
+    }
+
     if (enemy.bossPattern === 'charge') {
       const ang = enemy.telegraphAngle;
       const ex = Math.round(enemy.x + Math.cos(ang) * 240);
@@ -1187,6 +1274,39 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /** 绘制雷霆吸尘器魔像持续旋风吸尘场（向内收拢涡流环与像素吸力粒子） */
+  private drawGolemSuctionField(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const p2 = enemy.bossPhase === 2;
+    const cx = Math.round(enemy.x);
+    const cy = Math.round(enemy.y + 2);
+    ctx.save();
+    ctx.fillStyle = p2 ? 'rgba(155, 92, 246, 0.14)' : 'rgba(82, 209, 236, 0.11)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, GOLEM_SUCTION_RADIUS, Math.round(GOLEM_SUCTION_RADIUS * 0.56), 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let ring = 0; ring < 3; ring++) {
+      const phase = ((time * 1.4 + ring / 3) % 1);
+      const radius = Math.max(16, Math.round(GOLEM_SUCTION_RADIUS * (1 - phase)));
+      ctx.strokeStyle = ring % 2 === 0 ? 'rgba(140, 242, 255, 0.65)' : 'rgba(196, 160, 255, 0.58)';
+      ctx.lineWidth = ring === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, radius, Math.round(radius * 0.56), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 8 颗向中心螺旋吸入的像素尘粒
+    for (let i = 0; i < 8; i++) {
+      const t = (time * 1.8 + i * 0.125) % 1;
+      const rr = (1 - t) * (GOLEM_SUCTION_RADIUS - 8) + 12;
+      const ang = i * (Math.PI / 4) + time * 3.4 + t * 2.2;
+      const px = Math.round(cx + Math.cos(ang) * rr);
+      const py = Math.round(cy + Math.sin(ang) * rr * 0.56);
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#8CF2FF';
+      ctx.fillRect(px - 1, py - 1, 3, 2);
+    }
+    ctx.restore();
+  }
+
   /** 绘制巨型暴走扫地机 Boss 激活期旋转吸尘激光束 */
   private drawBossLaserBeams(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
@@ -1245,16 +1365,25 @@ export class GameRenderer {
     const ctx = this.ctx;
     if (enemy.isBoss) {
       const p2 = enemy.bossPhase === 2;
+      const isGolem = enemy.kind === 'boss_vacuum_golem';
       const flashAura = Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
       // Boss 脚下大尺寸双层警示呼吸光环
       ctx.save();
-      ctx.strokeStyle = p2
-        ? flashAura
-          ? 'rgba(255, 66, 66, 0.85)'
-          : 'rgba(255, 229, 143, 0.8)'
-        : flashAura
-          ? 'rgba(255, 139, 46, 0.65)'
-          : 'rgba(40, 203, 224, 0.62)';
+      ctx.strokeStyle = isGolem
+        ? p2
+          ? flashAura
+            ? 'rgba(255, 245, 184, 0.88)'
+            : 'rgba(155, 92, 246, 0.86)'
+          : flashAura
+            ? 'rgba(108, 229, 255, 0.72)'
+            : 'rgba(155, 92, 246, 0.65)'
+        : p2
+          ? flashAura
+            ? 'rgba(255, 66, 66, 0.85)'
+            : 'rgba(255, 229, 143, 0.8)'
+          : flashAura
+            ? 'rgba(255, 139, 46, 0.65)'
+            : 'rgba(40, 203, 224, 0.62)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 4), 28, 12, 0, 0, Math.PI * 2);
@@ -1262,17 +1391,19 @@ export class GameRenderer {
       ctx.restore();
 
       this.drawShadow(enemy.x, enemy.y + 4, 24, 9);
-      const frameBase = p2 ? 4 : enemy.behavior === 'windup' || enemy.bossPattern === 'spin_laser' ? 2 : 0;
+      const isActiveSkill = enemy.behavior === 'windup' || enemy.bossPattern === 'spin_laser' || enemy.bossPattern === 'suction' || enemy.bossPattern === 'arc_burst';
+      const frameBase = p2 ? 4 : isActiveSkill ? 2 : 0;
       const animRate = p2 ? 11 : enemy.behavior === 'dash' ? 14 : 5.5;
       const frame = frameBase + (Math.floor(enemy.animTime * animRate) % 2);
       const sx = frame * 64;
       const dx = Math.round(enemy.x - 32);
       const dy = Math.round(enemy.y - 52);
+      const bossSheet = isGolem ? this.assets.bossGolemSheet : this.assets.bossRobovacSheet;
 
       if (enemy.flashTimer > 0) {
-        this.drawFlashedFrame(this.assets.bossRobovacSheet, sx, 0, 64, 64, dx, dy, false);
+        this.drawFlashedFrame(bossSheet, sx, 0, 64, 64, dx, dy, false);
       } else {
-        ctx.drawImage(this.assets.bossRobovacSheet, sx, 0, 64, 64, dx, dy, 64, 64);
+        ctx.drawImage(bossSheet, sx, 0, 64, 64, dx, dy, 64, 64);
       }
       return;
     }
@@ -1615,33 +1746,45 @@ export class GameRenderer {
     // --- 顶部中央 Boss 血条横幅（Boss 在场时常显，带 50% 半血暴走刻度与 Boss 头像徽章） ---
     if (activeBoss) {
       const p2 = activeBoss.bossPhase === 2;
+      const isGolem = activeBoss.kind === 'boss_vacuum_golem';
       const bw = 256;
       const bx = 112;
       const by = 44;
       const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
       const blink = Math.floor(state.time * 12) % 2 === 0;
 
-      ctx.fillStyle = 'rgba(20, 12, 16, 0.9)';
+      ctx.fillStyle = isGolem ? 'rgba(16, 12, 28, 0.92)' : 'rgba(20, 12, 16, 0.92)';
       ctx.fillRect(bx, by, bw, 22);
-      ctx.strokeStyle = p2 ? (blink ? '#FF4242' : '#FFE58F') : '#E0A638';
+      ctx.strokeStyle = isGolem
+        ? p2
+          ? blink
+            ? '#FFF5B8'
+            : '#9B5CF6'
+          : '#6CE5FF'
+        : p2
+          ? blink
+            ? '#FF4242'
+            : '#FFE58F'
+          : '#E0A638';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
 
-      ctx.drawImage(this.assets.bossIcon, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
+      const badge = isGolem ? this.assets.bossGolemIcon : this.assets.bossIcon;
+      ctx.drawImage(badge, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
       drawOutlinedText(
         ctx,
         activeBoss.bossName,
         bx + 25,
         by + 2,
-        p2 ? '#FFE58F' : '#F4ECE0',
+        p2 ? '#FFE58F' : isGolem ? '#C8F4FF' : '#F4ECE0',
         7,
         'left',
       );
       drawOutlinedText(
         ctx,
-        p2 ? '过载暴走!' : `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`,
+        p2 ? activeBoss.bossSubtitle : `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`,
         bx + bw - 5,
         by + 2,
-        p2 ? (blink ? '#FF6B4A' : '#FFFFFF') : '#DCE2EA',
+        p2 ? (blink ? (isGolem ? '#8CF2FF' : '#FF6B4A') : '#FFFFFF') : '#DCE2EA',
         6,
         'right',
       );
@@ -1653,24 +1796,27 @@ export class GameRenderer {
       const barH = 7;
       ctx.fillStyle = '#120A0E';
       ctx.fillRect(barX, barY, barW, barH);
-      ctx.fillStyle = p2 ? '#FF3838' : '#E05A4A';
+      ctx.fillStyle = isGolem ? (p2 ? '#9B5CF6' : '#3ABFE0') : p2 ? '#FF3838' : '#E05A4A';
       ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), barH - 2);
-      ctx.fillStyle = 'rgba(255, 232, 148, 0.35)';
+      ctx.fillStyle = isGolem ? 'rgba(204, 248, 255, 0.38)' : 'rgba(255, 232, 148, 0.35)';
       ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), 2);
       // 50% 半血刻度
       ctx.fillStyle = '#FFE58F';
       ctx.fillRect(barX + Math.round(barW * 0.5), barY - 1, 1, barH + 2);
     }
 
-    // --- 中央瞬时横幅（WAVE / 大招名 / 切换提示） ---
+    // --- 中央瞬时横幅（WAVE / 大招名 / 切换提示 / 图鉴解锁，宽度自适应避免长文案裁切） ---
     if (state.bannerTimer > 0 && state.bannerText) {
       const alpha = Math.min(1, state.bannerTimer * 2.5);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = 'rgba(24, 18, 16, 0.72)';
-      ctx.fillRect(130, 88, 220, 22);
-      ctx.strokeStyle = '#E6B873';
-      ctx.strokeRect(130.5, 88.5, 219, 21);
+      ctx.font = 'bold 11px "Courier New", "Microsoft YaHei", monospace';
+      const boxW = Math.max(220, Math.min(380, Math.ceil(ctx.measureText(state.bannerText).width) + 28));
+      const boxX = Math.round((CANVAS_WIDTH - boxW) / 2);
+      ctx.fillStyle = 'rgba(24, 18, 16, 0.8)';
+      ctx.fillRect(boxX, 88, boxW, 22);
+      ctx.strokeStyle = state.bannerText.includes('图鉴解锁') ? '#8CF2FF' : '#E6B873';
+      ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
       drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 11, 'center');
       ctx.restore();
     }

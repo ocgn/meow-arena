@@ -49,11 +49,45 @@ export interface DecorYarnBall {
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory' | 'charge';
 
-/** 敌人类型（含精英怪变种与多阶段 Boss） */
-export type EnemyKind = 'mouse' | 'yarn' | 'robovac' | 'elite_mouse' | 'elite_yarn' | 'boss_robovac';
+/** 敌人类型（含精英怪变种与两位多阶段 Boss） */
+export type EnemyKind =
+  | 'mouse'
+  | 'yarn'
+  | 'robovac'
+  | 'elite_mouse'
+  | 'elite_yarn'
+  | 'boss_robovac'
+  | 'boss_vacuum_golem';
 
-/** Boss 招牌攻击模式 */
-export type BossPattern = 'none' | 'charge' | 'slam' | 'spin_laser';
+/** Boss 类型标识（用于图鉴与解锁奖励） */
+export type BossKind = 'boss_robovac' | 'boss_vacuum_golem';
+
+/** 单个 Boss 图鉴解锁记录 */
+export interface BossCodexEntry {
+  defeated: boolean;
+  kills: number;
+  firstWave: number;
+}
+
+/** Boss 图鉴持久化结构 */
+export type BossCodexData = Record<BossKind, BossCodexEntry>;
+
+/** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段） */
+export type BossPattern =
+  | 'none'
+  | 'charge'
+  | 'slam'
+  | 'spin_laser'
+  | 'suction'
+  | 'lightning_strikes'
+  | 'arc_burst';
+
+/** Boss 落雷阵锁定目标点 */
+export interface BossStrikeTarget {
+  x: number;
+  y: number;
+  radius: number;
+}
 
 /** 掉落道具类型 */
 export type PickupKind = 'fish' | 'catnip' | 'can';
@@ -273,6 +307,11 @@ export interface Enemy {
   bossSlamRadius: number;
   /** Boss 激光束命中短冷却（防止单帧多段重复扣血） */
   bossLaserHitCd: number;
+  /** 雷霆魔像落雷阵锁定目标集合 */
+  bossStrikeTargets: BossStrikeTarget[];
+  /** 雷霆魔像电弧弹幕螺旋发射计时与轮次 */
+  bossVolleyTimer: number;
+  bossVolleyStep: number;
 }
 
 /** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
@@ -352,7 +391,8 @@ export type ParticleKind =
   | 'duo_ring'
   | 'time_ring'
   | 'charge_ring'
-  | 'boss_ring';
+  | 'boss_ring'
+  | 'lightning_bolt';
 
 export interface Particle {
   kind: ParticleKind;
@@ -427,6 +467,8 @@ export type AudioEventType =
   | 'boss_slam'
   | 'boss_laser'
   | 'boss_ko'
+  | 'boss_suction'
+  | 'boss_thunder'
   | 'scene_shift';
 
 export interface AudioEvent {
@@ -517,6 +559,10 @@ export interface GameState {
   /** 最高记录 */
   highScore: HighScoreData;
   newBestScore: boolean;
+  /** Boss 图鉴与永久解锁记录 */
+  bossCodex: BossCodexData;
+  /** 本局新解锁的 Boss 图鉴 ID（供结算界面高亮庆祝） */
+  newBossUnlocks: BossKind[];
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

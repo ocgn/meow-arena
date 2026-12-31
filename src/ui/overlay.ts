@@ -5,9 +5,17 @@
 
 import { ARENA_THEME_ORDER, ARENA_THEMES } from '../game/arena';
 import { CAT_CONFIGS } from '../game/characters';
+import {
+  BOSS_CODEX_DEFS,
+  BOSS_CODEX_ORDER,
+  computeCodexBonuses,
+  countDefeatedBosses,
+  DUAL_BOSS_REWARD_DESC,
+  DUAL_BOSS_REWARD_NAME,
+} from '../game/codex';
 import type { ArenaThemeId, CatId, GamePhase, GameState, UpgradeId } from '../game/types';
 import { UPGRADE_DEFS } from '../game/upgrades';
-import { getPortraitUrl, getUpgradesSheetUrl } from '../render/assets';
+import { getBossIconUrl, getPortraitUrl, getUpgradesSheetUrl } from '../render/assets';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -103,6 +111,7 @@ export class UiOverlay {
   private readonly callbacks: OverlayCallbacks;
   private lastKey = '';
   private muted: boolean;
+  private codexOpen = false;
 
   constructor(root: HTMLElement, callbacks: OverlayCallbacks, initialMuted: boolean) {
     this.root = root;
@@ -150,8 +159,27 @@ export class UiOverlay {
       } else if (action === 'mute') {
         this.muted = this.callbacks.onToggleMute();
         this.lastKey = '';
+      } else if (action === 'codex-open') {
+        this.codexOpen = true;
+        this.lastKey = '';
+      } else if (action === 'codex-close') {
+        this.codexOpen = false;
+        this.lastKey = '';
       }
     });
+  }
+
+  /** 是否正打开 Boss 图鉴弹窗 */
+  public isCodexOpen(): boolean {
+    return this.codexOpen;
+  }
+
+  /** 关闭 Boss 图鉴弹窗 */
+  public closeCodex(): void {
+    if (this.codexOpen) {
+      this.codexOpen = false;
+      this.lastKey = '';
+    }
   }
 
   /** 同步静音图标状态 */
@@ -164,6 +192,10 @@ export class UiOverlay {
 
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
+    const codexSig = BOSS_CODEX_ORDER.map((id) => {
+      const e = state.bossCodex[id];
+      return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
+    }).join(',');
     const key =
       state.phase === 'playing'
         ? `playing|${this.muted ? 1 : 0}`
@@ -173,6 +205,9 @@ export class UiOverlay {
             state.selectedStartTheme,
             state.arenaTheme,
             this.muted ? 1 : 0,
+            this.codexOpen ? 1 : 0,
+            codexSig,
+            state.newBossUnlocks.join(','),
             state.score,
             state.wave,
             state.kills,
@@ -196,6 +231,54 @@ export class UiOverlay {
 
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
+      const unlockedCount = countDefeatedBosses(state.bossCodex);
+      const codexBonus = computeCodexBonuses(state.bossCodex);
+      if (this.codexOpen) {
+        const cardsHtml = BOSS_CODEX_ORDER.map((id) => {
+          const def = BOSS_CODEX_DEFS[id];
+          const entry = state.bossCodex[id];
+          const iconUrl = getBossIconUrl(def.iconFile);
+          return `
+            <div class="codex-card ${entry.defeated ? 'unlocked' : 'locked'}" style="border-color: ${entry.defeated ? def.accentColor : '#4D3B31'}">
+              <div class="codex-icon-box">
+                <img src="${iconUrl}" width="20" height="20" alt="${def.name}" class="codex-icon ${entry.defeated ? '' : 'silhouette'}" />
+                ${entry.defeated ? '<span class="codex-crown">已击破</span>' : '<span class="codex-q">?</span>'}
+              </div>
+              <div class="codex-body">
+                <div class="codex-name-row">
+                  <strong style="color: ${entry.defeated ? def.accentColor : '#A59582'}">${entry.defeated ? def.name : `未知强敌 · ${def.codeName}`}</strong>
+                  <span class="codex-meta">${entry.defeated ? `击破 ${entry.kills} 次 · 首次 W${entry.firstWave}` : def.firstWaveLabel}</span>
+                </div>
+                <div class="codex-desc">${entry.defeated ? `招式：${def.patternSummary}` : '击败该 Boss 后解锁完整招式档案与永久开局徽章奖励'}</div>
+                <div class="codex-desc">${entry.defeated ? `二阶段：<strong>${def.phase2Label}</strong>` : `出没波次：${def.firstWaveLabel}`}</div>
+                <div class="codex-reward ${entry.defeated ? 'active' : ''}">
+                  <span>奖励 · ${def.rewardName}</span>：${def.rewardDesc}
+                  <em>${entry.defeated ? '已生效' : '未解锁'}</em>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        this.root.innerHTML = `
+          ${muteBtn}
+          <div class="panel codex-panel">
+            <div class="title-header">
+              <div class="title-badge">BOSS CODEX · ${unlockedCount}/${BOSS_CODEX_ORDER.length}</div>
+              <h2 class="modal-title">强敌图鉴与永久奖励</h2>
+              <p class="modal-desc">击败每 5 波交替登场的强敌 Boss，永久解锁双猫开局徽章增益</p>
+            </div>
+            <div class="codex-list">${cardsHtml}</div>
+            <div class="codex-mastery ${codexBonus.dualMastered ? 'active' : ''}">
+              <strong>${DUAL_BOSS_REWARD_NAME}（${unlockedCount}/${BOSS_CODEX_ORDER.length}）</strong>：${DUAL_BOSS_REWARD_DESC}
+              <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="primary-btn" data-action="codex-close">返回选角 [ESC]</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
       const themePills = ARENA_THEME_ORDER.map((id) => {
         const t = ARENA_THEMES[id];
         const active = state.selectedStartTheme === id;
@@ -212,11 +295,14 @@ export class UiOverlay {
           </button>
         `;
       }).join('');
+      const codexBtnLabel = codexBonus.dualMastered
+        ? `★ Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`
+        : `Boss 图鉴 ${unlockedCount}/${BOSS_CODEX_ORDER.length}`;
       this.root.innerHTML = `
         ${muteBtn}
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.7</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.8</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -227,7 +313,9 @@ export class UiOverlay {
           <div class="theme-select-bar" role="group" aria-label="选择开局场景">
             <span class="theme-bar-label">开局场景</span>
             <div class="theme-pills">${themePills}</div>
-            <span class="theme-bar-hint">每 5 波自动切换</span>
+            <button type="button" class="codex-btn ${codexBonus.dualMastered ? 'mastered' : ''}" data-action="codex-open">
+              ${codexBtnLabel}
+            </button>
           </div>
           <div class="title-footer">
             <div class="record-bar">
@@ -238,7 +326,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避(完美闪避) · Q 大招 · E/Tab 切换 · F 合体 · 每 5 波 Boss 战
+            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避(完美闪避) · Q 大招 · E/Tab 切换 · F 合体 · 每 5 波双 Boss 轮战
           </div>
         </div>
       `;
@@ -285,11 +373,18 @@ export class UiOverlay {
 
     if (state.phase === 'gameover') {
       this.root.dataset.phase = 'gameover';
+      const unlockNote =
+        state.newBossUnlocks.length > 0
+          ? `<div class="unlock-banner">★ 新解锁 Boss 图鉴：${state.newBossUnlocks
+              .map((id) => `${BOSS_CODEX_DEFS[id].codeName}（${BOSS_CODEX_DEFS[id].rewardName}）`)
+              .join('、')}</div>`
+          : '';
       this.root.innerHTML = `
         ${muteBtn}
         <div class="panel modal-panel">
           <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
           <h2 class="modal-title">双猫歇业中</h2>
+          ${unlockNote}
           <div class="summary-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>抵达波次</span><strong>${state.wave}</strong></div>

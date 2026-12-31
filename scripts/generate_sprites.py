@@ -1986,6 +1986,262 @@ def build_boss_icon() -> Image.Image:
     return cv.img
 
 
+def build_boss_vacuum_golem_sheet() -> Image.Image:
+    """
+    第二位大体型 Boss「雷霆吸尘器魔像 G-IX」384×64（6 帧 × 64×64）：
+    - 与 MK-V 低矮圆盘造型鲜明区分：采用直立重甲吸尘魔像 + 透明旋风尘罐胸腔 + 双侧蛇形吸尘软管臂 + 头顶双紫铜特斯拉避雷角
+    - 帧 0-1：一阶段巡航踏步（靛紫铁甲 + 青蓝旋风尘罐 + 双角微小电弧）
+    - 帧 2-3：蓄力预警/张臂吸尘与落雷引导（双臂高举张口 + 特斯拉双角耀眼金青电芒）
+    - 帧 4-5：二阶段「雷暴超频态!」（裂缝迸发紫电青弧 + 炽黄怒目 + 剧烈高频电弧跃动）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#110E1F")
+    armor_hi = hex_rgba("#A2A6D8")
+    armor_lt = hex_rgba("#6E72AC")
+    armor = hex_rgba("#464875")
+    armor_dk = hex_rgba("#2B2B4C")
+    armor_dp = hex_rgba("#1B1932")
+    copper_hi = hex_rgba("#FFD599")
+    copper = hex_rgba("#D18547")
+    copper_dk = hex_rgba("#7D4422")
+    glass_hi = hex_rgba("#D8FAFF")
+    glass = hex_rgba("#52D1EC")
+    glass_dk = hex_rgba("#1E6F94")
+    violet_hi = hex_rgba("#E8C4FF")
+    violet = hex_rgba("#9B5CF6")
+    violet_dk = hex_rgba("#542B99")
+    gold_hi = hex_rgba("#FFF5B8")
+    gold = hex_rgba("#FFD24A")
+    white = hex_rgba("#FFFFFF")
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        bob = (0, -1, -1, -2, -1, 0)[f]
+        shake_x = 1 if f in (3, 5) else 0
+        cx = 32 + shake_x
+        cy = 34 + bob
+
+        # 1) 底部重装双履带战靴（直立魔像厚实下盘）
+        step_l = -1 if f == 0 else (1 if f == 1 else 0)
+        step_r = -step_l
+        for side, step in ((-1, step_l), (1, step_r)):
+            fx = cx + side * 11
+            fy = 50 + step
+            cv.fill_rect(fx - 7, fy - 4, 14, 7, armor_dp)
+            cv.fill_rect(fx - 6, fy - 3, 12, 5, armor_dk)
+            cv.fill_rect(fx - 5, fy - 3, 10, 2, armor_lt if side == -1 else armor)
+            # 履带齿纹
+            for tx in range(fx - 5, fx + 6, 3):
+                cv.set(tx, fy + 2, copper if (is_rage or f % 2 == 0) else armor_hi)
+            cv.fill_rect(fx - 6, fy - 4, 12, 1, copper_dk)
+
+        # 2) 双侧手风琴波纹吸尘软管臂 + 宽口金属吸嘴护手
+        arm_lift = -5 if is_warn else (-3 if is_rage else 0)
+        for side in (-1, 1):
+            # 肩部黄铜圆环
+            sh_x = cx + side * 15
+            sh_y = cy - 5
+            cv.fill_ellipse(
+                sh_x,
+                sh_y,
+                5.2,
+                5.0,
+                lambda x, y, nx, ny: copper_hi if ny < -0.35 else (copper_dk if ny > 0.35 else copper),
+            )
+            # 弯折波纹软管（4 节像素圆环）
+            for seg in range(1, 5):
+                t = seg / 4.0
+                hx = sh_x + side * (5 + t * 5)
+                hy = sh_y + 2 + t * 10 + arm_lift * t + (1 if (seg + f) % 2 == 0 else 0)
+                cv.fill_ellipse(
+                    hx,
+                    hy,
+                    3.2,
+                    2.6,
+                    lambda x, y, nx, ny, s=seg: armor_hi if (ny < -0.25 and s % 2 == 0) else (armor_dp if ny > 0.4 else armor),
+                )
+            # 末端巨型宽口吸嘴护手（左右严格对称的喇叭形吸尘口）
+            nx_x = sh_x + side * 10
+            nx_y = sh_y + 13 + arm_lift
+            nozzle_col = glass_hi if (is_warn or is_rage) else glass
+            for dy_n in range(-3, 4):
+                yy_n = int(round(nx_y + dy_n))
+                col_n = copper_hi if dy_n <= -2 else (copper_dk if dy_n >= 2 else copper)
+                x0 = int(round(nx_x - 2)) if side == 1 else int(round(nx_x - 4))
+                cv.fill_rect(x0, yy_n, 7, 1, col_n)
+            # 喇叭前缘扩口翻边（上下各外扩 1px）
+            lip_x = int(round(nx_x + side * 4))
+            cv.fill_rect(lip_x - (1 if side == -1 else 0), int(round(nx_y - 4)), 2, 9, copper_dk)
+            cv.set(lip_x, int(round(nx_y - 4)), copper_hi)
+            # 吸嘴发光负压内口
+            mouth_x = int(round(nx_x + side * 5))
+            cv.fill_rect(mouth_x, int(round(nx_y - 3)), 1, 7, armor_dp)
+            if is_warn or is_rage or f % 2 == 0:
+                cv.set(mouth_x, int(round(nx_y - 2)), white if is_rage else nozzle_col)
+                cv.set(mouth_x, int(round(nx_y)), glass_hi if is_warn else (gold_hi if is_rage else nozzle_col))
+                cv.set(mouth_x, int(round(nx_y + 2)), violet_hi if is_rage else nozzle_col)
+            if is_warn:
+                # 蓄力吸尘时吸口外侧闪烁负压电风微粒
+                cv.set(mouth_x + side * 2, int(round(nx_y - 2 + (f % 2) * 3)), glass_hi)
+
+        # 3) 厚重躯干外甲（带 2x2 有序抖动金属高光与底边护板）
+        cv.fill_rect(cx - 14, cy - 12, 28, 25, armor_dp)
+        for yy in range(cy - 11, cy + 12):
+            for xx in range(cx - 13, cx + 13):
+                nx = (xx - cx) / 13.0
+                ny = (yy - cy) / 12.0
+                if abs(nx) > 0.96 and abs(ny) > 0.85:
+                    continue
+                if ny < -0.5:
+                    c = cv.dither(xx, yy, (ny + 1.0) * 1.4, armor_hi, armor_lt)
+                elif ny < 0.2:
+                    c = cv.dither(xx, yy, (ny + 0.5) / 0.7, armor_lt, armor)
+                else:
+                    c = cv.dither(xx, yy, (ny - 0.2) / 0.8, armor, armor_dk)
+                cv.set(xx, yy, c)
+
+        # 躯干两侧紫铜加固立柱与铆钉
+        for side in (-1, 1):
+            px = cx + side * 12
+            cv.fill_rect(px - 1, cy - 11, 3, 22, copper_dk)
+            cv.fill_rect(px, cy - 10, 1, 20, copper_hi if is_rage else copper)
+            for ry in (cy - 8, cy - 1, cy + 6):
+                cv.set(px, ry, gold_hi if is_warn or is_rage else copper_hi)
+
+        # 4) 胸腔招牌透明旋风尘罐（内有青紫旋转涡流与电光颗粒）
+        tank_cx = cx
+        tank_cy = cy + 3
+        cv.fill_rect(tank_cx - 9, tank_cy - 6, 18, 13, armor_dp)
+        # 罐顶/底铜箍
+        cv.fill_rect(tank_cx - 10, tank_cy - 7, 20, 2, copper)
+        cv.fill_rect(tank_cx - 7, tank_cy - 7, 8, 1, copper_hi)
+        cv.fill_rect(tank_cx - 10, tank_cy + 6, 20, 2, copper_dk)
+        cv.fill_rect(tank_cx - 8, tank_cy + 6, 16, 1, copper)
+
+        swirl_phase = f * 1.05
+        for yy in range(tank_cy - 5, tank_cy + 6):
+            for xx in range(tank_cx - 8, tank_cx + 8):
+                dx_n = (xx - tank_cx) / 8.0
+                dy_n = (yy - tank_cy) / 5.5
+                dist = math.hypot(dx_n, dy_n)
+                ang = math.atan2(dy_n, dx_n)
+                band = math.sin(ang * 2.0 + dist * 4.5 - swirl_phase * 2.0)
+                if is_rage:
+                    c = white if (dist < 0.35 and band > 0.2) else (gold_hi if band > 0.55 else (violet_hi if band > 0.0 else (violet if dist < 0.82 else violet_dk)))
+                elif is_warn:
+                    c = white if dist < 0.28 else (glass_hi if band > 0.4 else (glass if band > -0.2 else violet_dk))
+                else:
+                    c = glass_hi if (dist < 0.38 and band > 0.1) else (glass if band > 0.15 else (violet if band > -0.4 else glass_dk))
+                cv.set(xx, yy, c)
+        # 透明玻璃斜高光反光条
+        cv.draw_line(tank_cx - 6, tank_cy - 4, tank_cx - 4, tank_cy - 1, white)
+        cv.set(tank_cx - 6, tank_cy + 1, glass_hi)
+
+        # 5) 头部魔像怒目面罩（与圆盘扫地机鲜明区别：方形重装头盔 + 发光闪电眼）
+        hy = cy - 15
+        cv.fill_rect(cx - 11, hy - 5, 22, 11, armor_dp)
+        cv.fill_rect(cx - 10, hy - 4, 20, 9, armor)
+        cv.fill_rect(cx - 10, hy - 4, 20, 2, armor_hi)
+        cv.fill_rect(cx - 10, hy + 4, 20, 1, armor_dk)
+        # 眉沿金属护板
+        cv.fill_rect(cx - 9, hy - 2, 18, 5, armor_dp)
+        eye_main = gold if is_rage else (glass_hi if is_warn else glass)
+        eye_edge = violet_hi if is_rage else (violet if is_warn else violet_dk)
+        # 倒八字怒目闪电双瞳
+        cv.draw_line(cx - 8, hy - 1, cx - 3, hy + 1, eye_edge)
+        cv.draw_line(cx - 8, hy, cx - 3, hy + 2, eye_main)
+        cv.draw_line(cx + 8, hy - 1, cx + 3, hy + 1, eye_edge)
+        cv.draw_line(cx + 8, hy, cx + 3, hy + 2, eye_main)
+        cv.set(cx - 5, hy, white)
+        cv.set(cx + 5, hy, white)
+        # 额心雷纹菱形灯
+        cv.fill_rect(cx - 1, hy - 4, 2, 2, gold_hi if (is_warn or is_rage) else violet_hi)
+
+        # 6) 头顶双紫铜特斯拉避雷角（G-IX 核心剪影标志）
+        for side in (-1, 1):
+            hx_base = cx + side * 7
+            # 3 层绝缘瓷盘 + 避雷尖球
+            cv.fill_rect(hx_base - 1, hy - 13, 2, 9, copper_dk)
+            for ring_y in (hy - 7, hy - 10):
+                cv.fill_rect(hx_base - 3, ring_y, 6, 2, copper)
+                cv.set(hx_base - 2, ring_y, copper_hi)
+            bulb = white if (f % 2 == 1 and (is_warn or is_rage)) else (gold_hi if is_rage else (glass_hi if is_warn else glass))
+            cv.fill_rect(hx_base - 2, hy - 16, 4, 4, violet if is_rage else glass_dk)
+            cv.fill_rect(hx_base - 1, hy - 15, 2, 2, bulb)
+
+        # 7) 双角之间跳跃的像素闪电弧
+        arc_y = hy - 15
+        if is_rage or is_warn or f == 1:
+            arc_col = gold_hi if is_rage else glass_hi
+            mid_y = arc_y - (3 if f % 2 == 0 else 1)
+            cv.draw_line(cx - 5, arc_y, cx - 2, mid_y, arc_col)
+            cv.draw_line(cx - 2, mid_y, cx + 1, arc_y + 1, white)
+            cv.draw_line(cx + 1, arc_y + 1, cx + 5, arc_y - 1, arc_col)
+
+        # 二阶段躯干裂缝透出紫金过载电弧
+        if is_rage:
+            cv.draw_line(cx - 12, cy - 8, cx - 8, cy - 5, violet_hi)
+            cv.set(cx - 10, cy - 6, white)
+            cv.draw_line(cx + 12, cy - 8, cx + 8, cy - 5, glass_hi)
+            cv.set(cx + 10, cy - 6, white)
+            cv.set(cx - 18, cy - 10 + (f % 2) * 3, gold_hi)
+            cv.set(cx + 18, cy - 8 - (f % 2) * 2, glass_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_golem_icon() -> Image.Image:
+    """绘制 20×20 雷霆吸尘器魔像 G-IX 血条左侧与图鉴头像徽章。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#110E1F")
+    armor_hi = hex_rgba("#A2A6D8")
+    armor = hex_rgba("#464875")
+    armor_dk = hex_rgba("#242342")
+    copper_hi = hex_rgba("#FFD599")
+    copper = hex_rgba("#D18547")
+    glass_hi = hex_rgba("#D8FAFF")
+    glass = hex_rgba("#52D1EC")
+    violet = hex_rgba("#9B5CF6")
+    gold_hi = hex_rgba("#FFF5B8")
+
+    # 徽章底盾（深靛紫衬出青金雷电感 + 古铜边框）
+    cv.fill_ellipse(
+        10,
+        10,
+        8.8,
+        8.4,
+        lambda x, y, nx, ny: copper if nx * nx + ny * ny > 0.78 else (hex_rgba("#2E2154") if ny > 0 else hex_rgba("#1B1638")),
+    )
+    # 顶两侧紫铜特斯拉避雷角
+    for sx in (5, 14):
+        cv.fill_rect(sx, 2, 2, 5, copper)
+        cv.set(sx, 2, gold_hi)
+        cv.set(sx + 1, 3, copper_hi)
+    # 顶部电弧连线
+    cv.draw_line(7, 3, 10, 1, glass_hi)
+    cv.draw_line(10, 1, 13, 3, glass_hi)
+    # 方形重装头盔缩影
+    cv.fill_rect(5, 6, 10, 7, armor_dk)
+    cv.fill_rect(6, 7, 8, 5, armor)
+    cv.fill_rect(6, 7, 8, 1, armor_hi)
+    # 青金怒目闪电眼
+    cv.fill_rect(6, 9, 8, 2, hex_rgba("#151228"))
+    cv.draw_line(6, 9, 8, 10, glass)
+    cv.draw_line(13, 9, 11, 10, glass)
+    cv.set(7, 9, glass_hi)
+    cv.set(12, 9, glass_hi)
+    # 下方小型旋风尘罐亮条
+    cv.fill_rect(6, 13, 8, 3, copper)
+    cv.fill_rect(7, 14, 6, 2, violet)
+    cv.fill_rect(8, 14, 3, 1, glass_hi)
+    cv.apply_outline(outline)
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -2305,6 +2561,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     robo = Image.open(os.path.join(assets_dir, "robovac_sheet.png"))
     boss_robo = Image.open(os.path.join(assets_dir, "boss_robovac_sheet.png"))
     boss_icon = Image.open(os.path.join(assets_dir, "boss_icon.png"))
+    boss_golem = Image.open(os.path.join(assets_dir, "boss_vacuum_golem_sheet.png"))
+    boss_golem_icon = Image.open(os.path.join(assets_dir, "boss_golem_icon.png"))
     elite_mouse = Image.open(os.path.join(assets_dir, "elite_mouse_sheet.png"))
     elite_yarn = Image.open(os.path.join(assets_dir, "elite_yarn_sheet.png"))
     elite_crown = Image.open(os.path.join(assets_dir, "elite_crown.png"))
@@ -2313,7 +2571,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
 
-    canvas = Image.new("RGBA", (1800, 1860), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 2120), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -2334,6 +2592,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(duo, 1600, 1240, 4)
     paste_s(boss_robo, 16, 1600, 3)
     paste_s(boss_icon, 1220, 1640, 4)
+    paste_s(boss_golem, 16, 1840, 3)
+    paste_s(boss_golem_icon, 1220, 1880, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -2354,6 +2614,8 @@ def main() -> None:
         "robovac_sheet.png": build_robovac_sheet(),
         "boss_robovac_sheet.png": build_boss_robovac_sheet(),
         "boss_icon.png": build_boss_icon(),
+        "boss_vacuum_golem_sheet.png": build_boss_vacuum_golem_sheet(),
+        "boss_golem_icon.png": build_boss_golem_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

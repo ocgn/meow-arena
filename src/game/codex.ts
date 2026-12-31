@@ -1,0 +1,125 @@
+/**
+ * 《喵星竞技场（Meow Arena）》Boss 图鉴与永久解锁奖励定义
+ *
+ * 严格保持纯数据与纯函数实现（无 DOM/Canvas 依赖），持久化由入口层写入 localStorage。
+ */
+
+import type { BossCodexData, BossKind } from './types';
+
+/** Boss 图鉴静态条目 */
+export interface BossCodexDef {
+  id: BossKind;
+  name: string;
+  codeName: string;
+  firstWaveLabel: string;
+  accentColor: string;
+  patternSummary: string;
+  phase2Label: string;
+  rewardName: string;
+  rewardDesc: string;
+  iconFile: string;
+}
+
+/** 固定展示顺序（MK-V -> G-IX） */
+export const BOSS_CODEX_ORDER: readonly BossKind[] = ['boss_robovac', 'boss_vacuum_golem'] as const;
+
+export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
+  boss_robovac: {
+    id: 'boss_robovac',
+    name: '巨型暴走扫地机 MK-V',
+    codeName: 'MK-V',
+    firstWaveLabel: '第 5 波起 · 奇数 Boss 波',
+    accentColor: '#FF8B2E',
+    patternSummary: '重装冲刺轨 · 红圈重砸 · 旋转吸尘激光',
+    phase2Label: '过载暴走态!',
+    rewardName: '扫地机克星',
+    rewardDesc: '开局合体协同槽 +15%（25% → 40%）',
+    iconFile: 'boss_icon.png',
+  },
+  boss_vacuum_golem: {
+    id: 'boss_vacuum_golem',
+    name: '雷霆吸尘器魔像 G-IX',
+    codeName: 'G-IX',
+    firstWaveLabel: '第 10 波起 · 偶数 Boss 波',
+    accentColor: '#6CE5FF',
+    patternSummary: '强力旋风吸尘 · 雷霆落雷阵 · 电弧螺旋弹',
+    phase2Label: '雷暴超频态!',
+    rewardName: '绝缘蓬毛徽章',
+    rewardDesc: '每局开局自带 +1 层静电蓬毛护盾',
+    iconFile: 'boss_golem_icon.png',
+  },
+};
+
+/** 双 Boss 制霸奖励说明 */
+export const DUAL_BOSS_REWARD_NAME = '双冠霸主徽章';
+export const DUAL_BOSS_REWARD_DESC = '击败全部两位 Boss 后，开局双猫能量额外 +15';
+
+/** 创建空 Boss 图鉴记录 */
+export function createEmptyBossCodex(): BossCodexData {
+  return {
+    boss_robovac: { defeated: false, kills: 0, firstWave: 0 },
+    boss_vacuum_golem: { defeated: false, kills: 0, firstWave: 0 },
+  };
+}
+
+/** 深拷贝/规范化 Boss 图鉴存档（容错旧版缺失字段） */
+export function normalizeBossCodex(raw?: Partial<BossCodexData> | null): BossCodexData {
+  const empty = createEmptyBossCodex();
+  if (!raw) return empty;
+  for (const id of BOSS_CODEX_ORDER) {
+    const entry = raw[id];
+    if (entry && typeof entry === 'object') {
+      const kills = typeof entry.kills === 'number' && entry.kills >= 0 ? Math.floor(entry.kills) : 0;
+      const defeated = Boolean(entry.defeated || kills > 0);
+      const firstWave = typeof entry.firstWave === 'number' && entry.firstWave > 0 ? Math.floor(entry.firstWave) : 0;
+      empty[id] = { defeated, kills, firstWave };
+    }
+  }
+  return empty;
+}
+
+/** 判断指定敌人类型是否为 Boss */
+export function isBossKind(kind: string): kind is BossKind {
+  return kind === 'boss_robovac' || kind === 'boss_vacuum_golem';
+}
+
+/** 统计已解锁 Boss 数量 */
+export function countDefeatedBosses(codex: BossCodexData): number {
+  return BOSS_CODEX_ORDER.reduce((sum, id) => sum + (codex[id]?.defeated ? 1 : 0), 0);
+}
+
+/** 根据图鉴解锁状态计算开局永久奖励加成 */
+export function computeCodexBonuses(codex: BossCodexData): {
+  startSynergyBonus: number;
+  startShieldBonus: number;
+  startEnergyBonus: number;
+  dualMastered: boolean;
+} {
+  const mkv = Boolean(codex.boss_robovac?.defeated);
+  const gix = Boolean(codex.boss_vacuum_golem?.defeated);
+  const dualMastered = mkv && gix;
+  return {
+    startSynergyBonus: mkv ? 15 : 0,
+    startShieldBonus: gix ? 1 : 0,
+    startEnergyBonus: dualMastered ? 15 : 0,
+    dualMastered,
+  };
+}
+
+/**
+ * 记录一次 Boss 击破并返回是否首次解锁图鉴
+ */
+export function recordBossDefeat(
+  codex: BossCodexData,
+  bossKind: BossKind,
+  wave: number,
+): boolean {
+  const entry = codex[bossKind];
+  const wasDefeated = entry.defeated;
+  entry.defeated = true;
+  entry.kills += 1;
+  if (!wasDefeated || entry.firstWave <= 0) {
+    entry.firstWave = Math.max(1, Math.floor(wave));
+  }
+  return !wasDefeated;
+}

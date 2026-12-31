@@ -150,6 +150,7 @@ export const ENEMY_TEMPLATES: Record<
   elite_mouse: { radius: 10, hp: 78, speed: 68, damage: 13, score: 340, isElite: true, isBoss: false },
   elite_yarn: { radius: 12, hp: 112, speed: 46, damage: 15, score: 420, isElite: true, isBoss: false },
   boss_robovac: { radius: 22, hp: 560, speed: 30, damage: 18, score: 1500, isElite: true, isBoss: true },
+  boss_vacuum_golem: { radius: 23, hp: 620, speed: 27, damage: 17, score: 1800, isElite: true, isBoss: true },
 };
 
 /** 生成指定波次的敌人队列（平滑递增曲线，第 3 波首发精英，每 5 波 Boss 战） */
@@ -165,8 +166,9 @@ export function buildWaveQueue(wave: number): EnemyKind[] {
     return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
   }
   if (wave % 5 === 0) {
-    // 每 5 波为大体型 Boss 压轴战：少量随从开场烘托，随即巨型暴走扫地机 MK-V 登场
-    queue.push('mouse', 'yarn', 'boss_robovac');
+    // 每 5 波交替派驻大体型多阶段 Boss：第 5/15...波 MK-V，第 10/20...波 雷霆吸尘器魔像 G-IX
+    const bossKind: EnemyKind = Math.floor(wave / 5) % 2 === 1 ? 'boss_robovac' : 'boss_vacuum_golem';
+    queue.push('mouse', 'yarn', bossKind);
     const escortElites = wave >= 10 ? 1 : 0;
     for (let i = 0; i < Math.min(2, escortElites); i++) {
       queue.push(i % 2 === 0 ? 'elite_mouse' : 'elite_yarn');

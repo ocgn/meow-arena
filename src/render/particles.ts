@@ -355,6 +355,44 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
       ctx.fillStyle = i % 2 === 0 ? '#FFE58F' : '#FF5A4E';
       ctx.fillRect(sx - 2, sy - 2, 4, 4);
     }
+  } else if (pt.kind === 'lightning_bolt') {
+    // 雷霆吸尘器魔像 G-IX 垂直青金像素落雷柱（从画面顶端劈落至地面靶心）
+    const r = Math.max(10, Math.round(pt.size));
+    const segments = 9;
+    const topY = -8;
+    const pts: Array<{ px: number; py: number }> = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const jitter =
+        i === 0 || i === segments ? 0 : Math.round(Math.sin(t * 21 + pt.x * 0.25 + ratio * 18) * (7 * ratio + 2));
+      pts.push({ px: x + jitter, py: Math.round(topY + (y - topY) * t) });
+    }
+    // 外层紫青电晕
+    ctx.strokeStyle = pt.colorAlt ?? '#9B5CF6';
+    ctx.lineWidth = Math.max(3, Math.round(10 * ratio));
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+    // 中层天蓝雷柱
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = Math.max(2, Math.round(6 * ratio));
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+    // 内核炽白高光
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(1, Math.round(2.5 * ratio));
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+    // 落点爆闪椭圆
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - Math.round(r * 0.45 * ratio), y - 4, Math.round(r * 0.9 * ratio), 8);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - 4, y - 2, 8, 4);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

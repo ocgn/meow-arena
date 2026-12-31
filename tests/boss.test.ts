@@ -27,14 +27,16 @@ describe('boss 巨型暴走扫地机 MK-V 多阶段战斗', () => {
     expect(pointToSegmentDist(2, 2, 2, 2, 2, 2)).toBeCloseTo(0, 5);
   });
 
-  it('波次曲线在每 5 波派驻 boss_robovac 且不影响前 4 波', () => {
+  it('波次曲线在每 5 波交替派驻 boss_robovac（第 5/15 波）且不影响前 4 波', () => {
     for (const w of [1, 2, 3, 4]) {
       expect(buildWaveQueue(w)).not.toContain('boss_robovac');
     }
     const w5 = buildWaveQueue(5);
     const w10 = buildWaveQueue(10);
+    const w15 = buildWaveQueue(15);
     expect(w5).toContain('boss_robovac');
-    expect(w10).toContain('boss_robovac');
+    expect(w10).toContain('boss_vacuum_golem');
+    expect(w15).toContain('boss_robovac');
     expect(w10.filter((k) => k === 'elite_mouse').length).toBeLessThanOrEqual(2);
     expect(w10.filter((k) => k === 'elite_yarn').length).toBeLessThanOrEqual(2);
   });
