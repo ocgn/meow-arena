@@ -24,7 +24,7 @@ export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
 /** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房） */
 export type ArenaThemeId = 'living' | 'balcony' | 'study';
 
-/** 肉鸽强化词条标识 */
+/** 肉鸽强化词条标识（12 张） */
 export type UpgradeId =
   | 'sharp_claws'
   | 'crit_pounce'
@@ -34,7 +34,13 @@ export type UpgradeId =
   | 'double_fish'
   | 'black_paw_force'
   | 'zoomies_dash'
-  | 'duo_bond';
+  | 'duo_bond'
+  | 'frost_paw'
+  | 'ember_spark'
+  | 'lucky_can';
+
+/** 词条协同羁绊标识 */
+export type SynergyId = 'frost_ember' | 'static_chain' | 'can_jackpot';
 
 /** 可互动滚动毛线球（趣味客厅物理装饰） */
 export interface DecorYarnBall {
@@ -380,6 +386,15 @@ export interface Enemy {
   bossChainEndX: number;
   bossChainEndY: number;
   bossChainCount: number;
+  /** 银霜寒爪减速状态剩余秒数与减速比例（0..1） */
+  frostTimer: number;
+  frostRatio: number;
+  /** 琥珀火尾灼烧剩余秒数、跳伤间隔计时器与单跳伤害 */
+  burnTimer: number;
+  burnTickTimer: number;
+  burnDamage: number;
+  /** 冰火双爪融爆冷却（防止同一目标连帧高频触发） */
+  meltCooldown: number;
 }
 
 /** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
@@ -439,6 +454,8 @@ export interface Pickup {
   y: number;
   bobPhase: number;
   life: number;
+  /** 标记由「罐头幸运星」额外蹦出的奖励补给，防止连锁递归生成 */
+  isBonus?: boolean;
 }
 
 /** 视觉粒子（模拟层输出纯数据，渲染层负责像素绘制） */
@@ -465,7 +482,10 @@ export type ParticleKind =
   | 'heart'
   | 'note'
   | 'sweat'
-  | 'anger';
+  | 'anger'
+  | 'chain_lightning'
+  | 'steam_burst'
+  | 'lucky_star';
 
 export interface Particle {
   kind: ParticleKind;
@@ -478,6 +498,9 @@ export interface Particle {
   colorAlt?: string;
   /** 可选：用于残影剪影着色的像素色调 */
   tintColor?: string;
+  /** 可选：用于链式闪电等连线特效的终点坐标 */
+  targetX?: number;
+  targetY?: number;
   angle: number;
   life: number;
   maxLife: number;
@@ -549,7 +572,11 @@ export type AudioEventType =
   | 'scene_shift'
   | 'achievement_unlock'
   | 'shop_buy'
-  | 'skin_equip';
+  | 'skin_equip'
+  | 'synergy_unlock'
+  | 'synergy_melt'
+  | 'synergy_zap'
+  | 'synergy_lucky';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -636,6 +663,8 @@ export interface GameState {
   upgrades: Record<UpgradeId, number>;
   upgradeChoices: UpgradeId[];
   totalUpgradesTaken: number;
+  /** 「静电连环」暴击弹射链式闪电的内部冷却（秒） */
+  chainZapCooldown: number;
   /** 客厅可互动滚动毛线球 */
   decorBall: DecorYarnBall;
   /** 最高记录 */

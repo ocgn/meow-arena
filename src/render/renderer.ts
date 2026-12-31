@@ -28,7 +28,7 @@ import {
   type Obstacle,
   type Pickup,
 } from '../game/types';
-import { getActiveUpgrades } from '../game/upgrades';
+import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
@@ -1612,6 +1612,7 @@ export class GameRenderer {
       } else {
         ctx.drawImage(bossSheet, sx, 0, 64, 64, dx, dy, 64, 64);
       }
+      this.drawEnemyElementalOverlay(enemy, time);
       return;
     }
 
@@ -1687,6 +1688,8 @@ export class GameRenderer {
       ctx.drawImage(sheet, sx, 0, size, size, dx, dy, size, size);
     }
 
+    this.drawEnemyElementalOverlay(enemy, time);
+
     // 精英常显鎏金血条 + 头顶浮动像素皇冠徽章
     if (enemy.isElite) {
       const bw = 26;
@@ -1722,6 +1725,50 @@ export class GameRenderer {
       const pct = Math.max(0, enemy.hp / enemy.maxHp);
       ctx.fillStyle = enemy.kind === 'robovac' ? '#58D6F0' : '#E86258';
       ctx.fillRect(bx, by, Math.round(bw * pct), 2);
+    }
+  }
+
+  /** 绘制敌人身上的「银霜寒爪」冰霜微粒与「琥珀火尾」跳跃焰星 */
+  private drawEnemyElementalOverlay(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const cx = Math.round(enemy.x);
+    const cy = Math.round(enemy.y);
+    const span = Math.max(8, Math.round(enemy.radius * 0.95));
+
+    if (enemy.frostTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(123, 228, 255, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 3, span + 2, Math.max(4, Math.round(span * 0.45)), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const a = time * 3.4 + (i * Math.PI * 2) / 3 + enemy.id * 0.5;
+        const fx = Math.round(cx + Math.cos(a) * span);
+        const fy = Math.round(cy - (enemy.isBoss ? 18 : 9) + Math.sin(a * 1.3) * 5);
+        ctx.fillStyle = '#162C42';
+        ctx.fillRect(fx - 2, fy - 1, 5, 3);
+        ctx.fillStyle = i === 0 ? '#FFFFFF' : '#9EEFFF';
+        ctx.fillRect(fx - 1, fy, 3, 1);
+        ctx.fillRect(fx, fy - 1, 1, 3);
+      }
+      ctx.restore();
+    }
+
+    if (enemy.burnTimer > 0) {
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 3.2 + i * 0.37 + enemy.id * 0.21) % 1;
+        const ex = Math.round(cx + Math.sin(time * 8 + i * 2.1 + enemy.id) * (span * 0.72));
+        const ey = Math.round(cy - 4 - phase * (enemy.isBoss ? 34 : 18));
+        ctx.fillStyle = phase < 0.45 ? '#FFE875' : '#FF7A2E';
+        ctx.fillRect(ex - 1, ey - 1, 2, 2);
+        if (phase < 0.25) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(ex, ey, 1, 1);
+        }
+      }
+      ctx.restore();
     }
   }
 
@@ -1813,13 +1860,14 @@ export class GameRenderer {
     // 若场上存在 Boss，顶部居中下方显示 Boss 血条横幅，并将词条栏避让至左下角避免重叠
     const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
 
-    // 左上角下方（或 Boss 战时移至左下角）：已习得强化词条迷你像素徽章栏
+    // 左上角下方（或 Boss 战时移至左下角）：已习得强化词条迷你像素徽章栏（完整容纳 12 张）
     const activeUpgrades = getActiveUpgrades(state.upgrades);
     if (activeUpgrades.length > 0) {
+      const step = activeUpgrades.length > 9 ? 19 : 20;
       let bx = activeBoss ? 14 : 8;
       const by = activeBoss ? 231 : 47;
-      for (const { def, stacks } of activeUpgrades.slice(0, 9)) {
-        ctx.fillStyle = 'rgba(24, 18, 16, 0.84)';
+      for (const { def, stacks } of activeUpgrades.slice(0, 12)) {
+        ctx.fillStyle = 'rgba(24, 18, 16, 0.86)';
         ctx.fillRect(bx, by, 18, 18);
         ctx.strokeStyle = def.rarity === 'rare' ? '#6CE5FF' : '#9C7B52';
         ctx.strokeRect(bx + 0.5, by + 0.5, 17, 17);
@@ -1827,7 +1875,24 @@ export class GameRenderer {
         if (stacks > 1) {
           drawOutlinedText(ctx, `${stacks}`, bx + 17, by + 11, '#FFE478', 6, 'right');
         }
-        bx += 20;
+        bx += step;
+      }
+    }
+
+    // 已激活的词条协同羁绊紧凑发光徽章条
+    const activeSynergies = getActiveSynergies(state.upgrades);
+    if (activeSynergies.length > 0) {
+      let sxPos = activeBoss ? 14 : 8;
+      const syPos = activeBoss ? 216 : activeUpgrades.length > 0 ? 67 : 47;
+      const pulse = Math.floor(state.time * 6) % 2 === 0;
+      for (const syn of activeSynergies) {
+        const w = 44;
+        ctx.fillStyle = 'rgba(20, 14, 18, 0.9)';
+        ctx.fillRect(sxPos, syPos, w, 12);
+        ctx.strokeStyle = pulse ? syn.accentColor : syn.secondaryColor;
+        ctx.strokeRect(sxPos + 0.5, syPos + 0.5, w - 1, 11);
+        drawOutlinedText(ctx, syn.shortLabel, sxPos + w / 2, syPos + 2, syn.accentColor, 6, 'center');
+        sxPos += w + 4;
       }
     }
 
@@ -2062,10 +2127,12 @@ export class GameRenderer {
       ctx.fillStyle = 'rgba(24, 18, 16, 0.8)';
       ctx.fillRect(boxX, 88, boxW, 22);
       ctx.strokeStyle = state.bannerText.includes('图鉴解锁')
-      ? '#8CF2FF'
-      : state.bannerText.includes('成就达成')
-        ? '#FFE875'
-        : '#E6B873';
+        ? '#8CF2FF'
+        : state.bannerText.includes('羁绊激活')
+          ? '#FFAD66'
+          : state.bannerText.includes('成就达成')
+            ? '#FFE875'
+            : '#E6B873';
       ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
       drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 11, 'center');
       ctx.restore();

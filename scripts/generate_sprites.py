@@ -2932,8 +2932,8 @@ def build_items_sheet() -> Image.Image:
 
 
 def build_upgrades_sheet() -> Image.Image:
-    """生成 9 枚 16x16 肉鸽强化词条精细像素图标（144x16，统一深色轮廓线与多层明暗色阶）。"""
-    sheet = Image.new("RGBA", (144, 16), (0, 0, 0, 0))
+    """生成 12 枚 16x16 肉鸽强化词条精细像素图标（192x16，统一深色轮廓线与多层明暗色阶）。"""
+    sheet = Image.new("RGBA", (192, 16), (0, 0, 0, 0))
 
     # 0: sharp_claws 磨爪利刃（三道间距清晰的银霜弧光爪痕）
     ic0 = PixelCanvas(16, 16)
@@ -3041,7 +3041,88 @@ def build_upgrades_sheet() -> Image.Image:
     ic8.set(7, 4, hex_rgba("#FFD1D9"))
     ic8.apply_outline(hex_rgba("#241B19"))
 
-    icons = [ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7, ic8]
+    # 9: frost_paw 银霜寒爪（深冰蓝六角菱晶背衬 + 手工精排对称纯白银霜猫爪肉垫）
+    ic9 = PixelCanvas(16, 16)
+    ic9.fill_poly(
+        [(8, 1), (13, 5), (14, 10), (8, 14), (2, 10), (3, 5)],
+        lambda x, y: hex_rgba("#2B74B8") if y < 6 else (hex_rgba("#1E5594") if y < 11 else hex_rgba("#153B6B")),
+    )
+    ic9.draw_line(3, 5, 8, 1, hex_rgba("#8BE4FF"))
+    ic9.draw_line(8, 1, 13, 5, hex_rgba("#6BC8F5"))
+    # 手工精排对称掌心主肉垫（中心 x=8，下宽上圆）
+    for py, x0, x1 in ((9, 7, 9), (10, 6, 10), (11, 6, 10)):
+        col = hex_rgba("#FFFFFF") if py <= 10 else hex_rgba("#BFEFFF")
+        for px in range(x0, x1 + 1):
+            ic9.set(px, py, col)
+    # 四个对称圆润分趾（围绕 x=8 对称，全部落在深冰蓝底衬之上）
+    for tx, ty in ((4, 7), (6, 5), (9, 5), (11, 7)):
+        ic9.set(tx, ty, hex_rgba("#FFFFFF"))
+        ic9.set(tx + 1, ty, hex_rgba("#FFFFFF"))
+        ic9.set(tx, ty + 1, hex_rgba("#CCF6FF"))
+        ic9.set(tx + 1, ty + 1, hex_rgba("#99E6FF"))
+    ic9.set(2, 3, hex_rgba("#DCF8FF"))
+    ic9.set(13, 3, hex_rgba("#DCF8FF"))
+    ic9.apply_outline(hex_rgba("#102238"))
+
+    # 10: ember_spark 琥珀火尾（灵动双舌上扬炽焰 + 金白焰心 + 跳跃火星）
+    ic10 = PixelCanvas(16, 16)
+    # 外层炽橙火焰尾轮廓（圆润饱满双舌曲线）
+    ic10.fill_poly(
+        [(4, 10), (4, 6), (6, 4), (7, 6), (9, 1), (11, 5), (12, 8), (12, 12), (8, 14), (4, 13)],
+        lambda x, y: hex_rgba("#FFC845") if y < 5 else (hex_rgba("#FF6F24") if y < 10 else hex_rgba("#C82E1C")),
+    )
+    # 顶部高光舌尖
+    ic10.set(9, 2, hex_rgba("#FFF5B8"))
+    ic10.set(9, 3, hex_rgba("#FFE066"))
+    ic10.set(6, 5, hex_rgba("#FFE066"))
+    # 中层暖金焰心
+    ic10.fill_ellipse(
+        8.2,
+        9.8,
+        2.6,
+        2.9,
+        lambda x, y, nx, ny: hex_rgba("#FFF29C") if ny < -0.1 else hex_rgba("#FFA832"),
+    )
+    # 内核炽白高光
+    ic10.fill_ellipse(8.0, 10.9, 1.3, 1.6, lambda x, y, nx, ny: hex_rgba("#FFFFFF") if ny < 0.2 else hex_rgba("#FFE875"))
+    # 火星点缀
+    ic10.set(13, 3, hex_rgba("#FFE875"))
+    ic10.set(3, 4, hex_rgba("#FF9B38"))
+    ic10.apply_outline(hex_rgba("#38150C"))
+
+    # 11: lucky_can 罐头幸运星（鎏金闪光金枪鱼罐头 + 右上四角幸运星）
+    ic11 = PixelCanvas(16, 16)
+    # 罐身底柱（蓝金标签 + 金属阴影）
+    ic11.fill_rect(3, 7, 9, 6, hex_rgba("#2B5C99"))
+    ic11.fill_rect(3, 7, 2, 6, hex_rgba("#4E88C7"))
+    ic11.fill_rect(10, 7, 2, 6, hex_rgba("#1E3E6E"))
+    # 金边腰带与迷你金鱼剪影
+    ic11.fill_rect(3, 12, 9, 1, hex_rgba("#E0A638"))
+    ic11.fill_rect(5, 9, 3, 2, hex_rgba("#FFE58F"))
+    ic11.set(8, 10, hex_rgba("#FFE58F"))
+    ic11.set(9, 9, hex_rgba("#FFE58F"))
+    ic11.set(9, 11, hex_rgba("#FFE58F"))
+    # 银白金属罐盖椭圆 + 拉环
+    ic11.fill_ellipse(
+        7.5,
+        6.5,
+        4.4,
+        1.8,
+        lambda x, y, nx, ny: hex_rgba("#FFFFFF") if ny < -0.2 else (hex_rgba("#DCE2EA") if ny < 0.35 else hex_rgba("#9AA3AE")),
+    )
+    ic11.set(6, 6, hex_rgba("#6E7782"))
+    ic11.set(7, 6, hex_rgba("#FFFFFF"))
+    # 右上闪耀幸运金星（清晰十字芒）
+    ic11.fill_rect(11, 1, 1, 5, hex_rgba("#FFD84A"))
+    ic11.fill_rect(9, 3, 5, 1, hex_rgba("#FFD84A"))
+    ic11.set(11, 3, hex_rgba("#FFFFFF"))
+    ic11.set(11, 2, hex_rgba("#FFF5B8"))
+    ic11.set(10, 3, hex_rgba("#FFF5B8"))
+    ic11.set(12, 3, hex_rgba("#FFF5B8"))
+    ic11.set(11, 4, hex_rgba("#FFF5B8"))
+    ic11.apply_outline(hex_rgba("#2B1B10"))
+
+    icons = [ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7, ic8, ic9, ic10, ic11]
     for idx, ic in enumerate(icons):
         sheet.alpha_composite(ic.img, (idx * 16, 0))
     return sheet
@@ -3475,7 +3556,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
     touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
 
-    canvas = Image.new("RGBA", (1800, 2560), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1920, 2560), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))

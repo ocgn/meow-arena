@@ -98,7 +98,9 @@ import {
 import {
   computeUpgradeMods,
   createEmptyUpgrades,
+  getActiveSynergies,
   rollUpgradeChoices,
+  type SynergyDef,
   UPGRADE_DEFS,
 } from './upgrades';
 
@@ -276,6 +278,7 @@ export function createGameState(
     upgrades: createEmptyUpgrades(),
     upgradeChoices: [],
     totalUpgradesTaken: 0,
+    chainZapCooldown: 0,
     decorBall: createInitialDecorBall(),
     highScore: { ...highScore },
     newBestScore: false,
@@ -494,6 +497,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
+  state.chainZapCooldown = 0;
   state.decorBall = createInitialDecorBall();
   state.newBestScore = false;
   state.newBossUnlocks = [];
@@ -560,6 +564,7 @@ export function returnToTitle(state: GameState): void {
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
+  state.chainZapCooldown = 0;
   state.decorBall = createInitialDecorBall();
   state.player = createInitialPlayer(state.selectedStartCat);
 }
@@ -625,17 +630,31 @@ function spawnBurst(
   }
 }
 
-/** 在指定位置生成掉落物 */
-export function spawnPickup(state: GameState, kind: PickupKind, x: number, y: number): void {
+/** 在指定位置生成掉落物（支持罐头幸运星升罐与防递归 bonus 标记） */
+export function spawnPickup(
+  state: GameState,
+  kind: PickupKind,
+  x: number,
+  y: number,
+  isBonus = false,
+): void {
+  let finalKind = kind;
+  if (!isBonus && kind === 'fish') {
+    const mods = computeUpgradeMods(state.upgrades);
+    if (mods.canUpgradeChance > 0 && nextRand(state) < mods.canUpgradeChance) {
+      finalKind = 'can';
+    }
+  }
   const clamped = { x, y, radius: 7 };
   clampToArena(clamped);
   state.pickups.push({
     id: state.nextEntityId++,
-    kind,
+    kind: finalKind,
     x: clamped.x,
     y: clamped.y,
     bobPhase: randRange(state, 0, Math.PI * 2),
     life: 16,
+    isBonus: isBonus || undefined,
   });
 }
 
@@ -669,10 +688,252 @@ function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
     if (mods.dropChanceBonus > 0 && nextRand(state) < mods.dropChanceBonus) {
       spawnPickup(state, 'fish', obs.x + 8, obs.y + 4);
     }
+    // 「罐头幸运星」羁绊：破箱额外掉落 +1 局外猫罐头
+    if (mods.hasCanJackpot) {
+      awardMetaCans(state, 1);
+      state.particles.push({
+        kind: 'lucky_star',
+        x: obs.x,
+        y: obs.y - 12,
+        vx: 0,
+        vy: -18,
+        size: 6,
+        color: '#FFE866',
+        colorAlt: '#FFFFFF',
+        angle: 0,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
   }
 }
 
-/** 对敌人造成伤害、暴击判定、击退、顿帧与结算掉落 */
+/** 结算敌人阵亡后的积分、图鉴、Boss 爆礼与掉落 */
+function handleEnemyDefeated(
+  state: GameState,
+  enemy: Enemy,
+  isHeavy: boolean,
+  isCrit: boolean,
+  mods: ReturnType<typeof computeUpgradeMods>,
+): void {
+  state.kills += 1;
+  state.meta.stats.totalKills += 1;
+  recordEnemyDefeat(state.meta, enemy.kind, state.wave);
+  if (enemy.isElite && !enemy.isBoss) {
+    state.meta.stats.totalEliteKills += 1;
+    awardMetaCans(state, CAN_REWARDS.eliteKill + (mods.hasCanJackpot ? 1 : 0));
+  }
+  const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
+  const gained = Math.round(enemy.scoreValue * comboBonus);
+  state.score += gained;
+  if (enemy.isBoss) {
+    state.meta.stats.totalBossKills += 1;
+    awardMetaCans(state, CAN_REWARDS.bossKill);
+    const isGolem = enemy.kind === 'boss_vacuum_golem';
+    const isHound = enemy.kind === 'boss_mecha_hound';
+    const unlockedFirst = isBossKind(enemy.kind)
+      ? recordBossDefeat(state.bossCodex, enemy.kind, state.wave)
+      : false;
+    if (unlockedFirst && isBossKind(enemy.kind)) {
+      state.newBossUnlocks.push(enemy.kind);
+    }
+    emitAudio(state, 'boss_ko', 1.2);
+    addShake(state, 9.0, 0.42);
+    state.hitstopTimer = Math.max(state.hitstopTimer, 0.09);
+    addSynergy(state, 35);
+    // 击破 Boss 清空场上残余敌方弹幕，营造震撼凯旋瞬间
+    state.enemyOrbs = [];
+    addFloatingText(
+      state,
+      'BOSS 击破!',
+      enemy.x,
+      enemy.y - 38,
+      isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : '#FFE97D',
+      1.35,
+      1.2,
+    );
+    if (unlockedFirst && isBossKind(enemy.kind)) {
+      const def = BOSS_CODEX_DEFS[enemy.kind];
+      addFloatingText(state, `图鉴解锁: ${def.rewardName}!`, enemy.x, enemy.y - 54, '#FFE58F', 1.0, 1.45);
+      state.bannerText = `图鉴解锁! ${def.codeName} 已记录`;
+    } else {
+      state.bannerText = isGolem
+        ? 'G-IX 魔像已停机! 大胜利!'
+        : isHound
+          ? 'K-9 机械犬王已缴械! 大胜利!'
+          : 'MK-V 已瘫痪! 大胜利!';
+    }
+    state.bannerTimer = 1.7;
+    state.particles.push({
+      kind: 'boss_ring',
+      x: enemy.x,
+      y: enemy.y,
+      vx: 0,
+      vy: 0,
+      size: 112,
+      color: isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : '#FFE97D',
+      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : '#FF4242',
+      angle: 0,
+      life: 0.62,
+      maxLife: 0.62,
+    });
+    state.particles.push({
+      kind: 'boss_ring',
+      x: enemy.x,
+      y: enemy.y,
+      vx: 0,
+      vy: 0,
+      size: 68,
+      color: '#FFFFFF',
+      colorAlt: isGolem ? '#FFD24A' : isHound ? '#FFF0A6' : '#FF8B2E',
+      angle: 0.4,
+      life: 0.44,
+      maxLife: 0.44,
+    });
+    spawnBurst(
+      state,
+      'spark',
+      enemy.x,
+      enemy.y - 12,
+      26,
+      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : '#FFE88A',
+      isGolem ? '#C4A0FF' : isHound ? '#FF5A4E' : '#FF6B4A',
+      52,
+      165,
+    );
+    // Boss 丰厚保底战利品：金枪鱼罐头 + 猫薄荷 + 双倍香脆小鱼干
+    spawnPickup(state, 'can', enemy.x, enemy.y);
+    spawnPickup(state, 'catnip', enemy.x - 16, enemy.y + 6);
+    spawnPickup(state, 'fish', enemy.x + 16, enemy.y + 6);
+    spawnPickup(state, 'fish', enemy.x + 4, enemy.y + 14);
+    if (mods.dropChanceBonus > 0) {
+      spawnPickup(state, 'fish', enemy.x - 10, enemy.y - 10);
+    }
+    checkAndUnlockAchievements(state, false);
+    return;
+  }
+  emitAudio(state, 'enemy_ko', enemy.isElite ? 1.15 : 0.95);
+  addShake(state, enemy.isElite ? 5.2 : isHeavy || isCrit ? 4.2 : 2.6, enemy.isElite ? 0.2 : 0.14);
+  if (enemy.isElite) {
+    addSynergy(state, 10);
+    state.hitstopTimer = Math.max(state.hitstopTimer, 0.05);
+    addFloatingText(state, '精英击破!', enemy.x, enemy.y - 26, '#FFE478', 1.15, 0.85);
+    spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 16, '#FFE88A', '#8CF2FF', 42, 138);
+  } else {
+    spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
+  }
+
+  // 敌人掉落逻辑（精英 100% 高价值保底掉落，叠加双倍小鱼干与罐头幸运星）
+  if (enemy.isElite) {
+    const r = nextRand(state);
+    const dropKind: PickupKind = r < 0.55 ? 'can' : r < 0.8 ? 'catnip' : 'fish';
+    spawnPickup(state, dropKind, enemy.x, enemy.y);
+    if (mods.dropChanceBonus > 0) {
+      spawnPickup(state, 'fish', enemy.x + 10, enemy.y + 4);
+    }
+  } else {
+    const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
+    const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
+    if (nextRand(state) < dropChance) {
+      const r = nextRand(state);
+      if (enemy.kind === 'robovac' && r < 0.4) {
+        spawnPickup(state, 'can', enemy.x, enemy.y);
+      } else if (r < 0.72) {
+        spawnPickup(state, 'fish', enemy.x, enemy.y);
+      } else {
+        spawnPickup(state, 'catnip', enemy.x, enemy.y);
+      }
+    }
+  }
+  checkAndUnlockAchievements(state, true);
+}
+
+/** 触发「静电连环」锯齿链式闪电（从源点向周围最多 2 名存活敌人弹射，单目标时则爆出强化电弧） */
+function triggerStaticChain(
+  state: GameState,
+  originX: number,
+  originY: number,
+  excludeEnemyId?: number,
+): void {
+  const mods = computeUpgradeMods(state.upgrades);
+  const candidates = state.enemies
+    .filter((e) => e.hp > 0 && e.id !== excludeEnemyId)
+    .map((e) => ({ enemy: e, dist: Math.hypot(e.x - originX, e.y - originY) }))
+    .filter((item) => item.dist <= 98)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 2);
+
+  if (candidates.length === 0) {
+    // 1v1 强敌或 Boss 战兜底：向源目标迸发强化电弧追加 8 伤
+    const self = excludeEnemyId !== undefined ? state.enemies.find((e) => e.id === excludeEnemyId && e.hp > 0) : undefined;
+    if (self) {
+      emitAudio(state, 'synergy_zap', 0.9);
+      state.particles.push({
+        kind: 'static_arc',
+        x: self.x,
+        y: self.y - 6,
+        vx: 0,
+        vy: 0,
+        size: 26,
+        color: '#76EEFF',
+        colorAlt: '#FFF275',
+        angle: 0,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      const soloDmg = Math.max(1, Math.round(8 * mods.damageMult));
+      self.hp -= soloDmg;
+      self.flashTimer = 0.08;
+      addFloatingText(state, `电弧 ${soloDmg}`, self.x, self.y - 26, '#76EEFF', 0.95, 0.58);
+      if (self.hp <= 0) {
+        handleEnemyDefeated(state, self, false, false, mods);
+      } else if (self.isBoss && self.bossPhase === 1 && self.hp <= self.maxHp * 0.5) {
+        enterBossPhase2(state, self);
+      }
+    }
+    return;
+  }
+
+  emitAudio(state, 'synergy_zap', 1.0);
+  let prevX = originX;
+  let prevY = originY - 8;
+  for (const { enemy } of candidates) {
+    state.particles.push({
+      kind: 'chain_lightning',
+      x: prevX,
+      y: prevY,
+      targetX: enemy.x,
+      targetY: enemy.y - 8,
+      vx: 0,
+      vy: 0,
+      size: 2,
+      color: '#76EEFF',
+      colorAlt: '#FFF275',
+      angle: 0,
+      life: 0.24,
+      maxLife: 0.24,
+    });
+    state.particles.push({
+      kind: 'static_arc',
+      x: enemy.x,
+      y: enemy.y - 6,
+      vx: 0,
+      vy: 0,
+      size: 16,
+      color: '#76EEFF',
+      colorAlt: '#FFFFFF',
+      angle: 0,
+      life: 0.2,
+      maxLife: 0.2,
+    });
+    const ang = Math.atan2(enemy.y - prevY, enemy.x - prevX);
+    damageEnemy(state, enemy, 16, Math.cos(ang) * 75, Math.sin(ang) * 75, 0.16, false, false, false);
+    prevX = enemy.x;
+    prevY = enemy.y - 8;
+  }
+}
+
+/** 对敌人造成伤害、暴击判定、元素状态/羁绊触发、击退、顿帧与结算掉落 */
 function damageEnemy(
   state: GameState,
   enemy: Enemy,
@@ -682,6 +943,7 @@ function damageEnemy(
   stunDuration = 0.14,
   isHeavy = false,
   allowCrit = true,
+  allowElemental = true,
 ): void {
   if (enemy.hp <= 0) return;
   const mods = computeUpgradeMods(state.upgrades);
@@ -765,137 +1027,74 @@ function damageEnemy(
     spawnBurst(state, 'fur_gold', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#F4ECE0', '#E6B873', 28, 92);
   }
 
-  if (enemy.hp <= 0) {
-    state.kills += 1;
-    state.meta.stats.totalKills += 1;
-    recordEnemyDefeat(state.meta, enemy.kind, state.wave);
-    if (enemy.isElite && !enemy.isBoss) {
-      state.meta.stats.totalEliteKills += 1;
-      awardMetaCans(state, CAN_REWARDS.eliteKill);
-    }
-    const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
-    const gained = Math.round(enemy.scoreValue * comboBonus);
-    state.score += gained;
-    if (enemy.isBoss) {
-      state.meta.stats.totalBossKills += 1;
-      awardMetaCans(state, CAN_REWARDS.bossKill);
-      const isGolem = enemy.kind === 'boss_vacuum_golem';
-      const isHound = enemy.kind === 'boss_mecha_hound';
-      const unlockedFirst = isBossKind(enemy.kind)
-        ? recordBossDefeat(state.bossCodex, enemy.kind, state.wave)
-        : false;
-      if (unlockedFirst && isBossKind(enemy.kind)) {
-        state.newBossUnlocks.push(enemy.kind);
-      }
-      emitAudio(state, 'boss_ko', 1.2);
-      addShake(state, 9.0, 0.42);
-      state.hitstopTimer = Math.max(state.hitstopTimer, 0.09);
-      addSynergy(state, 35);
-      // 击破 Boss 清空场上残余敌方弹幕，营造震撼凯旋瞬间
-      state.enemyOrbs = [];
-      addFloatingText(
-        state,
-        'BOSS 击破!',
-        enemy.x,
-        enemy.y - 38,
-        isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : '#FFE97D',
-        1.35,
-        1.2,
-      );
-      if (unlockedFirst && isBossKind(enemy.kind)) {
-        const def = BOSS_CODEX_DEFS[enemy.kind];
-        addFloatingText(state, `图鉴解锁: ${def.rewardName}!`, enemy.x, enemy.y - 54, '#FFE58F', 1.0, 1.45);
-        state.bannerText = `图鉴解锁! ${def.codeName} 已记录`;
-      } else {
-        state.bannerText = isGolem
-          ? 'G-IX 魔像已停机! 大胜利!'
-          : isHound
-            ? 'K-9 机械犬王已缴械! 大胜利!'
-            : 'MK-V 已瘫痪! 大胜利!';
-      }
-      state.bannerTimer = 1.7;
+  // 元素词条附着与「冰火双爪」融爆判定（在阵亡结算前执行，允许融爆直接斩杀并爆礼）
+  if (allowElemental && enemy.hp > 0) {
+    if (
+      mods.hasFrostEmber &&
+      enemy.frostTimer > 0 &&
+      enemy.burnTimer > 0 &&
+      enemy.meltCooldown <= 0
+    ) {
+      enemy.meltCooldown = 1.8;
+      const meltDmg = Math.max(1, Math.round(34 * mods.damageMult));
+      enemy.hp -= meltDmg;
+      emitAudio(state, 'synergy_melt', 1.05);
+      addShake(state, 3.8, 0.15);
+      state.hitstopTimer = Math.max(state.hitstopTimer, 0.03);
+      addFloatingText(state, `融爆! ${meltDmg}`, enemy.x, enemy.y - 30, '#FFB36B', 1.32, 0.85);
       state.particles.push({
-        kind: 'boss_ring',
+        kind: 'steam_burst',
         x: enemy.x,
-        y: enemy.y,
+        y: enemy.y - 6,
         vx: 0,
         vy: 0,
-        size: 112,
-        color: isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : '#FFE97D',
-        colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : '#FF4242',
-        angle: 0,
-        life: 0.62,
-        maxLife: 0.62,
+        size: 38,
+        color: '#7BE4FF',
+        colorAlt: '#FF8A4C',
+        angle: randRange(state, 0, Math.PI),
+        life: 0.36,
+        maxLife: 0.36,
       });
       state.particles.push({
-        kind: 'boss_ring',
+        kind: 'crit_star',
         x: enemy.x,
-        y: enemy.y,
+        y: enemy.y - 10,
         vx: 0,
         vy: 0,
-        size: 68,
-        color: '#FFFFFF',
-        colorAlt: isGolem ? '#FFD24A' : isHound ? '#FFF0A6' : '#FF8B2E',
+        size: 16,
+        color: '#7BE4FF',
+        colorAlt: '#FF8A4C',
         angle: 0.4,
-        life: 0.44,
-        maxLife: 0.44,
+        life: 0.28,
+        maxLife: 0.28,
       });
-      spawnBurst(
-        state,
-        'spark',
-        enemy.x,
-        enemy.y - 12,
-        26,
-        isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : '#FFE88A',
-        isGolem ? '#C4A0FF' : isHound ? '#FF5A4E' : '#FF6B4A',
-        52,
-        165,
-      );
-      // Boss 丰厚保底战利品：金枪鱼罐头 + 猫薄荷 + 双倍香脆小鱼干
-      spawnPickup(state, 'can', enemy.x, enemy.y);
-      spawnPickup(state, 'catnip', enemy.x - 16, enemy.y + 6);
-      spawnPickup(state, 'fish', enemy.x + 16, enemy.y + 6);
-      spawnPickup(state, 'fish', enemy.x + 4, enemy.y + 14);
-      if (mods.dropChanceBonus > 0) {
-        spawnPickup(state, 'fish', enemy.x - 10, enemy.y - 10);
-      }
-      checkAndUnlockAchievements(state, false);
-      return;
-    }
-    emitAudio(state, 'enemy_ko', enemy.isElite ? 1.15 : 0.95);
-    addShake(state, enemy.isElite ? 5.2 : isHeavy || isCrit ? 4.2 : 2.6, enemy.isElite ? 0.2 : 0.14);
-    if (enemy.isElite) {
-      addSynergy(state, 10);
-      state.hitstopTimer = Math.max(state.hitstopTimer, 0.05);
-      addFloatingText(state, '精英击破!', enemy.x, enemy.y - 26, '#FFE478', 1.15, 0.85);
-      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 16, '#FFE88A', '#8CF2FF', 42, 138);
-    } else {
-      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
+      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 10, '#7BE4FF', '#FF8A4C', 32, 105);
     }
 
-    // 敌人掉落逻辑（精英 100% 高价值保底掉落，叠加双倍小鱼干词条）
-    if (enemy.isElite) {
-      const r = nextRand(state);
-      const dropKind: PickupKind = r < 0.55 ? 'can' : r < 0.8 ? 'catnip' : 'fish';
-      spawnPickup(state, dropKind, enemy.x, enemy.y);
-      if (mods.dropChanceBonus > 0) {
-        spawnPickup(state, 'fish', enemy.x + 10, enemy.y + 4);
-      }
-    } else {
-      const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
-      const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
-      if (nextRand(state) < dropChance) {
-        const r = nextRand(state);
-        if (enemy.kind === 'robovac' && r < 0.4) {
-          spawnPickup(state, 'can', enemy.x, enemy.y);
-        } else if (r < 0.72) {
-          spawnPickup(state, 'fish', enemy.x, enemy.y);
-        } else {
-          spawnPickup(state, 'catnip', enemy.x, enemy.y);
-        }
-      }
+    if (mods.frostSlowRatio > 0) {
+      const effSlow = enemy.isBoss ? mods.frostSlowRatio * 0.5 : mods.frostSlowRatio;
+      enemy.frostTimer = Math.max(enemy.frostTimer, mods.frostDuration);
+      enemy.frostRatio = Math.max(enemy.frostRatio, effSlow);
+      spawnBurst(state, 'spark', enemy.x, enemy.y - 6, 2, '#9EEFFF', '#FFFFFF', 14, 42);
     }
-    checkAndUnlockAchievements(state, true);
+
+    if (mods.burnDamage > 0) {
+      const wasUnburned = enemy.burnTimer <= 0;
+      enemy.burnTimer = Math.max(enemy.burnTimer, mods.burnDuration);
+      enemy.burnDamage = Math.max(enemy.burnDamage, mods.burnDamage);
+      if (wasUnburned) enemy.burnTickTimer = 0.5;
+      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 2, '#FF8A4C', '#FFE066', 16, 48);
+    }
+  }
+
+  // 「静电连环」暴击弹射（独立内部冷却避免高频群攻刷屏）
+  if (allowElemental && isCrit && mods.hasStaticChain && state.chainZapCooldown <= 0) {
+    state.chainZapCooldown = 1.2;
+    triggerStaticChain(state, enemy.x, enemy.y, enemy.id);
+  }
+
+  if (enemy.hp <= 0) {
+    handleEnemyDefeated(state, enemy, isHeavy, isCrit, mods);
   } else if (enemy.isBoss && enemy.bossPhase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
     enterBossPhase2(state, enemy);
   }
@@ -1119,6 +1318,12 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
     bossChainEndX: x,
     bossChainEndY: y,
     bossChainCount: 0,
+    frostTimer: 0,
+    frostRatio: 0,
+    burnTimer: 0,
+    burnTickTimer: 0,
+    burnDamage: 0,
+    meltCooldown: 0,
   };
   state.enemies.push(enemy);
   if (tpl.isBoss) {
@@ -2109,6 +2314,10 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
         damageEnemy(state, enemy, 14, Math.cos(ang) * 210, Math.sin(ang) * 210, 0.38, false, false);
       }
     }
+    // 「静电连环」羁绊：破盾时额外弹射锯齿链式闪电
+    if (computeUpgradeMods(state.upgrades).hasStaticChain) {
+      triggerStaticChain(state, p.x, p.y);
+    }
     return;
   }
 
@@ -2366,6 +2575,10 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
             life: 0.22,
             maxLife: 0.22,
           });
+          // 「静电连环」羁绊：擦身电击额外连锁弹射 2 名敌人
+          if (mods.hasStaticChain) {
+            triggerStaticChain(state, enemy.x, enemy.y, enemy.id);
+          }
         }
       }
     }
@@ -3369,9 +3582,34 @@ function updateEnemies(state: GameState, dt: number): void {
   const p = state.player;
 
   for (const e of state.enemies) {
+    if (e.hp <= 0) continue;
     e.animTime += dt;
     e.flashTimer = Math.max(0, e.flashTimer - dt);
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+    e.frostTimer = Math.max(0, e.frostTimer - dt);
+    if (e.frostTimer <= 0) e.frostRatio = 0;
+    e.meltCooldown = Math.max(0, e.meltCooldown - dt);
+
+    // 琥珀火尾持续灼烧跳伤（不叠无脑连击、不打断 Boss 蓄力，保证战斗手感纯净）
+    if (e.burnTimer > 0) {
+      e.burnTimer = Math.max(0, e.burnTimer - dt);
+      e.burnTickTimer -= dt;
+      if (e.burnTickTimer <= 0) {
+        e.burnTickTimer = 0.5;
+        const dotMods = computeUpgradeMods(state.upgrades);
+        const dotDmg = Math.max(1, Math.round(e.burnDamage * dotMods.damageMult));
+        e.hp -= dotDmg;
+        e.flashTimer = Math.max(e.flashTimer, 0.06);
+        addFloatingText(state, `${dotDmg}`, e.x + randRange(state, -4, 4), e.y - 20, '#FF924C', 0.85, 0.48);
+        spawnBurst(state, 'spark', e.x, e.y - 8, 3, '#FF8A4C', '#FFE066', 14, 42);
+        if (e.hp <= 0) {
+          handleEnemyDefeated(state, e, false, false, dotMods);
+          continue;
+        } else if (e.isBoss && e.bossPhase === 1 && e.hp <= e.maxHp * 0.5) {
+          enterBossPhase2(state, e);
+        }
+      }
+    }
 
     const dx = p.x - e.x;
     const dy = p.y - e.y;
@@ -3552,8 +3790,9 @@ function updateEnemies(state: GameState, dt: number): void {
     if (e.vx < -4) e.facing = -1;
     else if (e.vx > 4) e.facing = 1;
 
-    e.x += e.vx * dt;
-    e.y += e.vy * dt;
+    const speedMult = e.frostTimer > 0 ? Math.max(0.4, 1 - e.frostRatio) : 1;
+    e.x += e.vx * dt * speedMult;
+    e.y += e.vy * dt * speedMult;
 
     // 撞到障碍物处理（扫地机器人/精英鼠/Boss 冲刺会撞裂纸箱并反弹）
     for (const obs of state.obstacles) {
@@ -3814,8 +4053,9 @@ function updatePickups(state: GameState, dt: number): void {
       if (item.kind === 'fish') {
         const heal = Math.round(16 * mods.healMult);
         vital.hp = Math.min(vital.maxHp, vital.hp + heal);
-        addEnergy(state, p.activeCat, 10);
-        state.score += 60;
+        addEnergy(state, p.activeCat, 10 + mods.pickupBonusEnergy);
+        if (mods.pickupBonusSynergy > 0) addSynergy(state, mods.pickupBonusSynergy);
+        state.score += 60 + mods.pickupBonusScore;
         emitAudio(state, 'pickup_fish', 0.9);
         addFloatingText(state, `+${heal} HP`, item.x, item.y - 12, '#A8F088', 0.95, 0.7);
       } else if (item.kind === 'catnip') {
@@ -3826,21 +4066,22 @@ function updatePickups(state: GameState, dt: number): void {
         addFloatingText(state, '猫薄荷狂暴!', item.x, item.y - 14, '#7FF58F', 1.05, 0.95);
         spawnBurst(state, 'spark', p.x, p.y - 8, 10, '#A8F088', '#FFFFFF', 28, 86);
       } else {
-        // 金枪鱼罐头：大回血并同时抚慰离场伙伴
+        // 金枪鱼罐头：大回血并同时抚慰离场伙伴（叠加罐头幸运星额外收益）
         const mainHeal = Math.round(38 * mods.healMult);
         const benchHeal = Math.round(20 * mods.healMult);
+        const canMetaGain = CAN_REWARDS.pickupCan + mods.extraMetaCanBonus;
         vital.hp = Math.min(vital.maxHp, vital.hp + mainHeal);
         const partner = p.roster[getPartnerCat(p.activeCat)];
         if (!partner.fainted) {
           partner.hp = Math.min(partner.maxHp, partner.hp + benchHeal);
         }
-        addEnergy(state, p.activeCat, 24);
-        addSynergy(state, 14);
-        state.score += 150;
+        addEnergy(state, p.activeCat, 24 + mods.pickupBonusEnergy);
+        addSynergy(state, 14 + mods.pickupBonusSynergy);
+        state.score += 150 + mods.pickupBonusScore;
         state.meta.stats.totalCansPicked += 1;
-        awardMetaCans(state, CAN_REWARDS.pickupCan);
+        awardMetaCans(state, canMetaGain);
         emitAudio(state, 'pickup_can', 1);
-        addFloatingText(state, `大罐头 +${mainHeal}! +${CAN_REWARDS.pickupCan}罐`, item.x, item.y - 14, '#FFD56B', 1.05, 0.95);
+        addFloatingText(state, `大罐头 +${mainHeal}! +${canMetaGain}罐`, item.x, item.y - 14, '#FFD56B', 1.05, 0.95);
         state.particles.push({
           kind: 'heart',
           x: p.x + 8,
@@ -3868,6 +4109,38 @@ function updatePickups(state: GameState, dt: number): void {
           maxLife: 0.88,
         });
         checkAndUnlockAchievements(state, true);
+      }
+      // 「罐头幸运星」羁绊：拾取任意非 bonus 补给触发幸运星雨
+      if (mods.hasCanJackpot && !item.isBonus) {
+        const partner = p.roster[getPartnerCat(p.activeCat)];
+        if (!partner.fainted) {
+          partner.hp = Math.min(partner.maxHp, partner.hp + 12);
+        }
+        state.score += 100;
+        addSynergy(state, 8);
+        emitAudio(state, 'synergy_lucky', 0.95);
+        addFloatingText(state, '幸运星雨!', p.x, p.y - 30, '#FFE866', 1.05, 0.85);
+        for (let i = 0; i < 3; i++) {
+          const ang = -Math.PI * 0.8 + i * 0.8;
+          state.particles.push({
+            kind: 'lucky_star',
+            x: p.x + Math.cos(ang) * 10,
+            y: p.y - 16,
+            vx: Math.cos(ang) * 28,
+            vy: -32 - i * 4,
+            size: 6,
+            color: '#FFE866',
+            colorAlt: '#FFFFFF',
+            angle: 0,
+            life: 0.62,
+            maxLife: 0.62,
+          });
+        }
+        if (nextRand(state) < 0.35) {
+          const ox = item.x + (nextRand(state) < 0.5 ? -26 : 26);
+          const oy = item.y + (nextRand(state) < 0.5 ? -16 : 16);
+          spawnPickup(state, 'fish', ox, oy, true);
+        }
       }
       continue;
     }
@@ -4002,7 +4275,7 @@ function updateDecorBall(state: GameState, dt: number): void {
 }
 
 /** 正式开始下一波并自动补充护盾、纸箱与检测场景主题切换 */
-function beginNextWave(state: GameState): void {
+function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.wave += 1;
   if (state.wave % 2 === 1) {
     replenishBoxes(state);
@@ -4025,18 +4298,19 @@ function beginNextWave(state: GameState): void {
   state.waveState = 'intro';
   state.waveTimer = 1.05;
   const themeName = ARENA_THEMES[nextTheme].name;
-  state.bannerText =
-    state.wave % 5 === 0
+  state.bannerText = activatedSynergy
+    ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
+    : state.wave % 5 === 0
       ? `BOSS WAVE ${state.wave}!`
       : themeChanged
         ? `${themeName} · WAVE ${state.wave}`
         : `WAVE ${state.wave}`;
-  state.bannerTimer = themeChanged ? 1.8 : 1.25;
+  state.bannerTimer = activatedSynergy ? 2.1 : themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
   checkAndUnlockAchievements(state, false);
 }
 
-/** 玩家在每波强化三选一界面选择词条 */
+/** 玩家在每波强化三选一界面选择词条（同步检测是否激活新羁绊） */
 export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
   if (state.phase !== 'upgrade') return false;
   if (!state.upgradeChoices.includes(upgradeId)) return false;
@@ -4045,6 +4319,7 @@ export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
   const cur = state.upgrades[upgradeId] ?? 0;
   if (cur >= def.maxStacks) return false;
 
+  const prevSyns = new Set(getActiveSynergies(state.upgrades).map((s) => s.id));
   state.upgrades[upgradeId] = cur + 1;
   state.totalUpgradesTaken += 1;
   state.upgradeChoices = [];
@@ -4062,12 +4337,46 @@ export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
     state.player.shieldCharges = Math.max(state.player.shieldCharges, state.upgrades.static_fluff);
   }
 
+  const newlyActivated = getActiveSynergies(state.upgrades).filter((s) => !prevSyns.has(s.id));
   emitAudio(state, 'upgrade_pick', 1);
   addFloatingText(state, `习得 ${def.name}!`, state.player.x, state.player.y - 24, def.accentColor, 1.05, 1.0);
   spawnBurst(state, 'spark', state.player.x, state.player.y - 10, 12, def.accentColor, '#FFFFFF', 30, 96);
 
+  if (newlyActivated.length > 0) {
+    const syn = newlyActivated[0];
+    emitAudio(state, 'synergy_unlock', 1.1);
+    addShake(state, 3.2, 0.16);
+    addFloatingText(state, `羁绊激活: ${syn.name}!`, state.player.x, state.player.y - 40, syn.accentColor, 1.25, 1.35);
+    state.particles.push({
+      kind: 'duo_ring',
+      x: state.player.x,
+      y: state.player.y + 2,
+      vx: 0,
+      vy: 0,
+      size: 64,
+      color: syn.accentColor,
+      colorAlt: syn.secondaryColor,
+      angle: 0,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    state.particles.push({
+      kind: 'heart',
+      x: state.player.x + 10,
+      y: state.player.y - 34,
+      vx: 6,
+      vy: -20,
+      size: 7,
+      color: '#FF7D9E',
+      colorAlt: '#FFD4DF',
+      angle: 0,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+  }
+
   state.phase = 'playing';
-  beginNextWave(state);
+  beginNextWave(state, newlyActivated[0]);
   return true;
 }
 
@@ -4181,6 +4490,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - dt);
   state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
+  state.chainZapCooldown = Math.max(0, state.chainZapCooldown - dt);
 
   if (state.comboTimer > 0) {
     state.comboTimer -= dt;

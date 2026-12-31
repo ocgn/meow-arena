@@ -32,7 +32,12 @@ import {
 } from '../game/meta';
 import type { ArenaThemeId, CatId, GamePhase, GameState, NestDecorId, UpgradeId } from '../game/types';
 import type { TouchControlMode } from '../game/touch';
-import { UPGRADE_DEFS } from '../game/upgrades';
+import {
+  getActiveSynergies,
+  getCandidateSynergyTriggers,
+  SYNERGY_LIST,
+  UPGRADE_DEFS,
+} from '../game/upgrades';
 import {
   getAchievementsSheetUrl,
   getBossIconUrl,
@@ -116,19 +121,25 @@ function renderCatCard(catId: CatId, selected: boolean, portUrl: string, skinNam
   `;
 }
 
-/** 渲染每波结算肉鸽强化卡片 */
+/** 渲染每波结算肉鸽强化卡片（高亮可直接触发羁绊的候选词条） */
 function renderUpgradeCard(
   upgradeId: UpgradeId,
   index: number,
-  currentStacks: number,
+  currentUpgrades: Record<UpgradeId, number>,
   sheetUrl: string,
 ): string {
   const def = UPGRADE_DEFS[upgradeId];
+  const currentStacks = currentUpgrades[upgradeId] ?? 0;
   const offsetX = -def.iconIndex * 48;
+  const triggers = getCandidateSynergyTriggers(currentUpgrades, upgradeId);
+  const synReady = triggers.length > 0;
+  const synBadge = synReady
+    ? `<div class="upgrade-synergy-badge" style="border-color:${triggers[0].accentColor};color:${triggers[0].accentColor}">★ 激活羁绊：${triggers[0].name}</div>`
+    : '';
   return `
     <button
       type="button"
-      class="upgrade-card rarity-${def.rarity}"
+      class="upgrade-card rarity-${def.rarity} ${synReady ? 'synergy-ready' : ''}"
       data-choose-upgrade="${def.id}"
     >
       <div class="upgrade-top-row">
@@ -136,7 +147,7 @@ function renderUpgradeCard(
         <span class="upgrade-cat">${def.category}</span>
         ${def.rarity === 'rare' ? '<span class="upgrade-rare">稀有</span>' : ''}
       </div>
-      <div class="upgrade-icon-frame" style="border-color: ${def.accentColor}">
+      <div class="upgrade-icon-frame" style="border-color: ${synReady ? triggers[0].accentColor : def.accentColor}">
         <span
           class="upgrade-icon-sprite"
           style="background-image: url('${sheetUrl}'); background-position: ${offsetX}px 0;"
@@ -144,10 +155,28 @@ function renderUpgradeCard(
         ></span>
       </div>
       <div class="upgrade-name" style="color: ${def.accentColor}">${def.name}</div>
+      ${synBadge}
       <div class="upgrade-desc">${def.desc}</div>
       <div class="upgrade-stack">层数 ${currentStacks}/${def.maxStacks} → <strong>${currentStacks + 1}/${def.maxStacks}</strong></div>
     </button>
   `;
+}
+
+/** 渲染三张词条协同羁绊进度条（位于强化三选一底部） */
+function renderSynergyStrip(currentUpgrades: Record<UpgradeId, number>): string {
+  const chips = SYNERGY_LIST.map((syn) => {
+    const ownedCount = syn.requires.filter((id) => (currentUpgrades[id] ?? 0) >= 1).length;
+    const active = ownedCount === syn.requires.length;
+    const reqText = syn.requires.map((id) => UPGRADE_DEFS[id].name).join(' + ');
+    return `
+      <div class="synergy-chip ${active ? 'active' : ownedCount > 0 ? 'progress' : ''}" style="border-color:${active ? syn.accentColor : ownedCount > 0 ? '#9C7B52' : '#4A3A30'}" title="${syn.desc}">
+        <strong style="color:${active ? syn.accentColor : '#D6C8B6'}">${syn.name}</strong>
+        <span>${active ? '已激活' : `${ownedCount}/2`}</span>
+        <small>${reqText}</small>
+      </div>
+    `;
+  }).join('');
+  return `<div class="synergy-strip" aria-label="词条协同羁绊进度">${chips}</div>`;
 }
 
 export class UiOverlay {
@@ -691,6 +720,7 @@ export class UiOverlay {
             state.newBestScore ? 1 : 0,
             state.upgradeChoices.join(','),
             state.totalUpgradesTaken,
+            Object.values(state.upgrades).join(','),
           ].join('|');
 
     if (key === this.lastKey) return;
@@ -777,7 +807,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.14</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.15</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -824,9 +854,10 @@ export class UiOverlay {
           </div>
           <div class="upgrade-grid">
             ${state.upgradeChoices
-              .map((id, i) => renderUpgradeCard(id, i, state.upgrades[id] ?? 0, sheetUrl))
+              .map((id, i) => renderUpgradeCard(id, i, state.upgrades, sheetUrl))
               .join('')}
           </div>
+          ${renderSynergyStrip(state.upgrades)}
         </div>
       `;
       return;
@@ -863,12 +894,20 @@ export class UiOverlay {
               .map((id) => `${ACHIEVEMENT_DEFS[id].name} (+${ACHIEVEMENT_DEFS[id].rewardCans}罐)`)
               .join('、')}</div>`
           : '';
+      const activeSyns = getActiveSynergies(state.upgrades);
+      const synSummary =
+        activeSyns.length > 0
+          ? `<div class="summary-synergy-row">达成羁绊：${activeSyns
+              .map((s) => `<span class="summary-syn-pill" style="border-color:${s.accentColor};color:${s.accentColor}">${s.name}</span>`)
+              .join('')}</div>`
+          : '';
       this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
           <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
           <h2 class="modal-title">双猫歇业中</h2>
           ${unlockNote}
           ${achNote}
+          ${synSummary}
           <div class="summary-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>抵达波次</span><strong>${state.wave}</strong></div>

@@ -663,6 +663,30 @@ export class RetroAudio {
         this.tone('triangle', 523, 698, 0.08, 0.06 * g);
         this.tone('triangle', 698, 880, 0.1, 0.055 * g, 0.05);
         break;
+      case 'synergy_unlock':
+        // 词条协同羁绊激活华丽五音上行共鸣
+        this.tone('triangle', 523, 659, 0.1, 0.07 * g);
+        this.tone('triangle', 659, 784, 0.1, 0.07 * g, 0.06);
+        this.tone('square', 784, 1046, 0.14, 0.06 * g, 0.12);
+        this.tone('triangle', 1046, 1318, 0.24, 0.08 * g, 0.18);
+        break;
+      case 'synergy_melt':
+        // 「冰火双爪」融爆清脆冰裂 + 低沉蒸腾爆轰
+        this.tone('sawtooth', 320, 72, 0.2, 0.095 * g);
+        this.tone('triangle', 1240, 620, 0.12, 0.075 * g, 0.01);
+        this.tone('square', 988, 1480, 0.09, 0.055 * g, 0.04);
+        break;
+      case 'synergy_zap':
+        // 「静电连环」跳跃高频电弧弹射音
+        this.tone('sawtooth', 1320, 340, 0.11, 0.065 * g);
+        this.tone('square', 920, 1680, 0.08, 0.05 * g, 0.03);
+        break;
+      case 'synergy_lucky':
+        // 「罐头幸运星」欢快金币星雨铃音
+        this.tone('triangle', 880, 1174, 0.07, 0.06 * g);
+        this.tone('triangle', 1174, 1568, 0.09, 0.06 * g, 0.05);
+        this.tone('sine', 1568, 2093, 0.12, 0.055 * g, 0.1);
+        break;
     }
   }
 }

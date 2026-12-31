@@ -2,6 +2,30 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 07:45（北京时间）· v0.15.0 肉鸽强化词条池扩至 12 张与三大协同羁绊系统
+
+- **本次目标**：完成阶段五第三项闭环迭代——将肉鸽三选一强化词条池由 9 张扩充至 **12 张**，并落地 **「冰火双爪」「静电连环」「罐头幸运星」** 三大词条协同羁绊及专属像素视觉/芯片风音效反馈。
+- **像素美术与特效亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/upgrades_sheet.png` 至 `192×16`（12 枚 `16×16` 图标，经 10× 放大目检精雕两轮）：
+    - **9 `frost_paw`（银霜寒爪）**：深冰蓝六角菱晶背衬 + 手工精排对称纯白银霜分趾猫爪肉垫（修复首版高光融合问题，确保 `16×16` 清晰可读）；
+    - **10 `ember_spark`（琥珀火尾）**：饱满双舌上扬炽焰 + 暖金焰心 + 炽白内核与跳跃火星；
+    - **11 `lucky_can`（罐头幸运星）**：蓝金标签迷你金鱼浮雕罐头 + 右上四角闪耀幸运金星。
+  - 同步将 [`src/styles.css`](src/styles.css) `.upgrade-icon-sprite` 的 `background-size` 精确升级为 `576px 48px`。
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 3 种专属像素特效：`chain_lightning`（三层锯齿青蓝/亮黄/白链式闪电）、`steam_burst`（冰蓝×炽橙对半融爆冲击环与交替蒸汽像素块）、`lucky_star`（飘升闪耀四角幸运金星）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增敌人 `drawEnemyElementalOverlay`（霜冻冰晶脚环与环绕菱晶、上升灼烧火星）、升级 HUD 迷你词条栏完整容纳全部 12 张并追加发光**羁绊徽章条**（Boss 战自动避让至左下角 `y=216`），强化选卡页高亮「★ 激活羁绊」提示卡片与底部三羁绊进度条，结算页同步展示本局达成的羁绊徽章。
+  - 音频引擎 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `synergy_unlock`、`synergy_melt`、`synergy_zap`、`synergy_lucky` 四组芯片风音效。
+- **玩法与系统亮点**：
+  - 在 [`src/game/upgrades.ts`](src/game/upgrades.ts) 新增 3 张词条（`frost_paw` 霜冻减速 Boss 减半、`ember_spark` 3s 持续灼烧跳伤、`lucky_can` 鱼干升罐 + 拾取收益 + 局外额外罐头），并沉淀纯函数 `SYNERGY_LIST` / `getActiveSynergies` / `getCandidateSynergyTriggers` 及超叠上下界保护。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 实装三大协同羁绊：
+    1. **「冰火双爪」（`frost_paw + ember_spark`）**：命中冰火双状态目标触发 **「融爆!」** 额外 `34` 伤害（吃 `damageMult`）、`steam_burst` 双色爆雾与轻微顿帧震屏（单目标冷却 `1.8s`）；
+    2. **「静电连环」（`static_fluff + zoomies_dash`）**：破盾、跑酷闪避擦身电击及暴击（`1.2s` 内部冷却）释放锯齿链式闪电弹射 `98px` 内最多 2 名敌人各 `16` 伤（1v1 强敌兜底 `+8` 强化电弧）；
+    3. **「罐头幸运星」（`double_fish + lucky_can`）**：拾取非 bonus 补给触发 **「幸运星雨!」**（离场伙伴 `+12 HP`、`+100` 分、`+8` 协同并 `35%` 概率蹦出 `isBonus` 防递归额外小鱼干），破箱与击破精英额外 `+1` 局外猫罐头。
+  - 抽离 `handleEnemyDefeated` 单源结算函数，统一普通击杀、融爆斩杀、链式闪电斩杀与灼烧 DoT 斩杀的积分/图鉴/Boss 解锁/掉落逻辑。
+- **测试覆盖**：新增 [`tests/synergies.test.ts`](tests/synergies.test.ts)（6 项测试，覆盖 12 词条图标完整性与超叠保护、银霜寒爪常规/Boss 减速与褪去、琥珀火尾跳伤与收尾斩杀、冰火双爪激活横幅/融爆/冷却、静电连环破盾/擦身弹射与单挑兜底、罐头幸运星升罐/幸运星雨/防递归校验）；同步扩展 [`tests/balance.test.ts`](tests/balance.test.ts) 至 12 词条超叠护栏。
+- **版本与路线图**：`package.json` 升至 `0.15.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.15`、[`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) 与 [`ROADMAP.md`](ROADMAP.md) 已同步更新。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段五第四项收官目标——新增「Boss Rush / 极速十波挑战」模式与局内战斗简报（各猫造成伤害占比、完美闪避率、最优词条与羁绊摘要）。
+
 ## 2027-01-01 06:46（北京时间）· v0.14.0 第三位多阶段 Boss「机械狗王 K-9」与三冠霸主图鉴奖励
 
 - **本次目标**：推进阶段五第二项——新增第三位大体型多阶段 Boss「机械狗王 K-9」（第 15/30…波轮换压轴），同步完成独立 `384×64` 精细像素精灵表、专属锁链/声波招式与音效、Boss 图鉴 3 席 & 敌人图鉴 8 席及永久开局奖励升级。

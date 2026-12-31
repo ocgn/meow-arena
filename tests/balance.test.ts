@@ -164,7 +164,7 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     expect(chuyiChargeMax / CHARGE_BASE_DAMAGE.haru.tier2).toBeLessThan(1.5);
   });
 
-  it('全 9 张肉鸽词条满叠加倍率有安全下限与上限保护，避免数值爆炸或动画瞬移', () => {
+  it('全 12 张肉鸽词条满叠加倍率有安全下限与上限保护，避免数值爆炸或动画瞬移', () => {
     const maxed = createEmptyUpgrades();
     for (const def of UPGRADE_LIST) {
       maxed[def.id] = def.maxStacks;
@@ -176,14 +176,29 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     expect(mods.dodgeCooldownMult).toBeGreaterThanOrEqual(0.45);
     expect(mods.swapCooldownMult).toBeGreaterThanOrEqual(0.4);
     expect(mods.maxShields).toBe(3);
+    expect(mods.frostSlowRatio).toBeLessThanOrEqual(0.6);
+    expect(mods.burnDamage).toBeLessThanOrEqual(22);
+    expect(mods.canUpgradeChance).toBeLessThanOrEqual(0.4);
 
     // 极端超叠输入也必须受到封顶保护
-    const extreme = { ...maxed, crit_pounce: 99, catnip_frenzy: 99, zoomies_dash: 99, duo_bond: 99 };
+    const extreme = {
+      ...maxed,
+      crit_pounce: 99,
+      catnip_frenzy: 99,
+      zoomies_dash: 99,
+      duo_bond: 99,
+      frost_paw: 99,
+      ember_spark: 99,
+      lucky_can: 99,
+    };
     const extremeMods = computeUpgradeMods(extreme);
     expect(extremeMods.critChance).toBe(0.8);
     expect(extremeMods.attackDurationMult).toBe(0.55);
     expect(extremeMods.dodgeCooldownMult).toBe(0.45);
     expect(extremeMods.swapCooldownMult).toBe(0.4);
+    expect(extremeMods.frostSlowRatio).toBe(0.6);
+    expect(extremeMods.burnDamage).toBe(22);
+    expect(extremeMods.canUpgradeChance).toBe(0.4);
   });
 
   it('模拟层 spawnEnemy 与 Boss 弹幕严格对齐 computeEnemyWaveStats（含 W15 MK-V 二阶段）', () => {

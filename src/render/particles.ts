@@ -466,6 +466,75 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
     ctx.fillStyle = pt.colorAlt ?? '#FFFFFF';
     ctx.fillRect(x - 1, y - 1, 3, 3);
+  } else if (pt.kind === 'chain_lightning') {
+    // 「静电连环」锯齿链式闪电（从起点跳跃折线至目标坐标）
+    const tx = Math.round(pt.targetX ?? x);
+    const ty = Math.round(pt.targetY ?? y);
+    const segs = 6;
+    const dx = tx - x;
+    const dy = ty - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const perpX = -dy / len;
+    const perpY = dx / len;
+    const pts: Array<{ px: number; py: number }> = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const jitter = i === 0 || i === segs ? 0 : Math.sin(t * 17 + ratio * 28 + x * 0.13) * 6;
+      pts.push({
+        px: Math.round(x + dx * t + perpX * jitter),
+        py: Math.round(y + dy * t + perpY * jitter),
+      });
+    }
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+    ctx.strokeStyle = pt.colorAlt ?? '#FFF275';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+  } else if (pt.kind === 'steam_burst') {
+    // 「冰火双爪」融爆双色冰火交融冲击环 + 交替蒸汽像素块
+    const progress = 1 - ratio;
+    const r = Math.max(8, Math.round(pt.size * (0.28 + progress * 0.85)));
+    ctx.strokeStyle = pt.colorAlt ?? '#FF8A4C';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, r, pt.angle, pt.angle + Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, r, pt.angle + Math.PI, pt.angle + Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = pt.angle + progress * 3 + (i * Math.PI) / 3;
+      const px0 = Math.round(x + Math.cos(a) * r * 0.9);
+      const py0 = Math.round(y + Math.sin(a) * r * 0.7);
+      ctx.fillStyle = i % 2 === 0 ? '#DCF8FF' : '#FFE099';
+      ctx.fillRect(px0 - 2, py0 - 2, 4, 4);
+    }
+  } else if (pt.kind === 'lucky_star') {
+    // 「罐头幸运星」飘升闪耀金黄四角幸运星
+    const arm = Math.max(2, Math.round(pt.size * (0.55 + ratio * 0.45)));
+    ctx.fillStyle = '#38220D';
+    ctx.fillRect(x - arm - 1, y - 1, arm * 2 + 3, 3);
+    ctx.fillRect(x - 1, y - arm - 1, 3, arm * 2 + 3);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - arm, y, arm * 2 + 1, 1);
+    ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
+    ctx.fillStyle = pt.colorAlt ?? '#FFFFFF';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));
