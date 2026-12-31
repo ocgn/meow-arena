@@ -2,6 +2,23 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 03:47（北京时间）· v0.11.0 移动端触控虚拟摇杆与像素风技能按钮适配
+
+- **本次目标**：完成阶段四第三项闭环迭代——打造原生级移动端触控体验，涵盖横/竖屏自适应像素风虚拟摇杆与技能按钮、多指独立追踪防粘键、单摇杆智能自瞄及桌面/触控手动切换偏好。
+- **美术与视觉亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增并经 8× 放大目检调优 `public/assets/sprites/touch_icons_sheet.png`（`80×16`，5 枚 `16×16` 整数倍缩放像素图标：三道弧形挥爪普攻、对称聚能蓄力日核、青银弯月疾风闪避、八向爆发星芒大招、复古米金暂停双条）；同步补充至 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)。
+  - 换猫按钮实时复用离屏换色后的伙伴 64×64 像素头像，合体按钮复用 `duo_emblem.png`；攻击键随当前出战猫咪切换银灰/金棕主题边色，并在完美闪避反击窗口亮青光提示「反击!」。
+  - 双形态响应式布局：横屏（含 `844×390` 矮横屏）摇杆与动作弧区贴边悬浮且底部混音坞平滑移至居中空位；竖屏（如 `390×844`）画布置顶、触控面板完整落于下方暗木空区实现 **0% 战斗视野遮挡**，并配底部居中提示分隔线。
+- **玩法与交互亮点**：
+  - 新增纯逻辑模块 [`src/game/touch.ts`](src/game/touch.ts)（零 DOM/Canvas 依赖），实现 `computeVirtualStickVector` 死区过滤与线性重映射、设备探测与 `auto/on/off` 模式归一化、`findAutoAimTarget` 与分角色探测半径。
+  - 在 [`src/game/types.ts`](src/game/types.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts) 新增可选 `autoAim` 字段，触控出招/蓄力/释放大招与合体技时智能锁定射程内最近存活敌人（兼顾 Chuyi 后退风筝射击与 Haru 原地反击），键盘与鼠标原有朝向逻辑完全不变。
+  - 新增 [`src/ui/touch-controls.ts`](src/ui/touch-controls.ts) 独立触控控制器（挂载于 `#app`），基于独立 `pointerId` 支持多指并发（左拇指移动 + 右拇指蓄力/闪避/换猫），自动响应 `pointercancel` / `lostpointercapture` / `blur` / `visibilitychange` 与阶段切换释放防粘键；渲染层 [`src/render/renderer.ts`](src/render/renderer.ts) 在触控激活时自动隐藏底部桌面键位条与鼠标准星。
+  - [`index.html`](index.html) 增加 `viewport-fit=cover` 与安全区适配；[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.11`，并在混音浮窗与暂停菜单新增 `触控手柄：自动 / 强制开 / 已关闭` 切换（`localStorage` 持久化键 `meow-arena-touch-v1`）。
+- **实机校验与微调**：经 Headless Chrome CDP 对桌面 `1280×720`（混音浮窗展开）、横屏手机 `844×390` 与竖屏手机 `390×844` 逐帧截图目检（零控制台错误），收紧矮横屏攻击键图标为精确整数 2×（`32×32`）避免贴近文案、将竖屏旋转提示调整为底部整行居中分隔排版。
+- **测试覆盖**：新增 [`tests/touch.test.ts`](tests/touch.test.ts)（5 项测试，覆盖触控模式规范化与循环切换、设备识别与阶段门控、摇杆死区/重映射/限幅归一化、自动瞄准过滤阵亡与双猫射程差异、模拟层风筝自瞄与键盘朝向隔离）；全套 `typecheck`、`test`（12 文件 61 项用例）与 `build` 全部通过。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段四收官项——扩充波次伤害曲线回归测试与平衡性调优（覆盖第 1–20 波敌人血量/伤害、双猫 DPS、词条叠加与 Boss 击破节奏），并在收官后规划阶段五路线图。
+
 ## 2027-01-01 02:49（北京时间）· v0.10.0 喵星档案：成就徽章、全敌人图鉴、局外猫罐头与双猫小窝/皮肤
 
 - **本次目标**：完成阶段四第二项闭环迭代——构建基于 `localStorage` 持久化的局外猫罐头经济、全 7 种敌人图鉴、12 枚成就徽章、双猫精准色板换色皮肤（各 3 款）与实时可见的 4 套双猫小窝装扮。

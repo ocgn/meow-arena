@@ -133,6 +133,7 @@ export class GameRenderer {
   private readonly assets: SpriteAssets;
   private readonly skinCache = new SkinPaletteCache();
   private mousePos: { x: number; y: number } | null = null;
+  private touchMode = false;
   private activeHaruSkin = 'classic';
   private activeChuyiSkin = 'classic';
 
@@ -158,6 +159,11 @@ export class GameRenderer {
   /** 更新鼠标在逻辑画布内的准星位置 */
   public setMousePos(pos: { x: number; y: number } | null): void {
     this.mousePos = pos;
+  }
+
+  /** 设置是否处于触控虚拟按键模式（自动隐藏底部桌面键位条与鼠标准星） */
+  public setTouchMode(enabled: boolean): void {
+    this.touchMode = enabled;
   }
 
   /** 获取指定猫咪当前皮肤的 64×64 像素头像 URL（供选角与小窝预览） */
@@ -538,8 +544,8 @@ export class GameRenderer {
       this.drawStudyStarDust(state.time);
     }
 
-    // 10. 瞄准准星（战斗中）
-    if (state.phase === 'playing' && this.mousePos) {
+    // 10. 瞄准准星（仅非触控战斗中显示，避免触屏残影）
+    if (state.phase === 'playing' && this.mousePos && !this.touchMode) {
       this.drawReticle(this.mousePos.x, this.mousePos.y, state.player.activeCat);
     }
 
@@ -1863,17 +1869,19 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // --- 底部极简键位提示条（右侧预留音频混音双按钮区避免遮挡） ---
-    ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-    ctx.fillRect(10, 253, 386, 13);
-    drawOutlinedText(
-      ctx,
-      'WASD移动 J/左键连招 L/C蓄力 空格闪避 Q大招 E切换 F合体 P暂停 B关乐 M静音',
-      203,
-      256,
-      '#E2D6C5',
-      6,
-      'center',
-    );
+    // --- 底部极简键位提示条（触控模式隐藏以避让虚拟摇杆与技能按钮；桌面端右侧预留混音按钮区） ---
+    if (!this.touchMode) {
+      ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
+      ctx.fillRect(10, 253, 386, 13);
+      drawOutlinedText(
+        ctx,
+        'WASD移动 J/左键连招 L/C蓄力 空格闪避 Q大招 E切换 F合体 P暂停 B关乐 M静音',
+        203,
+        256,
+        '#E2D6C5',
+        6,
+        'center',
+      );
+    }
   }
 }

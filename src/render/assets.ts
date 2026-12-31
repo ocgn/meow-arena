@@ -24,6 +24,7 @@ export interface SpriteAssets {
   duoEmblem: HTMLImageElement;
   achievementsSheet: HTMLImageElement;
   nestDecorSheet: HTMLImageElement;
+  touchIconsSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -75,6 +76,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     duoEmblem,
     achievementsSheet,
     nestDecorSheet,
+    touchIconsSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -96,6 +98,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}duo_emblem.png`),
     loadImage(`${base}achievements_sheet.png`),
     loadImage(`${base}nest_decor_sheet.png`),
+    loadImage(`${base}touch_icons_sheet.png`),
   ]);
 
   return {
@@ -119,6 +122,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     duoEmblem,
     achievementsSheet,
     nestDecorSheet,
+    touchIconsSheet,
   };
 }
 
@@ -150,4 +154,9 @@ export function getAchievementsSheetUrl(): string {
 /** 获取双猫小窝装扮精灵表 URL */
 export function getNestDecorSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/nest_decor_sheet.png`;
+}
+
+/** 获取移动端触控按钮像素图标表 URL（80×16，5 枚 16×16） */
+export function getTouchIconsSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/touch_icons_sheet.png`;
 }

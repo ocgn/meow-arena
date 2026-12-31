@@ -18,6 +18,10 @@ import {
   THEME_TRANSITION_DURATION,
 } from './arena';
 import {
+  findAutoAimTarget,
+  getAutoAimRange,
+} from './touch';
+import {
   BENCH_REGEN_PER_SEC,
   BULLET_TIME_DURATION,
   BULLET_TIME_ENEMY_SCALE,
@@ -2107,6 +2111,22 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
 
   if (input.hasAim) {
     p.aimAngle = Math.atan2(input.aimY - (p.y - 6), input.aimX - p.x);
+  } else if (
+    input.autoAim &&
+    (input.attackPressed ||
+      input.attackHeld ||
+      input.chargeHeld ||
+      p.chargeActive ||
+      input.ultPressed ||
+      input.duoUltPressed)
+  ) {
+    // 移动端触控单摇杆智能自瞄：出招、蓄力或释放技能时自动瞄准射程内最近存活敌人
+    const target = findAutoAimTarget(p.x, p.y, state.enemies, getAutoAimRange(p.activeCat));
+    if (target) {
+      p.aimAngle = Math.atan2(target.y - p.y, target.x - p.x);
+    } else if (moveLen > 0.1) {
+      p.aimAngle = Math.atan2(my, mx);
+    }
   } else if (moveLen > 0.1) {
     p.aimAngle = Math.atan2(my, mx);
   }

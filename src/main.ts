@@ -35,6 +35,14 @@ import {
   togglePause,
 } from './game/simulation';
 import {
+  cycleTouchMode,
+  detectTouchDeviceHint,
+  normalizeTouchMode,
+  shouldShowTouchControls,
+  TOUCH_STORAGE_KEY,
+  type TouchControlMode,
+} from './game/touch';
+import {
   type ArenaThemeId,
   type BossCodexData,
   CANVAS_HEIGHT,
@@ -49,6 +57,7 @@ import {
 import { loadSpriteAssets } from './render/assets';
 import { GameRenderer } from './render/renderer';
 import { UiOverlay } from './ui/overlay';
+import { TouchControls } from './ui/touch-controls';
 
 const STORAGE_KEY = 'meow-arena-highscore-v1';
 const CODEX_STORAGE_KEY = 'meow-arena-boss-codex-v1';
@@ -124,7 +133,37 @@ function saveMetaProgress(meta: MetaProgressData): void {
   }
 }
 
+/** 读取本地触控手柄显示偏好 */
+function loadTouchMode(): TouchControlMode {
+  try {
+    return normalizeTouchMode(window.localStorage.getItem(TOUCH_STORAGE_KEY));
+  } catch {
+    return 'auto';
+  }
+}
+
+/** 写入本地触控手柄显示偏好 */
+function saveTouchMode(mode: TouchControlMode): void {
+  try {
+    window.localStorage.setItem(TOUCH_STORAGE_KEY, mode);
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
+/** 探测当前设备是否具备触控/窄屏特征 */
+function probeTouchDevice(): boolean {
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  return detectTouchDeviceHint({
+    hasCoarsePointer: coarse,
+    maxTouchPoints,
+    viewportWidth: window.innerWidth,
+  });
+}
+
 async function bootstrap(): Promise<void> {
+  const appEl = document.getElementById('app') as HTMLElement;
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const overlayEl = document.getElementById('ui-overlay') as HTMLElement;
   canvas.width = CANVAS_WIDTH;
@@ -138,6 +177,19 @@ async function bootstrap(): Promise<void> {
   const initialCodex = loadBossCodex();
   const initialMeta = loadMetaProgress(initialCodex, initialHigh);
   const state = createGameState(initialHigh, (Date.now() & 0xffffffff) | 1, initialCodex, initialMeta);
+
+  let touchMode: TouchControlMode = loadTouchMode();
+  let touchDeviceHint = probeTouchDevice();
+
+  const updateTouchDeviceHint = (): void => {
+    touchDeviceHint = probeTouchDevice();
+  };
+  window.addEventListener('resize', updateTouchDeviceHint);
+  window.addEventListener('orientationchange', updateTouchDeviceHint);
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(pointer: coarse)');
+    mq.addEventListener?.('change', updateTouchDeviceHint);
+  }
 
   let lastSavedBest = state.highScore.bestScore;
   let lastSavedWave = state.highScore.bestWave;
@@ -212,10 +264,33 @@ async function bootstrap(): Promise<void> {
           purchaseNestDecor(state, nestId);
         }
       },
+      onCycleTouchMode: () => {
+        audio.unlock();
+        touchMode = cycleTouchMode(touchMode);
+        saveTouchMode(touchMode);
+        return touchMode;
+      },
       getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
     },
     audio.getSettings(),
+    touchMode,
   );
+
+  // 初始化移动端虚拟摇杆与像素风技能按钮（挂载于 #app，竖屏时自动置于画布下方零遮挡）
+  const touchControls = new TouchControls(appEl, {
+    onUnlockAudio: () => audio.unlock(),
+    onPause: () => togglePause(state),
+    getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
+  });
+
+  const syncTouchVisibility = (): boolean => {
+    const show = shouldShowTouchControls(touchMode, touchDeviceHint, state.phase);
+    renderer.setTouchMode(show);
+    document.body.dataset.touchActive = show ? 'true' : 'false';
+    touchControls.sync(state, show);
+    ui.syncTouchState(touchMode, show);
+    return show;
+  };
 
   // -------------------- 输入监听 --------------------
   const keys = new Set<string>();
@@ -261,6 +336,16 @@ async function bootstrap(): Promise<void> {
     else if (ev.button === 1) mouseMiddleDown = false;
   });
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  // 首次检测到触屏点按画布时自动更新设备提示（兼容二合一设备）
+  canvas.addEventListener(
+    'pointerdown',
+    (ev) => {
+      if (ev.pointerType === 'touch') {
+        touchDeviceHint = true;
+      }
+    },
+    { passive: true },
+  );
 
   window.addEventListener('keydown', (ev) => {
     audio.unlock();
@@ -363,26 +448,35 @@ async function bootstrap(): Promise<void> {
     accumulator += elapsed;
 
     while (accumulator >= FIXED_DT) {
-      let mx = 0;
-      let my = 0;
+      const touchSnap = touchControls.consumeInput();
+      let mx = touchSnap.moveX;
+      let my = touchSnap.moveY;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
       if (keys.has('KeyW') || keys.has('ArrowUp')) my -= 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) my += 1;
+      const clampedLen = Math.hypot(mx, my);
+      if (clampedLen > 1) {
+        mx /= clampedLen;
+        my /= clampedLen;
+      }
 
+      // 触控输入活跃时暂忽略旧鼠标瞄准坐标，启用最近敌人智能自瞄
+      const useTouchAutoAim = touchSnap.anyActive;
       const stepInput: InputState = {
         moveX: mx,
         moveY: my,
         aimX: pendingInput.aimX,
         aimY: pendingInput.aimY,
-        hasAim: pendingInput.hasAim,
-        attackPressed: pendingInput.attackPressed,
-        attackHeld: mouseLeftDown || keys.has('KeyJ'),
-        chargeHeld: mouseMiddleDown || keys.has('KeyL') || keys.has('KeyC'),
-        dodgePressed: pendingInput.dodgePressed,
-        ultPressed: pendingInput.ultPressed,
-        swapPressed: pendingInput.swapPressed,
-        duoUltPressed: pendingInput.duoUltPressed,
+        hasAim: useTouchAutoAim ? false : pendingInput.hasAim,
+        attackPressed: pendingInput.attackPressed || touchSnap.attackPressed,
+        attackHeld: mouseLeftDown || keys.has('KeyJ') || touchSnap.attackHeld,
+        chargeHeld: mouseMiddleDown || keys.has('KeyL') || keys.has('KeyC') || touchSnap.chargeHeld,
+        dodgePressed: pendingInput.dodgePressed || touchSnap.dodgePressed,
+        ultPressed: pendingInput.ultPressed || touchSnap.ultPressed,
+        swapPressed: pendingInput.swapPressed || touchSnap.swapPressed,
+        duoUltPressed: pendingInput.duoUltPressed || touchSnap.duoUltPressed,
+        autoAim: useTouchAutoAim,
       };
       // 消耗边沿触发位
       pendingInput.attackPressed = false;
@@ -423,6 +517,7 @@ async function bootstrap(): Promise<void> {
 
     audio.updateBgm(state);
     audio.playEvents(state.audioEvents);
+    syncTouchVisibility();
     renderer.render(state);
     ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
     ui.sync(state);
@@ -430,6 +525,7 @@ async function bootstrap(): Promise<void> {
   };
 
   audio.updateBgm(state);
+  syncTouchVisibility();
   ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
   ui.sync(state);
   renderer.render(state);

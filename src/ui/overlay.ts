@@ -31,6 +31,7 @@ import {
   NEST_DECORS,
 } from '../game/meta';
 import type { ArenaThemeId, CatId, GamePhase, GameState, NestDecorId, UpgradeId } from '../game/types';
+import type { TouchControlMode } from '../game/touch';
 import { UPGRADE_DEFS } from '../game/upgrades';
 import {
   getAchievementsSheetUrl,
@@ -58,6 +59,7 @@ export interface OverlayCallbacks {
   onPreviewSfx: () => void;
   onBuyOrEquipSkin: (catId: CatId, skinId: string) => void;
   onBuyOrEquipNest: (nestId: NestDecorId) => void;
+  onCycleTouchMode: () => TouchControlMode;
   getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
 }
 
@@ -155,6 +157,8 @@ export class UiOverlay {
   private readonly callbacks: OverlayCallbacks;
   private lastKey = '';
   private audioSettings: AudioSettings;
+  private touchMode: TouchControlMode = 'auto';
+  private touchActive = false;
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
   private archiveOpen = false;
@@ -169,6 +173,7 @@ export class UiOverlay {
   private readonly sfxSlider: HTMLInputElement;
   private readonly bgmPctEl: HTMLElement;
   private readonly sfxPctEl: HTMLElement;
+  private readonly touchModeBtn: HTMLButtonElement;
   private readonly mixerBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
 
@@ -176,10 +181,12 @@ export class UiOverlay {
     root: HTMLElement,
     callbacks: OverlayCallbacks,
     initialAudio: AudioSettings,
+    initialTouchMode: TouchControlMode = 'auto',
   ) {
     this.root = root;
     this.callbacks = callbacks;
     this.audioSettings = { ...initialAudio };
+    this.touchMode = initialTouchMode;
 
     // 分离主阶段覆盖层与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
     this.root.innerHTML = '';
@@ -203,6 +210,10 @@ export class UiOverlay {
           <input type="range" min="0" max="100" step="5" class="pixel-slider" data-audio-slider="sfx" aria-label="音效音量" />
           <span class="audio-pct" data-audio-pct="sfx"></span>
         </div>
+        <div class="audio-row audio-row-touch">
+          <span class="audio-now-label">触控手柄</span>
+          <button type="button" class="audio-chip-btn touch-mode-btn" data-audio-action="cycle-touch" title="切换移动端虚拟摇杆显示模式"></button>
+        </div>
         <div class="audio-panel-hint">M 总静音 · B 开关BGM</div>
       </div>
       <div class="audio-bar">
@@ -223,6 +234,7 @@ export class UiOverlay {
     this.sfxSlider = this.audioDock.querySelector('[data-audio-slider="sfx"]') as HTMLInputElement;
     this.bgmPctEl = this.audioDock.querySelector('[data-audio-pct="bgm"]') as HTMLElement;
     this.sfxPctEl = this.audioDock.querySelector('[data-audio-pct="sfx"]') as HTMLElement;
+    this.touchModeBtn = this.audioDock.querySelector('[data-audio-action="cycle-touch"]') as HTMLButtonElement;
     this.mixerBtn = this.audioDock.querySelector('[data-audio-action="toggle-panel"]') as HTMLButtonElement;
     this.muteBtn = this.audioDock.querySelector('[data-audio-action="toggle-mute"]') as HTMLButtonElement;
 
@@ -247,6 +259,9 @@ export class UiOverlay {
         this.refreshAudioDock();
       } else if (action === 'toggle-sfx') {
         this.audioSettings.sfxEnabled = this.callbacks.onToggleSfx();
+        this.refreshAudioDock();
+      } else if (action === 'cycle-touch') {
+        this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
       }
     });
@@ -345,6 +360,10 @@ export class UiOverlay {
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
         this.lastKey = '';
+      } else if (action === 'cycle-touch-modal') {
+        this.touchMode = this.callbacks.onCycleTouchMode();
+        this.refreshAudioDock();
+        this.lastKey = '';
       }
     });
   }
@@ -390,6 +409,14 @@ export class UiOverlay {
     this.refreshAudioDock();
   }
 
+  /** 同步触控手柄显示模式与当前激活态 */
+  public syncTouchState(mode: TouchControlMode, active: boolean): void {
+    if (this.touchMode === mode && this.touchActive === active) return;
+    this.touchMode = mode;
+    this.touchActive = active;
+    this.refreshAudioDock();
+  }
+
   /** 局部刷新右下角持久音频混音坞 DOM */
   private refreshAudioDock(): void {
     const s = this.audioSettings;
@@ -423,6 +450,16 @@ export class UiOverlay {
     this.muteBtn.setAttribute('aria-label', s.muted ? '取消静音' : '总静音');
     this.muteBtn.classList.toggle('muted', s.muted);
     this.mixerBtn.textContent = s.bgmEnabled && !s.muted ? '♫ 音轨' : '♫ 关乐';
+    const touchText =
+      this.touchMode === 'on'
+        ? '强制开'
+        : this.touchMode === 'off'
+          ? '已关闭'
+          : this.touchActive
+            ? '自动(开)'
+            : '自动';
+    this.touchModeBtn.textContent = touchText;
+    this.touchModeBtn.classList.toggle('off', this.touchMode === 'off');
   }
 
   /** 渲染「Boss 图鉴」标签内容 */
@@ -638,6 +675,7 @@ export class UiOverlay {
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
+            this.touchMode,
             codexSig,
             metaSig,
             state.newBossUnlocks.join(','),
@@ -739,7 +777,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.10</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.11</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -767,7 +805,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避 · Q 大招 · E/Tab 切换 · F 合体 · B 开关BGM · M 总静音
+            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避 · Q 大招 · E/Tab 切换 · F 合体 · B 开关BGM · 移动端自动启用虚拟摇杆
           </div>
         </div>
       `;
@@ -802,6 +840,7 @@ export class UiOverlay {
           <p class="modal-desc">休息一下，给两只小猫顺顺毛吧</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="resume">继续战斗 [P]</button>
+            <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
             <button type="button" class="secondary-btn" data-action="restart">重新开局</button>
             <button type="button" class="secondary-btn" data-action="title">返回选角</button>
           </div>

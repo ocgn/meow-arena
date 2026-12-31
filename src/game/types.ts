@@ -550,12 +550,14 @@ export interface InputState {
   /** 边沿触发（当帧按下） */
   attackPressed: boolean;
   attackHeld: boolean;
-  /** 持续按住蓄力重击（L / C / 鼠标中键） */
+  /** 持续按住蓄力重击（L / C / 鼠标中键 / 触控蓄力键） */
   chargeHeld: boolean;
   dodgePressed: boolean;
   ultPressed: boolean;
   swapPressed: boolean;
   duoUltPressed: boolean;
+  /** 无鼠标光标时是否启用最近敌人自动瞄准（主要用于移动端虚拟触控） */
+  autoAim?: boolean;
 }
 
 /** 最高记录持久化结构 */

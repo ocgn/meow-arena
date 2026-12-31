@@ -2776,6 +2776,131 @@ def build_duo_emblem() -> Image.Image:
     return c.img
 
 
+def build_touch_icons_sheet() -> Image.Image:
+    """生成 80×16 的移动端触控按钮精细像素图标表（5 枚 16×16）。
+    依次为：0 挥爪普攻、1 聚气蓄力、2 疾风闪避、3 星芒大招、4 复古暂停。
+    """
+    sheet = Image.new("RGBA", (80, 16), (0, 0, 0, 0))
+
+    # 0. 挥爪普攻（微弧尖锐三道猫爪刃痕，由粗渐细）
+    c0 = PixelCanvas(16, 16)
+    def draw_claw_arc(points: Sequence[Tuple[int, int, str]]) -> None:
+        for px, py, col in points:
+            c0.set(px, py, hex_rgba(col))
+    # 左上主爪痕
+    draw_claw_arc([
+        (2, 12, "#7C8FA6"), (3, 11, "#9FB6D1"), (3, 10, "#DCE8F7"),
+        (4, 9, "#DCE8F7"), (5, 8, "#FFFFFF"), (5, 7, "#FFFFFF"),
+        (6, 6, "#FFFFFF"), (7, 5, "#FFFFFF"), (8, 4, "#FFF4C2"),
+        (9, 3, "#FFFFFF"), (10, 2, "#FFFFFF"),
+        # 厚度副边
+        (4, 10, "#9FB6D1"), (5, 9, "#DCE8F7"), (6, 7, "#DCE8F7"),
+        (7, 6, "#DCE8F7"), (8, 5, "#FFE99E"),
+    ])
+    # 中央爪痕
+    draw_claw_arc([
+        (5, 13, "#7C8FA6"), (6, 12, "#9FB6D1"), (7, 11, "#DCE8F7"),
+        (8, 10, "#FFFFFF"), (8, 9, "#FFFFFF"), (9, 8, "#FFFFFF"),
+        (10, 7, "#FFFFFF"), (11, 6, "#FFF4C2"), (12, 5, "#FFFFFF"),
+        (13, 4, "#FFFFFF"),
+        (8, 11, "#9FB6D1"), (9, 9, "#DCE8F7"), (10, 8, "#DCE8F7"),
+    ])
+    # 右下短爪痕
+    draw_claw_arc([
+        (9, 13, "#7C8FA6"), (10, 12, "#9FB6D1"), (11, 11, "#DCE8F7"),
+        (12, 10, "#FFFFFF"), (13, 9, "#FFF4C2"), (14, 8, "#FFFFFF"),
+        (11, 12, "#9FB6D1"),
+    ])
+    c0.apply_outline(hex_rgba("#232934"))
+    sheet.alpha_composite(c0.img, (0, 0))
+
+    # 1. 聚气蓄力（绝对对称的炽热金白核 + 四向聚能星芒）
+    c1 = PixelCanvas(16, 16)
+    c1.fill_ellipse(
+        7.5, 7.5, 4.4, 4.4,
+        lambda x, y, nx, ny: (
+            hex_rgba("#FFFFFF") if nx * nx + ny * ny < 0.24
+            else hex_rgba("#FFF2B2") if nx * nx + ny * ny < 0.54
+            else hex_rgba("#F5B841") if nx * nx + ny * ny < 0.84
+            else hex_rgba("#C66D24")
+        ),
+    )
+    # 对称四向双像素聚能尖刺与对角火星
+    for sx, sy in ((7, 1), (8, 1), (7, 14), (8, 14), (1, 7), (1, 8), (14, 7), (14, 8)):
+        c1.set(sx, sy, hex_rgba("#FFF5B8"))
+    for sx, sy in ((7, 2), (8, 2), (7, 13), (8, 13), (2, 7), (2, 8), (13, 7), (13, 8)):
+        c1.set(sx, sy, hex_rgba("#F5B841"))
+    for dx, dy in ((3, 3), (12, 3), (3, 12), (12, 12)):
+        c1.set(dx, dy, hex_rgba("#FFE082"))
+    c1.apply_outline(hex_rgba("#2B1A10"))
+    sheet.alpha_composite(c1.img, (16, 0))
+
+    # 2. 疾风闪避（对称青银弧形残影 + 速度拖尾）
+    c2 = PixelCanvas(16, 16)
+    for lx, ly, w in ((2, 4, 4), (1, 7, 5), (1, 8, 5), (2, 11, 4)):
+        for i in range(w):
+            c2.set(lx + i, ly, hex_rgba("#6CE5FF") if i < w - 1 else hex_rgba("#FFFFFF"))
+    # 对称疾风弯月箭弧
+    crescent = (
+        (8, 2, "#6CE5FF"), (9, 3, "#9CEBFF"), (10, 4, "#9CEBFF"),
+        (11, 5, "#FFFFFF"), (12, 6, "#FFFFFF"), (13, 7, "#FFFFFF"),
+        (13, 8, "#FFFFFF"), (12, 9, "#FFFFFF"), (11, 10, "#FFFFFF"),
+        (10, 11, "#9CEBFF"), (9, 12, "#9CEBFF"), (8, 13, "#6CE5FF"),
+        # 内弧阴影厚度
+        (8, 3, "#3B9CC2"), (9, 4, "#6CE5FF"), (10, 5, "#9CEBFF"),
+        (11, 6, "#DCE8F7"), (11, 7, "#FFFFFF"), (11, 8, "#FFFFFF"),
+        (11, 9, "#DCE8F7"), (10, 10, "#9CEBFF"), (9, 11, "#6CE5FF"), (8, 12, "#3B9CC2"),
+        (10, 7, "#6CE5FF"), (10, 8, "#6CE5FF"), (12, 7, "#FFFFFF"), (12, 8, "#FFFFFF"),
+    )
+    for px, py, col in crescent:
+        c2.set(px, py, hex_rgba(col))
+    c2.apply_outline(hex_rgba("#1A2A38"))
+    sheet.alpha_composite(c2.img, (32, 0))
+
+    # 3. 星芒大招（高对比金红八向爆发星）
+    c3 = PixelCanvas(16, 16)
+    for y in range(1, 15):
+        for x in range(1, 15):
+            dx = abs(x - 7.5)
+            dy = abs(y - 7.5)
+            star_main = (dx < 1.3 and dy < 6.4) or (dy < 1.3 and dx < 6.4)
+            star_diag = abs(dx - dy) < 1.0 and dx < 4.4 and dy < 4.4
+            core = dx * dx + dy * dy <= 7.0
+            if core:
+                dist = math.sqrt(dx * dx + dy * dy)
+                if dist < 1.5:
+                    c3.set(x, y, hex_rgba("#FFFFFF"))
+                elif dist < 2.4:
+                    c3.set(x, y, hex_rgba("#FFF2A6"))
+                else:
+                    c3.set(x, y, hex_rgba("#F5B041"))
+            elif star_main:
+                tip = max(dx, dy)
+                c3.set(x, y, hex_rgba("#FFFFFF") if tip < 3.6 else hex_rgba("#FFE066") if tip < 5.2 else hex_rgba("#E06D32"))
+            elif star_diag:
+                c3.set(x, y, hex_rgba("#F5B041") if dx < 3.2 else hex_rgba("#D95338"))
+    c3.apply_outline(hex_rgba("#2B1A10"))
+    sheet.alpha_composite(c3.img, (48, 0))
+
+    # 4. 复古暂停（双米金斜切竖条）
+    c4 = PixelCanvas(16, 16)
+    for bx in (4, 9):
+        for y in range(3, 13):
+            for x in range(bx, bx + 3):
+                if y == 3:
+                    c4.set(x, y, hex_rgba("#FFF5CF"))
+                elif y >= 11:
+                    c4.set(x, y, hex_rgba("#C4934A"))
+                elif x == bx:
+                    c4.set(x, y, hex_rgba("#F7DB8C"))
+                else:
+                    c4.set(x, y, hex_rgba("#E8B962"))
+    c4.apply_outline(hex_rgba("#2B1A10"))
+    sheet.alpha_composite(c4.img, (64, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -2801,6 +2926,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
     ach = Image.open(os.path.join(assets_dir, "achievements_sheet.png"))
     nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
+    touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
 
     canvas = Image.new("RGBA", (1800, 2320), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -2827,6 +2953,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_golem_icon, 1220, 1880, 4)
     paste_s(ach, 16, 2060, 4)
     paste_s(nests, 840, 2060, 4)
+    paste_s(touch, 16, 2180, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -2858,6 +2985,7 @@ def main() -> None:
         "duo_emblem.png": build_duo_emblem(),
         "achievements_sheet.png": build_achievements_sheet(),
         "nest_decor_sheet.png": build_nest_decor_sheet(),
+        "touch_icons_sheet.png": build_touch_icons_sheet(),
     }
 
     for name, img in assets.items():
