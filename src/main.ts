@@ -115,6 +115,7 @@ async function bootstrap(): Promise<void> {
   const keys = new Set<string>();
   const pendingInput: InputState = createEmptyInput();
   let mouseLeftDown = false;
+  let mouseMiddleDown = false;
   let mouseLogicPos: { x: number; y: number } | null = null;
 
   const updateMousePos = (ev: MouseEvent): void => {
@@ -141,12 +142,17 @@ async function bootstrap(): Promise<void> {
     if (ev.button === 0) {
       mouseLeftDown = true;
       pendingInput.attackPressed = true;
+    } else if (ev.button === 1) {
+      // 阻止鼠标中键默认自动滚屏，用于独立蓄力重击
+      ev.preventDefault();
+      mouseMiddleDown = true;
     } else if (ev.button === 2) {
       pendingInput.dodgePressed = true;
     }
   });
   window.addEventListener('mouseup', (ev) => {
     if (ev.button === 0) mouseLeftDown = false;
+    else if (ev.button === 1) mouseMiddleDown = false;
   });
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
@@ -220,6 +226,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', () => {
     keys.clear();
     mouseLeftDown = false;
+    mouseMiddleDown = false;
   });
 
   // -------------------- 固定步长主循环 --------------------
@@ -247,6 +254,7 @@ async function bootstrap(): Promise<void> {
         hasAim: pendingInput.hasAim,
         attackPressed: pendingInput.attackPressed,
         attackHeld: mouseLeftDown || keys.has('KeyJ'),
+        chargeHeld: mouseMiddleDown || keys.has('KeyL') || keys.has('KeyC'),
         dodgePressed: pendingInput.dodgePressed,
         ultPressed: pendingInput.ultPressed,
         swapPressed: pendingInput.swapPressed,

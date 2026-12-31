@@ -165,6 +165,7 @@ export class UiOverlay {
             state.score,
             state.wave,
             state.kills,
+            state.perfectDodges,
             state.maxCombo,
             state.highScore.bestScore,
             state.highScore.bestWave,
@@ -188,7 +189,7 @@ export class UiOverlay {
         ${muteBtn}
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.3</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.5</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的客厅大乱斗</div>
           </div>
@@ -205,7 +206,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 鼠标/左键/J 连招 · 空格/右键 闪避 · Q 大招 · E/Tab 切换援护 · F 双猫合体技
+            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力重击 · 空格/右键 闪避(完美闪避子弹时间) · Q 大招 · E/Tab 切换 · F 合体技
           </div>
         </div>
       `;
@@ -263,6 +264,7 @@ export class UiOverlay {
             <div class="summary-item"><span>击退敌人</span><strong>${state.kills}</strong></div>
             <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
           </div>
+          <div class="modal-desc">完美闪避 ${state.perfectDodges} 次</div>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
             <button type="button" class="secondary-btn" data-action="title">切换主角</button>

@@ -35,7 +35,7 @@ export function drawEnemyOrb(ctx: CanvasRenderingContext2D, orb: EnemyOrb, time:
   ctx.restore();
 }
 
-/** 绘制单一投射物（Chuyi 金色星火 / 甩尾毛球星弹 / 狮吼波） */
+/** 绘制单一投射物（Chuyi 金色星火 / 甩尾毛球星弹 / 彗星毛球炮 / 狮吼波 / 双猫共鸣波） */
 export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, time: number): void {
   const x = Math.round(proj.x);
   const y = Math.round(proj.y);
@@ -76,6 +76,30 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, 
     const sx = Math.round(Math.cos(rot) * 2);
     const sy = Math.round(Math.sin(rot) * 2);
     ctx.fillRect(x + sx - 1, y + sy - 1, 3, 3);
+  } else if (proj.kind === 'comet') {
+    // 蓄力重击金色彗星毛球炮：拖尾火焰星屑 + 超大旋转光球
+    const rot = time * 14;
+    for (let i = 1; i <= 3; i++) {
+      const tx = Math.round(x - Math.cos(proj.angle) * (i * 9));
+      const ty = Math.round(y - Math.sin(proj.angle) * (i * 9));
+      const sz = Math.max(4, 12 - i * 3);
+      ctx.fillStyle = i === 1 ? 'rgba(255, 224, 118, 0.72)' : 'rgba(224, 139, 46, 0.45)';
+      ctx.fillRect(tx - Math.floor(sz / 2), ty - Math.floor(sz / 2), sz, sz);
+    }
+    const r = Math.round(proj.radius);
+    ctx.fillStyle = '#2B1A10';
+    ctx.fillRect(x - r, y - r + 2, r * 2, r * 2 - 4);
+    ctx.fillRect(x - r + 2, y - r, r * 2 - 4, r * 2);
+    ctx.fillStyle = '#C6833E';
+    ctx.fillRect(x - r + 1, y - r + 3, r * 2 - 2, r * 2 - 6);
+    ctx.fillRect(x - r + 3, y - r + 1, r * 2 - 6, r * 2 - 2);
+    ctx.fillStyle = '#FFE082';
+    ctx.fillRect(x - r + 3, y - r + 3, r * 2 - 6, r * 2 - 6);
+    ctx.fillStyle = '#FFFDF5';
+    const sx = Math.round(Math.cos(rot) * 3);
+    const sy = Math.round(Math.sin(rot) * 3);
+    ctx.fillRect(x - 3, y - 3, 6, 6);
+    ctx.fillRect(x + sx - 1, y + sy - 1, 2, 2);
   } else if (proj.kind === 'duo_wave') {
     // 双猫共鸣波：银霜与金鬃双色穿刺月牙弧
     ctx.translate(x, y);
@@ -248,6 +272,43 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x, y - Math.floor(arm * 0.7), 1, Math.floor(arm * 1.4) + 1);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x - 1, y - 1, 3, 3);
+  } else if (pt.kind === 'time_ring') {
+    // 完美闪避冷青金双层扩散时间波纹
+    const progress = 1 - ratio;
+    const r = Math.max(6, Math.round(pt.size * (0.2 + progress * 0.9)));
+    ctx.strokeStyle = pt.colorAlt ?? '#FFE994';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(4, r - 3), 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 8; i++) {
+      const a = progress * 2.5 + (i * Math.PI) / 4;
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#8CF2FF';
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 1, 3, 3);
+    }
+  } else if (pt.kind === 'charge_ring') {
+    // 蓄力就绪/爆发双色透视星环
+    const progress = 1 - ratio;
+    const rx = Math.max(5, Math.round(pt.size * (0.35 + progress * 0.72)));
+    const ry = Math.round(rx * 0.62);
+    ctx.strokeStyle = pt.colorAlt ?? '#232934';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(3, rx - 1), Math.max(2, ry - 1), 0, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

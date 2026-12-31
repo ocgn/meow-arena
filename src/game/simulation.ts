@@ -16,9 +16,16 @@ import {
 } from './arena';
 import {
   BENCH_REGEN_PER_SEC,
+  BULLET_TIME_DURATION,
+  BULLET_TIME_ENEMY_SCALE,
   CAT_CONFIGS,
   CATNIP_DURATION,
+  CHARGE_AUTO_RELEASE_TIME,
+  CHARGE_MAX_TIME,
+  CHARGE_TIER1_TIME,
+  COUNTER_CHARGE_WINDOW,
   getPartnerCat,
+  PERFECT_DODGE_WINDOW,
   SWAP_COOLDOWN,
 } from './characters';
 import {
@@ -63,6 +70,7 @@ export function createEmptyInput(): InputState {
     hasAim: false,
     attackPressed: false,
     attackHeld: false,
+    chargeHeld: false,
     dodgePressed: false,
     ultPressed: false,
     swapPressed: false,
@@ -134,6 +142,16 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     dodgeDirX: 1,
     dodgeDirY: 0,
     dodgeHitIds: [],
+    perfectDodgeUsed: false,
+    counterChargeTimer: 0,
+    chargeActive: false,
+    chargeTimer: 0,
+    chargeTierNotified: 0,
+    chargeAttackTimer: 0,
+    chargeAttackDuration: 0.36,
+    chargeAttackTier: 0,
+    chargeAttackHitDone: false,
+    chargeAttackCounter: false,
     ultTimer: 0,
     ultPulseCount: 0,
     invulnTimer: 0,
@@ -191,10 +209,12 @@ export function createGameState(
     spawnTimer: 0,
     score: 0,
     kills: 0,
+    perfectDodges: 0,
     combo: 0,
     comboTimer: 0,
     maxCombo: 0,
     hitstopTimer: 0,
+    bulletTimeTimer: 0,
     shakeTimer: 0,
     shakeMagnitude: 0,
     ultSpotlightTimer: 0,
@@ -278,10 +298,12 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.spawnTimer = 0.25;
   state.score = 0;
   state.kills = 0;
+  state.perfectDodges = 0;
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
   state.hitstopTimer = 0;
+  state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
@@ -318,6 +340,7 @@ export function returnToTitle(state: GameState): void {
   state.bannerTimer = 0;
   state.eliteBannerShownWave = 0;
   state.hitstopTimer = 0;
+  state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
@@ -787,7 +810,7 @@ function executeAttackHit(state: GameState): void {
 function spawnProjectile(
   state: GameState,
   ownerCat: CatId,
-  kind: 'spark' | 'starball' | 'roarwave' | 'duo_wave',
+  kind: 'spark' | 'starball' | 'comet' | 'roarwave' | 'duo_wave',
   angle: number,
   speed: number,
   damage: number,
@@ -820,6 +843,197 @@ function spawnProjectile(
   });
 }
 
+/** 清理蓄力聚气状态 */
+function resetChargeState(p: PlayerState): void {
+  p.chargeActive = false;
+  p.chargeTimer = 0;
+  p.chargeTierNotified = 0;
+}
+
+/** 释放角色专属蓄力重击（一阶/二阶，或完美闪避瞬发反击重击） */
+function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: boolean): void {
+  const p = state.player;
+  const haste = (p.catnipTimer > 0 ? 0.8 : 1.0) * computeUpgradeMods(state.upgrades).attackDurationMult;
+  resetChargeState(p);
+  if (isCounter) {
+    p.counterChargeTimer = 0;
+  }
+
+  p.comboStep = 0;
+  p.attackTimer = 0;
+  p.attackBuffered = false;
+  p.chargeAttackTier = tier;
+  p.chargeAttackCounter = isCounter;
+  p.chargeAttackHitDone = false;
+  p.chargeAttackDuration = (p.activeCat === 'haru' ? (tier === 2 ? 0.42 : 0.36) : tier === 2 ? 0.38 : 0.32) * haste;
+  p.chargeAttackTimer = p.chargeAttackDuration;
+  p.anim = 'charge';
+  p.animTime = 0;
+
+  // 轻微突进/后坐提升重击分量感
+  if (p.activeCat === 'haru') {
+    const lunge = tier === 2 ? 235 : 175;
+    p.vx += Math.cos(p.aimAngle) * lunge;
+    p.vy += Math.sin(p.aimAngle) * lunge;
+  } else {
+    const recoil = tier === 2 ? -64 : -42;
+    p.vx += Math.cos(p.aimAngle) * recoil;
+    p.vy += Math.sin(p.aimAngle) * recoil;
+  }
+
+  if (isCounter) {
+    addFloatingText(state, '反击重击!', p.x, p.y - 26, '#9CEBFF', 1.15, 0.78);
+  }
+}
+
+/** 触发蓄力重击命中帧 */
+function executeChargeAttackHit(state: GameState): void {
+  const p = state.player;
+  const tier = p.chargeAttackTier === 2 ? 2 : 1;
+  const isMax = tier === 2;
+  const catnipMult = p.catnipTimer > 0 ? 1.25 : 1.0;
+  const counterMult = p.chargeAttackCounter ? 1.15 : 1.0;
+  const angle = p.aimAngle;
+
+  if (p.activeCat === 'haru') {
+    emitAudio(state, 'charge_release_haru', isMax ? 1.1 : 0.95);
+    const dmg = (isMax ? 72 : 46) * catnipMult * counterMult;
+    const range = isMax ? 60 : 50;
+    const spread = 1.55;
+    const kb = isMax ? 340 : 290;
+
+    state.particles.push({
+      kind: 'charge_ring',
+      x: p.x + Math.cos(angle) * 20,
+      y: p.y - 2 + Math.sin(angle) * 14,
+      vx: Math.cos(angle) * 32,
+      vy: Math.sin(angle) * 32,
+      size: isMax ? 46 : 36,
+      color: isMax ? '#B8F2FF' : '#DCE8F7',
+      colorAlt: '#232934',
+      angle,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    spawnBurst(state, 'fur_silver', p.x + Math.cos(angle) * 16, p.y - 6, isMax ? 14 : 9, '#F2F4F7', '#4A525D', 42, 132);
+    addShake(state, isMax ? 6.2 : 4.6, isMax ? 0.22 : 0.16);
+
+    let hitAny = false;
+    for (const enemy of state.enemies) {
+      if (isCircleInArc(p.x, p.y, angle, range, spread, enemy.x, enemy.y, enemy.radius)) {
+        damageEnemy(state, enemy, dmg, Math.cos(angle) * kb, Math.sin(angle) * kb, isMax ? 0.56 : 0.42, true);
+        hitAny = true;
+      }
+    }
+    for (const obs of state.obstacles) {
+      if (
+        obs.destructible &&
+        isCircleInArc(p.x, p.y, angle, range, spread, obs.x, obs.y, Math.max(obs.halfW, obs.halfH))
+      ) {
+        damageObstacle(state, obs, dmg);
+      }
+    }
+    if (hitAny) {
+      addEnergy(state, 'haru', isMax ? 12 : 8);
+      addSynergy(state, isMax ? 9 : 5);
+      state.hitstopTimer = Math.max(state.hitstopTimer, isMax ? 0.08 : 0.055);
+    }
+  } else {
+    emitAudio(state, 'charge_release_chuyi', isMax ? 1.1 : 0.95);
+    const dmg = (isMax ? 60 : 42) * catnipMult * counterMult;
+    state.particles.push({
+      kind: 'charge_ring',
+      x: p.x + Math.cos(angle) * 18,
+      y: p.y - 6 + Math.sin(angle) * 12,
+      vx: Math.cos(angle) * 24,
+      vy: Math.sin(angle) * 24,
+      size: isMax ? 38 : 28,
+      color: isMax ? '#FFF5B8' : '#FFE082',
+      colorAlt: '#C6833E',
+      angle,
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    spawnBurst(state, 'fur_gold', p.x + Math.cos(angle) * 14, p.y - 6, isMax ? 12 : 8, '#FAF5EC', '#E6B873', 45, 136);
+    addShake(state, isMax ? 4.8 : 3.4, isMax ? 0.18 : 0.12);
+
+    // 主体金色彗星毛球炮（高穿透并轰碎纸箱）
+    spawnProjectile(
+      state,
+      'chuyi',
+      'comet',
+      angle,
+      isMax ? 248 : 225,
+      dmg,
+      isMax ? 225 : 175,
+      1.08,
+      isMax ? 8 : 5,
+      isMax ? 14 : 12,
+    );
+    if (isMax) {
+      // 二阶满蓄力追加两翼伴星毛球弹
+      spawnProjectile(state, 'chuyi', 'starball', angle - 0.26, 228, 26 * catnipMult * counterMult, 120, 0.9, 3, 8);
+      spawnProjectile(state, 'chuyi', 'starball', angle + 0.26, 228, 26 * catnipMult * counterMult, 120, 0.9, 3, 8);
+    }
+    addSynergy(state, isMax ? 6 : 3);
+  }
+}
+
+/** 判定并触发「完美闪避子弹时间」 */
+function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: number): boolean {
+  const p = state.player;
+  if (state.phase !== 'playing' || p.dodgeTimer <= 0 || p.perfectDodgeUsed) return false;
+  const cfg = CAT_CONFIGS[p.activeCat];
+  const mods = computeUpgradeMods(state.upgrades);
+  const elapsed = cfg.dodgeDuration - p.dodgeTimer;
+  const window = PERFECT_DODGE_WINDOW + mods.dodgeIFrameBonus * 0.5;
+  if (elapsed > window) return false;
+
+  p.perfectDodgeUsed = true;
+  p.counterChargeTimer = COUNTER_CHARGE_WINDOW;
+  p.dodgeCooldown = Math.max(0, p.dodgeCooldown - 0.25);
+  state.bulletTimeTimer = Math.max(state.bulletTimeTimer, BULLET_TIME_DURATION);
+  state.perfectDodges += 1;
+  state.score += 80;
+  // 极轻一帧冲击顿帧，既凸显高光又不打断闪避丝滑脱离感
+  state.hitstopTimer = Math.max(state.hitstopTimer, 0.025);
+  addEnergy(state, p.activeCat, 18);
+  addSynergy(state, 12);
+  addShake(state, 3.0, 0.12);
+  emitAudio(state, 'perfect_dodge', 1);
+
+  const midX = (p.x + threatX) * 0.5;
+  const midY = (p.y + threatY) * 0.5;
+  state.particles.push({
+    kind: 'time_ring',
+    x: p.x,
+    y: p.y - 4,
+    vx: 0,
+    vy: 0,
+    size: 72,
+    color: '#8CF2FF',
+    colorAlt: '#FFE994',
+    angle: 0,
+    life: 0.45,
+    maxLife: 0.45,
+  });
+  state.particles.push({
+    kind: 'crit_star',
+    x: midX,
+    y: midY - 6,
+    vx: 0,
+    vy: 0,
+    size: 16,
+    color: '#8CF2FF',
+    colorAlt: '#FFFFFF',
+    angle: 0,
+    life: 0.28,
+    maxLife: 0.28,
+  });
+  addFloatingText(state, '完美闪避!', p.x, p.y - 26, '#8CF2FF', 1.2, 0.85);
+  return true;
+}
+
 /** 释放当前出战猫咪的专属大招（Q） */
 function castUltimate(state: GameState): void {
   const p = state.player;
@@ -828,6 +1042,8 @@ function castUltimate(state: GameState): void {
   if (vital.energy < vital.maxEnergy || p.ultTimer > 0) return;
 
   vital.energy = 0;
+  resetChargeState(p);
+  p.chargeAttackTimer = 0;
   p.ultTimer = cfg.ultDuration;
   p.ultPulseCount = 0;
   p.dodgeTimer = 0;
@@ -953,6 +1169,8 @@ export function castDuoUlt(state: GameState): boolean {
   // 消耗满额协同值，清理当前硬直与动作缓冲
   p.synergy = 0;
   p.attackTimer = 0;
+  resetChargeState(p);
+  p.chargeAttackTimer = 0;
   p.dodgeTimer = 0;
   p.ultTimer = 0;
   p.hurtTimer = 0;
@@ -1224,6 +1442,8 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   p.radius = CAT_CONFIGS[partnerId].radius;
   p.swapCooldown = SWAP_COOLDOWN * mods.swapCooldownMult;
   p.attackTimer = 0;
+  resetChargeState(p);
+  p.chargeAttackTimer = 0;
   p.dodgeTimer = 0;
   p.hurtTimer = 0;
   p.comboStep = 0;
@@ -1334,6 +1554,8 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
   p.hurtTimer = 0.2;
   p.flashTimer = 0.16;
   p.attackTimer = 0;
+  resetChargeState(p);
+  p.chargeAttackTimer = 0;
 
   // 清零当前连击，保持紧张感
   state.combo = 0;
@@ -1395,6 +1617,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   p.swapCooldown = Math.max(0, p.swapCooldown - dt);
   p.comboWindowTimer = Math.max(0, p.comboWindowTimer - dt);
   p.catnipTimer = Math.max(0, p.catnipTimer - dt);
+  p.counterChargeTimer = Math.max(0, p.counterChargeTimer - dt);
 
   if (p.comboWindowTimer <= 0 && p.attackTimer <= 0) {
     p.comboStep = 0;
@@ -1441,6 +1664,13 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     return;
   }
 
+  // 完美闪避后的瞬时满蓄力反击窗口：即使仍在闪避滑步中也能零延迟取消后摇瞬发二阶反击重击
+  if (p.counterChargeTimer > 0 && (input.attackPressed || input.chargeHeld)) {
+    p.dodgeTimer = 0;
+    beginChargeAttackRelease(state, 2, true);
+    return;
+  }
+
   // 闪避输入（Space / 右键）
   if (input.dodgePressed && p.dodgeTimer <= 0 && p.dodgeCooldown <= 0) {
     const dx = moveLen > 0.05 ? mx : Math.cos(p.aimAngle);
@@ -1450,8 +1680,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.dodgeTimer = cfg.dodgeDuration;
     p.dodgeCooldown = cfg.dodgeCooldown * mods.dodgeCooldownMult;
     p.dodgeHitIds = [];
+    p.perfectDodgeUsed = false;
     p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames + mods.dodgeIFrameBonus);
     p.attackTimer = 0;
+    resetChargeState(p);
+    p.chargeAttackTimer = 0;
     p.anim = 'dodge';
     p.animTime = 0;
     emitAudio(state, 'dodge', 0.9);
@@ -1520,6 +1753,103 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     resolvePlayerCollisions(state);
     p.anim = 'dodge';
     p.animTime += dt;
+    return;
+  }
+
+  // 蓄力重击释放动画与命中判定（独立于常规三段连招）
+  if (p.chargeAttackTimer > 0) {
+    p.chargeAttackTimer -= dt;
+    const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
+    if (!p.chargeAttackHitDone && progress >= 0.3) {
+      p.chargeAttackHitDone = true;
+      executeChargeAttackHit(state);
+    }
+    const damp = Math.pow(0.06, dt);
+    p.vx *= damp;
+    p.vy *= damp;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    resolvePlayerCollisions(state);
+    if (p.chargeAttackTimer <= 0) {
+      p.chargeAttackTimer = 0;
+      p.chargeAttackTier = 0;
+      p.chargeAttackCounter = false;
+    }
+    p.anim = 'charge';
+    p.animTime += dt;
+    return;
+  }
+
+  // 独立蓄力重击聚气（L / C / 鼠标中键）
+  if (input.chargeHeld) {
+    if (!p.chargeActive) {
+      p.chargeActive = true;
+      p.chargeTimer = 0;
+      p.chargeTierNotified = 0;
+      p.attackTimer = 0;
+      p.attackBuffered = false;
+    }
+    p.chargeTimer += dt;
+    if (p.chargeTimer >= CHARGE_TIER1_TIME && p.chargeTierNotified === 0) {
+      p.chargeTierNotified = 1;
+      emitAudio(state, 'charge_ready', 0.9);
+      state.particles.push({
+        kind: 'charge_ring',
+        x: p.x,
+        y: p.y - 2,
+        vx: 0,
+        vy: 0,
+        size: 24,
+        color: p.activeCat === 'haru' ? '#DCE8F7' : '#FFE082',
+        colorAlt: '#FFFFFF',
+        angle: 0,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+    } else if (p.chargeTimer >= CHARGE_MAX_TIME && p.chargeTierNotified === 1) {
+      p.chargeTierNotified = 2;
+      emitAudio(state, 'charge_full', 1);
+      state.particles.push({
+        kind: 'charge_ring',
+        x: p.x,
+        y: p.y - 2,
+        vx: 0,
+        vy: 0,
+        size: 32,
+        color: p.activeCat === 'haru' ? '#AEEBFF' : '#FFF5B8',
+        colorAlt: p.activeCat === 'haru' ? '#232934' : '#E08B2E',
+        angle: 0,
+        life: 0.3,
+        maxLife: 0.3,
+      });
+    }
+    // 蓄力期间缓慢微调走位
+    const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult;
+    const accel = 1 - Math.exp(-14 * dt);
+    p.vx += (mx * cfg.moveSpeed * speedBoost * 0.48 - p.vx) * accel;
+    p.vy += (my * cfg.moveSpeed * speedBoost * 0.48 - p.vy) * accel;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    resolvePlayerCollisions(state);
+    // 蓄满超时自动释放防止按死卡住
+    if (p.chargeTimer >= CHARGE_AUTO_RELEASE_TIME) {
+      beginChargeAttackRelease(state, 2, false);
+      return;
+    }
+    p.anim = 'charge';
+    p.animTime += dt;
+    return;
+  } else if (p.chargeActive) {
+    // 松开蓄力键：不足一阶平滑回退为普通第一段挥击
+    const heldTime = p.chargeTimer;
+    resetChargeState(p);
+    if (heldTime >= CHARGE_MAX_TIME) {
+      beginChargeAttackRelease(state, 2, false);
+    } else if (heldTime >= CHARGE_TIER1_TIME) {
+      beginChargeAttackRelease(state, 1, false);
+    } else {
+      beginComboAttack(state);
+    }
     return;
   }
 
@@ -1635,7 +1965,9 @@ function updateEnemies(state: GameState, dt: number): void {
             maxLife: 0.36,
           });
           if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, 46)) {
-            damagePlayer(state, e.damage, e.x, e.y);
+            if (!tryTriggerPerfectDodge(state, e.x, e.y)) {
+              damagePlayer(state, e.damage, e.x, e.y);
+            }
           }
           const baseAng = Math.atan2(dy, dx);
           for (let i = 0; i < 4; i++) {
@@ -1825,12 +2157,25 @@ function updateEnemies(state: GameState, dt: number): void {
       );
     }
 
-    // 与玩家接触伤害
+    // 冲刺敌方擦身而过也支持触发完美闪避子弹时间
+    if (
+      p.dodgeTimer > 0 &&
+      e.behavior === 'dash' &&
+      circlesOverlap(p.x, p.y, p.radius + 9, e.x, e.y, e.radius + 2)
+    ) {
+      tryTriggerPerfectDodge(state, e.x, e.y);
+    }
+
+    // 与玩家接触伤害（闪避期间允许丝滑掠过敌人不卡身位，前段擦身可触发完美闪避）
     if (circlesOverlap(p.x, p.y, p.radius - 1, e.x, e.y, e.radius - 1)) {
-      damagePlayer(state, e.damage, e.x, e.y);
-      separateCircles(p, e, 0.35);
-      clampToArena(p);
-      clampToArena(e);
+      if (p.dodgeTimer > 0) {
+        tryTriggerPerfectDodge(state, e.x, e.y);
+      } else {
+        damagePlayer(state, e.damage, e.x, e.y);
+        separateCircles(p, e, 0.35);
+        clampToArena(p);
+        clampToArena(e);
+      }
     }
   }
 
@@ -1854,8 +2199,8 @@ function updateProjectiles(state: GameState, dt: number): void {
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
 
-    // 边界检查（狮吼波与双猫共鸣波可略微飞出边界更气派）
-    const isWideWave = proj.kind === 'roarwave' || proj.kind === 'duo_wave';
+    // 边界检查（狮吼波、双猫共鸣波与彗星毛球炮可略微飞出边界更气派）
+    const isWideWave = proj.kind === 'roarwave' || proj.kind === 'duo_wave' || proj.kind === 'comet';
     const pad = isWideWave ? 32 : 4;
     if (
       proj.life <= 0 ||
@@ -1900,7 +2245,7 @@ function updateProjectiles(state: GameState, dt: number): void {
           proj.damage,
           kx,
           ky,
-          proj.kind === 'duo_wave' ? 0.38 : proj.kind === 'roarwave' ? 0.34 : 0.14,
+          proj.kind === 'duo_wave' ? 0.38 : proj.kind === 'comet' ? 0.42 : proj.kind === 'roarwave' ? 0.34 : 0.14,
           proj.kind !== 'spark',
         );
         proj.pierceLeft -= 1;
@@ -1947,6 +2292,13 @@ function updateEnemyOrbs(state: GameState, dt: number): void {
       }
     }
     if (blocked) continue;
+
+    // 闪避前段擦过电球可触发完美闪避子弹时间并无伤穿球而过
+    if (p.dodgeTimer > 0 && circlesOverlap(orb.x, orb.y, orb.radius + 7, p.x, p.y - 2, p.radius + 2)) {
+      tryTriggerPerfectDodge(state, orb.x, orb.y);
+      survivors.push(orb);
+      continue;
+    }
 
     // 仅在玩家未处于无敌帧时判定受击，保证闪避可干脆穿越电球
     if (p.invulnTimer <= 0 && circlesOverlap(orb.x, orb.y, orb.radius, p.x, p.y - 2, p.radius - 1)) {
@@ -2274,6 +2626,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   if (state.shakeTimer <= 0) state.shakeMagnitude = 0;
   state.ultSpotlightTimer = Math.max(0, state.ultSpotlightTimer - dt);
+  state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
 
   if (state.comboTimer > 0) {
@@ -2300,12 +2653,16 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
 
+  // 完美闪避子弹时间：敌人与电球进入 0.28× 超慢动作，玩家保持畅快全速
+  const enemyDtScale = state.bulletTimeTimer > 0 ? BULLET_TIME_ENEMY_SCALE : 1;
+  const effectDtScale = state.bulletTimeTimer > 0 ? 0.62 : 1;
+
   updatePlayer(state, input, dt);
   updateProjectiles(state, dt);
-  updateEnemies(state, dt);
-  updateEnemyOrbs(state, dt);
+  updateEnemies(state, dt * enemyDtScale);
+  updateEnemyOrbs(state, dt * enemyDtScale);
   updatePickups(state, dt);
   updateDecorBall(state, dt);
-  updateEffects(state, dt);
+  updateEffects(state, dt * effectDtScale);
   updateWaves(state, dt);
 }

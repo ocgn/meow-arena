@@ -313,6 +313,7 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
     happy = False
     show_hind_kick = False
     slam_pose = False
+    charge_mode = 0  # 1/2 蓄力蹲伏聚气, 3/4 破甲重击爆发
     slash_dir = 0  # 1 左爪前伸, 2 右爪上挑
     tail_wave = 0.0
 
@@ -435,6 +436,34 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
             head_ox -= 1
             fl = (0, 0)
             fr = (3, 0)
+    elif pose == "charge":
+        if frame in (0, 1):
+            # 蓄力蹲伏聚气：敦实压低重心，微抬后腿露出深炭黑爪垫蓄银光
+            charge_mode = frame + 1
+            body_oy += 2 + frame
+            head_oy += 3 + frame
+            body_rx = 10.6 + frame * 0.5
+            body_ry = 5.6 - frame * 0.3
+            head_ox -= 1
+            ear_tilt = 1.6 + frame * 0.6
+            tail_wave = -2.2 if frame == 0 else -3.6
+            fl = (3, 1)
+            fr = (5, 1)
+            bl = (-4, 0)
+            br = (-2, 0)
+            if frame == 1:
+                squint = True
+        else:
+            # 爆发帧：超级银霜双黑爪破甲重踢！
+            charge_mode = frame + 1
+            show_hind_kick = True
+            body_ox += 2 if frame == 2 else 1
+            body_oy -= 5 if frame == 2 else 3
+            head_ox -= 4
+            head_oy -= 4 if frame == 2 else 2
+            body_rot = -0.38 if frame == 2 else -0.26
+            ear_tilt = 1.8
+            tail_wave = -4.2
 
     # 1) 蓬松粗圆尾（银灰渐变至深炭灰尾尖）
     tail_base_x = 12 + body_ox
@@ -665,6 +694,33 @@ def draw_haru_frame(pose: str, frame: int) -> Image.Image:
         cv.set(8, 39, P["fx_hi"])
         cv.set(41, 39, P["fx_hi"])
 
+    # 蓄力聚气/破甲爆发银霜像素星芒
+    if charge_mode in (1, 2):
+        # 脚底与身侧向上聚拢的银霜寒气点
+        glow_hi = hex_rgba("#FFFFFF")
+        glow_mid = hex_rgba("#AEEBFF") if charge_mode == 2 else P["fx"]
+        pts = ((10, 38), (16, 42), (34, 41), (39, 36), (13, 30), (36, 28))
+        for i, (px, py) in enumerate(pts):
+            dy = -2 if charge_mode == 2 and i % 2 == 0 else 0
+            cv.set(px, py + dy, glow_hi if i % 2 == 0 else glow_mid)
+        if charge_mode == 2:
+            cv.fill_rect(12, 41, 6, 1, glow_mid)
+            cv.fill_rect(29, 41, 8, 1, glow_mid)
+            cv.set(22, 11, glow_hi)
+            cv.set(21, 12, glow_mid)
+            cv.set(23, 12, glow_mid)
+            cv.set(22, 13, glow_mid)
+    elif charge_mode in (3, 4):
+        # 双黑后爪破甲重击超粗银冰冲击弧与星爆
+        arc_col = hex_rgba("#B8F2FF")
+        cv.draw_line(38, 19, 44, 23, P["fx_hi"])
+        cv.draw_line(40, 24, 46, 28, arc_col)
+        cv.draw_line(40, 30, 46, 33, P["fx_hi"])
+        cv.draw_line(38, 36, 44, 39, P["fx_dk"])
+        cv.set(45, 22, hex_rgba("#FFFFFF"))
+        cv.set(46, 29, hex_rgba("#FFFFFF"))
+        cv.set(44, 38, hex_rgba("#AEEBFF"))
+
     return cv.img
 
 
@@ -688,6 +744,7 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
     mane_flare = 0.0
     tail_wave = 0.0
     cast_spark = False
+    charge_mode = 0  # 1/2 聚气炸毛, 3/4 彗星毛球炮爆发
 
     bl, br, fl, fr = (0, 0), (0, 0), (0, 0), (0, 0)
 
@@ -788,6 +845,34 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
             head_oy -= 3
             head_ox -= 1
             mane_flare = 0.8
+    elif pose == "charge":
+        if frame in (0, 1):
+            # 蓄力炸鬃：狮鬃围脖鼓张、压低前身、大扫把尾高卷凝聚金芒
+            charge_mode = frame + 1
+            body_oy += 2 + frame
+            head_oy += 2 + frame
+            head_ox -= 1
+            body_rx = 10.2
+            body_ry = 5.8 - frame * 0.3
+            mane_flare = 2.4 + frame * 1.2
+            tail_wave = -4.2 - frame * 1.2
+            ear_tilt = 1.2 + frame * 0.6
+            fl = (3, 1)
+            fr = (4, 1)
+            if frame == 1:
+                squint = True
+        else:
+            # 爆发帧：狮鬃全力张扬、甩尾轰出金色彗星毛球炮
+            charge_mode = frame + 1
+            body_ox -= 2 if frame == 2 else 1
+            body_oy -= 2 if frame == 2 else 1
+            head_ox += 2
+            head_oy -= 2
+            mane_flare = 3.4 if frame == 2 else 2.6
+            tail_wave = -5.6
+            cast_spark = True
+            fl = (6, -3)
+            fr = (5, -2)
 
     # 1) 超蓬松大扫把长尾（羽毛状金棕/奶油过渡）
     tail_base_x = 12 + body_ox
@@ -1009,12 +1094,33 @@ def draw_chuyi_frame(pose: str, frame: int) -> Image.Image:
             if yy % 2 == 0:
                 cv.set(45 - dist // 4, yy, hex_rgba("#FFB23F"))
 
+    # 蓄力聚气金色彗星核 / 爆发耀眼彗星光环
+    if charge_mode in (1, 2):
+        core_hi = hex_rgba("#FFFDF0")
+        core_mid = hex_rgba("#FFD56B")
+        core_dk = hex_rgba("#E08B2E")
+        pts = ((9, 28), (12, 18), (36, 26), (38, 34), (16, 40), (34, 40))
+        for i, (px, py) in enumerate(pts):
+            cv.set(px, py, core_hi if i % 2 == 0 else core_mid)
+        if charge_mode == 2:
+            # 前方凝聚即将轰出的炽热小金球
+            cv.fill_ellipse(39, 23, 3.5, 3.5, lambda x, y, nx, ny: core_hi if nx * nx + ny * ny < 0.35 else (core_mid if nx * nx + ny * ny < 0.72 else core_dk))
+            cv.set(39, 17, core_hi)
+            cv.set(44, 23, core_hi)
+            cv.set(39, 29, core_mid)
+    elif charge_mode in (3, 4):
+        # 爆发双圈金白彗星光晕与放射火花
+        cv.fill_ellipse(41, 22, 4.5, 4.5, lambda x, y, nx, ny: hex_rgba("#FFFFFF") if nx * nx + ny * ny < 0.3 else (hex_rgba("#FFE580") if nx * nx + ny * ny < 0.72 else hex_rgba("#E08B2E")))
+        cv.draw_line(38, 15, 45, 13, hex_rgba("#FFF5C2"))
+        cv.draw_line(40, 29, 46, 33, hex_rgba("#FFC857"))
+        cv.set(46, 22, hex_rgba("#FFFFFF"))
+
     return cv.img
 
 
 def build_cat_sheet(draw_fn: Callable[[str, int], Image.Image]) -> Image.Image:
-    """构建 288×288（6 列 × 6 行，单帧 48×48）的主角精灵表。"""
-    sheet = Image.new("RGBA", (48 * 6, 48 * 6), (0, 0, 0, 0))
+    """构建 288×336（6 列 × 7 行，单帧 48×48）的主角精灵表。"""
+    sheet = Image.new("RGBA", (48 * 6, 48 * 7), (0, 0, 0, 0))
     rows = [
         ("idle", 4),
         ("run", 6),
@@ -1022,6 +1128,7 @@ def build_cat_sheet(draw_fn: Callable[[str, int], Image.Image]) -> Image.Image:
         ("dodge", 4),
         ("ult", 4),
         ("hurt", 4),
+        ("charge", 4),
     ]
     for r_idx, (pose, count) in enumerate(rows):
         for c_idx in range(count):
@@ -1970,25 +2077,25 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
 
-    canvas = Image.new("RGBA", (1800, 1460), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 1610), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
 
     paste_s(haru, 16, 16, 3)
     paste_s(chuyi, 910, 16, 3)
-    paste_s(hp, 16, 900, 4)
-    paste_s(cp, 300, 900, 4)
-    paste_s(mouse, 590, 910, 3)
-    paste_s(yarn, 590, 1000, 3)
-    paste_s(robo, 590, 1100, 3)
-    paste_s(elite_mouse, 590, 1225, 3)
-    paste_s(elite_yarn, 590, 1325, 3)
-    paste_s(elite_crown, 1010, 1255, 4)
-    paste_s(props, 1080, 910, 3)
-    paste_s(items, 1080, 1090, 4)
-    paste_s(upgrades, 1080, 1170, 4)
-    paste_s(duo, 1600, 1090, 4)
+    paste_s(hp, 16, 1050, 4)
+    paste_s(cp, 300, 1050, 4)
+    paste_s(mouse, 590, 1060, 3)
+    paste_s(yarn, 590, 1150, 3)
+    paste_s(robo, 590, 1250, 3)
+    paste_s(elite_mouse, 590, 1375, 3)
+    paste_s(elite_yarn, 590, 1475, 3)
+    paste_s(elite_crown, 1010, 1405, 4)
+    paste_s(props, 1080, 1060, 3)
+    paste_s(items, 1080, 1240, 4)
+    paste_s(upgrades, 1080, 1320, 4)
+    paste_s(duo, 1600, 1240, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)

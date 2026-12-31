@@ -6,7 +6,15 @@
  */
 
 import { ARENA_DECOR } from '../game/arena';
-import { CAT_CONFIGS, CATNIP_DURATION, getPartnerCat, SWAP_COOLDOWN } from '../game/characters';
+import {
+  BULLET_TIME_DURATION,
+  CAT_CONFIGS,
+  CATNIP_DURATION,
+  CHARGE_MAX_TIME,
+  CHARGE_TIER1_TIME,
+  getPartnerCat,
+  SWAP_COOLDOWN,
+} from '../game/characters';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -57,6 +65,9 @@ function getCatFrame(anim: CatAnimState, animTime: number, comboStep: number): {
       return { row: 5, col: Math.floor(animTime * 10) % 3 };
     case 'victory':
       return { row: 5, col: 3 };
+    case 'charge':
+      // 蓄力帧约定：外部按蓄力聚气(0/1)或重击爆发(2/3)映射 animTime
+      return { row: 6, col: Math.max(0, Math.min(3, Math.floor(animTime))) };
   }
 }
 
@@ -171,6 +182,8 @@ export class GameRenderer {
         pt.kind === 'slam_ring' ||
         pt.kind === 'kick_ring' ||
         pt.kind === 'duo_ring' ||
+        pt.kind === 'charge_ring' ||
+        pt.kind === 'time_ring' ||
         pt.kind === 'dust'
       ) {
         drawParticle(ctx, pt);
@@ -196,10 +209,14 @@ export class GameRenderer {
       }
     }
 
-    // 6. 大招暗角聚光（合体连携时稍深并绘制银金共鸣连线）
+    // 6. 大招暗角聚光与完美闪避子弹时间冷青靛氛围滤镜
     if (state.ultSpotlightTimer > 0) {
       ctx.fillStyle = state.duoUlt.active ? 'rgba(16, 12, 26, 0.46)' : 'rgba(18, 14, 24, 0.32)';
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    } else if (state.bulletTimeTimer > 0) {
+      ctx.fillStyle = 'rgba(18, 38, 62, 0.24)';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      this.drawBulletTimeFrame(state.time);
     }
     if (state.duoUlt.active) {
       this.drawDuoTether(state);
@@ -287,19 +304,82 @@ export class GameRenderer {
             ctx.restore();
           }
 
+          // 完美闪避瞬发满蓄力反击提示圈
+          if (p.counterChargeTimer > 0 && !p.chargeActive && p.chargeAttackTimer <= 0) {
+            const flash = Math.floor(state.time * 16) % 2 === 0;
+            ctx.save();
+            ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.92)' : 'rgba(255, 232, 138, 0.92)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 15, 7, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 蓄力聚气脚下脉冲光环
+          if (p.chargeActive) {
+            const isFull = p.chargeTimer >= CHARGE_MAX_TIME;
+            const isT1 = p.chargeTimer >= CHARGE_TIER1_TIME;
+            const ringCol = isFull
+              ? Math.floor(state.time * 18) % 2 === 0
+                ? '#FFFFFF'
+                : p.activeCat === 'haru'
+                  ? '#AEEBFF'
+                  : '#FFE97D'
+              : isT1
+                ? p.activeCat === 'haru'
+                  ? '#DCE8F7'
+                  : '#FFD56B'
+                : 'rgba(255, 244, 204, 0.65)';
+            const shrink = Math.max(0, 1 - Math.min(1, p.chargeTimer / CHARGE_MAX_TIME));
+            ctx.save();
+            ctx.strokeStyle = ringCol;
+            ctx.lineWidth = isFull ? 2 : 1;
+            ctx.beginPath();
+            ctx.ellipse(
+              Math.round(p.x),
+              Math.round(p.y + 3),
+              Math.round(12 + shrink * 9),
+              Math.round(6 + shrink * 4),
+              0,
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 计算独立蓄力帧映射（0/1 蹲伏聚气，2/3 重击爆发）
+          let catFrameTime = p.animTime;
+          if (p.anim === 'charge') {
+            if (p.chargeAttackTimer > 0) {
+              const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
+              catFrameTime = progress < 0.5 ? 2 : 3;
+            } else {
+              catFrameTime = p.chargeTimer >= CHARGE_TIER1_TIME ? 1 : 0;
+            }
+          }
+
           this.drawCatSprite(
             p.activeCat,
             p.x,
             p.y,
             p.facing,
             p.anim,
-            p.animTime,
+            catFrameTime,
             p.comboStep,
             p.flashTimer > 0,
             1,
             jumpOffset,
             true,
           );
+
+          // 蓄力中头顶紧凑两段像素蓄力条
+          if (p.chargeActive) {
+            this.drawChargeBar(p.x, p.y - 38 - jumpOffset, p.chargeTimer, p.activeCat, state.time);
+          } else if (p.counterChargeTimer > 0 && p.chargeAttackTimer <= 0) {
+            drawOutlinedText(ctx, '反击!', p.x, p.y - 42 - jumpOffset, '#8CF2FF', 7, 'center');
+          }
 
           // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
           if (p.shieldCharges > 0) {
@@ -341,6 +421,8 @@ export class GameRenderer {
         pt.kind !== 'slam_ring' &&
         pt.kind !== 'kick_ring' &&
         pt.kind !== 'duo_ring' &&
+        pt.kind !== 'charge_ring' &&
+        pt.kind !== 'time_ring' &&
         pt.kind !== 'dust' &&
         pt.kind !== 'afterimage'
       ) {
@@ -490,6 +572,58 @@ export class GameRenderer {
       yr.h,
     );
     ctx.restore();
+  }
+
+  /** 绘制子弹时间激活时的像素四角刻度边框 */
+  private drawBulletTimeFrame(time: number): void {
+    const ctx = this.ctx;
+    const col = Math.floor(time * 12) % 2 === 0 ? 'rgba(140, 242, 255, 0.72)' : 'rgba(255, 232, 138, 0.65)';
+    ctx.save();
+    ctx.fillStyle = col;
+    // 左上
+    ctx.fillRect(6, 48, 12, 2);
+    ctx.fillRect(6, 48, 2, 12);
+    // 右上
+    ctx.fillRect(CANVAS_WIDTH - 18, 48, 12, 2);
+    ctx.fillRect(CANVAS_WIDTH - 8, 48, 2, 12);
+    // 左下
+    ctx.fillRect(6, 246, 12, 2);
+    ctx.fillRect(6, 236, 2, 12);
+    // 右下
+    ctx.fillRect(CANVAS_WIDTH - 18, 246, 12, 2);
+    ctx.fillRect(CANVAS_WIDTH - 8, 236, 2, 12);
+    ctx.restore();
+  }
+
+  /** 绘制主角头顶紧凑两段像素蓄力条 */
+  private drawChargeBar(cx: number, topY: number, timer: number, catId: CatId, time: number): void {
+    const ctx = this.ctx;
+    const w = 24;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(topY);
+    const pct = Math.max(0, Math.min(1, timer / CHARGE_MAX_TIME));
+    const isFull = timer >= CHARGE_MAX_TIME;
+    const isT1 = timer >= CHARGE_TIER1_TIME;
+
+    ctx.fillStyle = '#1B1410';
+    ctx.fillRect(x - 1, y - 1, w + 2, 5);
+    const fillCol = isFull
+      ? Math.floor(time * 18) % 2 === 0
+        ? '#FFFFFF'
+        : '#FFE45E'
+      : isT1
+        ? catId === 'haru'
+          ? '#AEEBFF'
+          : '#FFC857'
+        : catId === 'haru'
+          ? '#8EA6C2'
+          : '#C6833E';
+    ctx.fillStyle = fillCol;
+    ctx.fillRect(x, y, Math.round(w * pct), 3);
+    // 一阶刻度竖线
+    const t1X = x + Math.round(w * (CHARGE_TIER1_TIME / CHARGE_MAX_TIME));
+    ctx.fillStyle = '#1B1410';
+    ctx.fillRect(t1X, y - 1, 1, 5);
   }
 
   /** 绘制双猫合体连携时连接的银金像素闪电光带 */
@@ -990,7 +1124,15 @@ export class GameRenderer {
     drawOutlinedText(ctx, `WAVE ${state.wave}`, 217, 8, '#FFE59B', 8, 'center');
     drawOutlinedText(ctx, `剩余 ${remain}`, 217, 19, '#DCE2EA', 6, 'center');
 
-    // 猫薄荷增益倒计时条
+    // 猫薄荷增益倒计时条（或子弹时间倒计时条）
+    if (state.bulletTimeTimer > 0) {
+      const btPct = Math.min(1, state.bulletTimeTimer / BULLET_TIME_DURATION);
+      ctx.fillStyle = 'rgba(16, 30, 44, 0.9)';
+      ctx.fillRect(259, 33, 91, 8);
+      ctx.fillStyle = '#6CE5FF';
+      ctx.fillRect(260, 34, Math.round(89 * btPct), 6);
+      drawOutlinedText(ctx, '子弹时间!', 304.5, 33, '#FFFFFF', 6, 'center');
+    }
     if (p.catnipTimer > 0) {
       const nipPct = Math.min(1, p.catnipTimer / CATNIP_DURATION);
       ctx.fillStyle = 'rgba(20, 32, 22, 0.88)';
@@ -1079,10 +1221,10 @@ export class GameRenderer {
 
     // --- 底部极简键位提示条 ---
     ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-    ctx.fillRect(30, 253, 420, 13);
+    ctx.fillRect(14, 253, 452, 13);
     drawOutlinedText(
       ctx,
-      'WASD移动  左键/J连招  空格/右键闪避  Q大招  E切换  F合体技  1-3选强化  P暂停  M静音',
+      'WASD移动 左键/J连招 L/C/中键蓄力 空格/右键闪避 Q大招 E切换 F合体 1-3强化 P暂停 M静音',
       240,
       256,
       '#E2D6C5',

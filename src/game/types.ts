@@ -44,7 +44,7 @@ export interface DecorYarnBall {
 }
 
 /** 角色动画状态（对应精灵表行索引） */
-export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory';
+export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory' | 'charge';
 
 /** 敌人类型（含精英怪变种） */
 export type EnemyKind = 'mouse' | 'yarn' | 'robovac' | 'elite_mouse' | 'elite_yarn';
@@ -149,6 +149,26 @@ export interface PlayerState {
   dodgeDirY: number;
   /** 单次闪避期间已被「深夜跑酷」擦伤的敌人 ID，避免同一帧重复扣血 */
   dodgeHitIds: number[];
+  /** 单次闪避是否已触发完美闪避子弹时间 */
+  perfectDodgeUsed: boolean;
+  /** 完美闪避后的瞬时满蓄力反击窗口（秒） */
+  counterChargeTimer: number;
+  /** 是否正在按住蓄力重击 */
+  chargeActive: boolean;
+  /** 当前已蓄力时长（秒） */
+  chargeTimer: number;
+  /** 已播放的蓄力档位提示音（0/1/2） */
+  chargeTierNotified: 0 | 1 | 2;
+  /** 蓄力重击释放后的专属动作计时器 */
+  chargeAttackTimer: number;
+  /** 蓄力重击动作总时长 */
+  chargeAttackDuration: number;
+  /** 当前释放的蓄力档位（0/1/2） */
+  chargeAttackTier: 0 | 1 | 2;
+  /** 蓄力重击命中帧是否已触发 */
+  chargeAttackHitDone: boolean;
+  /** 当前蓄力重击是否由完美闪避反击瞬发 */
+  chargeAttackCounter: boolean;
   /** 大招计时器 */
   ultTimer: number;
   ultPulseCount: number;
@@ -248,7 +268,7 @@ export interface EnemyOrb {
 export interface Projectile {
   id: number;
   ownerCat: CatId;
-  kind: 'spark' | 'starball' | 'roarwave' | 'duo_wave';
+  kind: 'spark' | 'starball' | 'comet' | 'roarwave' | 'duo_wave';
   x: number;
   y: number;
   vx: number;
@@ -304,7 +324,9 @@ export type ParticleKind =
   | 'roar_arc'
   | 'static_arc'
   | 'crit_star'
-  | 'duo_ring';
+  | 'duo_ring'
+  | 'time_ring'
+  | 'charge_ring';
 
 export interface Particle {
   kind: ParticleKind;
@@ -368,7 +390,12 @@ export type AudioEventType =
   | 'duo_revive'
   | 'elite_spawn'
   | 'elite_zap'
-  | 'mouse_charge';
+  | 'mouse_charge'
+  | 'charge_ready'
+  | 'charge_full'
+  | 'charge_release_haru'
+  | 'charge_release_chuyi'
+  | 'perfect_dodge';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -386,6 +413,8 @@ export interface InputState {
   /** 边沿触发（当帧按下） */
   attackPressed: boolean;
   attackHeld: boolean;
+  /** 持续按住蓄力重击（L / C / 鼠标中键） */
+  chargeHeld: boolean;
   dodgePressed: boolean;
   ultPressed: boolean;
   swapPressed: boolean;
@@ -422,11 +451,14 @@ export interface GameState {
   /** 得分与连击 */
   score: number;
   kills: number;
+  perfectDodges: number;
   combo: number;
   comboTimer: number;
   maxCombo: number;
   /** 战斗打击感反馈 */
   hitstopTimer: number;
+  /** 完美闪避子弹时间剩余秒数 */
+  bulletTimeTimer: number;
   shakeTimer: number;
   shakeMagnitude: number;
   /** 仅用于大招瞬间聚光暗角 */

@@ -226,6 +226,30 @@ export class RetroAudio {
         this.tone('square', 320, 780, 0.14, 0.055 * g);
         this.tone('triangle', 540, 1080, 0.09, 0.045 * g, 0.05);
         break;
+      case 'charge_ready':
+        // 蓄力一阶清脆就绪叮音
+        this.tone('triangle', 587, 880, 0.08, 0.06 * g);
+        break;
+      case 'charge_full':
+        // 蓄力二阶满格共振双叮音
+        this.tone('square', 784, 1174, 0.08, 0.065 * g);
+        this.tone('triangle', 1046, 1568, 0.14, 0.07 * g, 0.04);
+        break;
+      case 'charge_release_haru':
+        // Haru 破甲双黑爪重踢轰鸣
+        this.tone('sawtooth', 240, 48, 0.24, 0.11 * g);
+        this.tone('square', 360, 78, 0.18, 0.085 * g, 0.02);
+        break;
+      case 'charge_release_chuyi':
+        // Chuyi 金色彗星毛球炮喷射
+        this.tone('triangle', 460, 1320, 0.14, 0.08 * g);
+        this.tone('sawtooth', 280, 110, 0.22, 0.075 * g, 0.04);
+        break;
+      case 'perfect_dodge':
+        // 完美闪避子弹时间降频晶体叮鸣
+        this.tone('triangle', 1174, 587, 0.16, 0.085 * g);
+        this.tone('sine', 1568, 392, 0.28, 0.06 * g, 0.03);
+        break;
     }
   }
 }

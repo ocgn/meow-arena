@@ -80,6 +80,27 @@ export const BENCH_REGEN_PER_SEC = 2.0;
 /** 猫薄荷狂暴增益时长（秒） */
 export const CATNIP_DURATION = 7.5;
 
+/** 蓄力重击一阶门槛（秒） */
+export const CHARGE_TIER1_TIME = 0.38;
+
+/** 蓄力重击二阶满蓄门槛（秒） */
+export const CHARGE_MAX_TIME = 0.85;
+
+/** 蓄满后自动释放保护时间（秒） */
+export const CHARGE_AUTO_RELEASE_TIME = 2.4;
+
+/** 完美闪避判定窗口（闪避起步前多少秒内） */
+export const PERFECT_DODGE_WINDOW = 0.16;
+
+/** 完美闪避触发子弹时间持续时长（秒） */
+export const BULLET_TIME_DURATION = 1.6;
+
+/** 子弹时间下敌人与敌方电球时间流速倍率 */
+export const BULLET_TIME_ENEMY_SCALE = 0.28;
+
+/** 完美闪避后的瞬时满蓄力反击窗口（秒） */
+export const COUNTER_CHARGE_WINDOW = 1.6;
+
 /** 获取另一只猫的 ID */
 export function getPartnerCat(id: CatId): CatId {
   return id === 'haru' ? 'chuyi' : 'haru';
