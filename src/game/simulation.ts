@@ -177,6 +177,7 @@ export function createGameState(
     time: 0,
     player: createInitialPlayer('haru'),
     enemies: [],
+    enemyOrbs: [],
     projectiles: [],
     obstacles: createInitialObstacles(() => idCounter++),
     pickups: [],
@@ -200,6 +201,7 @@ export function createGameState(
     duoUlt: createInitialDuoUlt(),
     bannerText: '',
     bannerTimer: 0,
+    eliteBannerShownWave: 0,
     upgrades: createEmptyUpgrades(),
     upgradeChoices: [],
     totalUpgradesTaken: 0,
@@ -263,6 +265,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.nextEntityId = 1;
   state.player = createInitialPlayer(chosen);
   state.enemies = [];
+  state.enemyOrbs = [];
   state.projectiles = [];
   state.obstacles = createInitialObstacles(() => state.nextEntityId++);
   state.pickups = [];
@@ -285,6 +288,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.duoUlt = createInitialDuoUlt();
   state.bannerText = 'WAVE 1';
   state.bannerTimer = 1.15;
+  state.eliteBannerShownWave = 0;
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
@@ -306,11 +310,13 @@ export function togglePause(state: GameState): void {
 export function returnToTitle(state: GameState): void {
   state.phase = 'title';
   state.enemies = [];
+  state.enemyOrbs = [];
   state.projectiles = [];
   state.pickups = [];
   state.particles = [];
   state.floatingTexts = [];
   state.bannerTimer = 0;
+  state.eliteBannerShownWave = 0;
   state.hitstopTimer = 0;
   state.shakeTimer = 0;
   state.ultSpotlightTimer = 0;
@@ -444,14 +450,23 @@ function damageEnemy(
   enemy.hp -= finalDmg;
   enemy.flashTimer = 0.1;
   enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration * mods.stunMult);
-  // 扫地机器人在重击或暴击下会打断蓄力
+  // 扫地机器人或精英怪在重击或暴击下会打断蓄力并清空连续冲刺
   if ((isHeavy || isCrit) && enemy.behavior === 'windup') {
     enemy.behavior = 'recover';
-    enemy.behaviorTimer = 0.45;
+    enemy.behaviorTimer = enemy.isElite ? 0.55 : 0.45;
+    enemy.eliteDashCount = 0;
   }
 
   const kbScale =
-    (enemy.kind === 'robovac' ? 0.45 : enemy.kind === 'yarn' ? 0.85 : 1.0) * mods.knockbackMult;
+    (enemy.kind === 'robovac'
+      ? 0.45
+      : enemy.kind === 'elite_yarn'
+        ? 0.55
+        : enemy.kind === 'elite_mouse'
+          ? 0.72
+          : enemy.kind === 'yarn'
+            ? 0.85
+            : 1.0) * mods.knockbackMult;
   enemy.vx += knockX * kbScale;
   enemy.vy += knockY * kbScale;
 
@@ -498,21 +513,37 @@ function damageEnemy(
     const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
     const gained = Math.round(enemy.scoreValue * comboBonus);
     state.score += gained;
-    emitAudio(state, 'enemy_ko', 0.95);
-    addShake(state, isHeavy || isCrit ? 4.2 : 2.6, 0.14);
-    spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
+    emitAudio(state, 'enemy_ko', enemy.isElite ? 1.15 : 0.95);
+    addShake(state, enemy.isElite ? 5.2 : isHeavy || isCrit ? 4.2 : 2.6, enemy.isElite ? 0.2 : 0.14);
+    if (enemy.isElite) {
+      addSynergy(state, 10);
+      state.hitstopTimer = Math.max(state.hitstopTimer, 0.05);
+      addFloatingText(state, '精英击破!', enemy.x, enemy.y - 26, '#FFE478', 1.15, 0.85);
+      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 16, '#FFE88A', '#8CF2FF', 42, 138);
+    } else {
+      spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 11, '#FFE88A', '#F2F4F7', 35, 115);
+    }
 
-    // 敌人掉落逻辑（叠加双倍小鱼干词条）
-    const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
-    const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
-    if (nextRand(state) < dropChance) {
+    // 敌人掉落逻辑（精英 100% 高价值保底掉落，叠加双倍小鱼干词条）
+    if (enemy.isElite) {
       const r = nextRand(state);
-      if (enemy.kind === 'robovac' && r < 0.4) {
-        spawnPickup(state, 'can', enemy.x, enemy.y);
-      } else if (r < 0.72) {
-        spawnPickup(state, 'fish', enemy.x, enemy.y);
-      } else {
-        spawnPickup(state, 'catnip', enemy.x, enemy.y);
+      const dropKind: PickupKind = r < 0.55 ? 'can' : r < 0.8 ? 'catnip' : 'fish';
+      spawnPickup(state, dropKind, enemy.x, enemy.y);
+      if (mods.dropChanceBonus > 0) {
+        spawnPickup(state, 'fish', enemy.x + 10, enemy.y + 4);
+      }
+    } else {
+      const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
+      const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
+      if (nextRand(state) < dropChance) {
+        const r = nextRand(state);
+        if (enemy.kind === 'robovac' && r < 0.4) {
+          spawnPickup(state, 'can', enemy.x, enemy.y);
+        } else if (r < 0.72) {
+          spawnPickup(state, 'fish', enemy.x, enemy.y);
+        } else {
+          spawnPickup(state, 'catnip', enemy.x, enemy.y);
+        }
       }
     }
   }
@@ -567,9 +598,44 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
     stunTimer: 0,
     attackCooldown: randRange(state, 0.7, 1.3),
     telegraphAngle: 0,
+    isElite: tpl.isElite,
+    eliteDashCount: 0,
   };
   state.enemies.push(enemy);
-  spawnBurst(state, 'dust', x, y, 6, '#DCD4C8', '#A69D8E', 14, 42);
+  if (tpl.isElite) {
+    emitAudio(state, 'elite_spawn', 1);
+    spawnBurst(
+      state,
+      'spark',
+      x,
+      y - 6,
+      10,
+      kind === 'elite_yarn' ? '#8CF2FF' : '#FFE478',
+      '#FFFFFF',
+      24,
+      80,
+    );
+    state.particles.push({
+      kind: kind === 'elite_yarn' ? 'static_arc' : 'kick_ring',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: 28,
+      color: kind === 'elite_yarn' ? '#8CF2FF' : '#FFE066',
+      colorAlt: '#FFFFFF',
+      angle: 0,
+      life: 0.38,
+      maxLife: 0.38,
+    });
+    if (state.phase === 'playing' && state.eliteBannerShownWave !== state.wave) {
+      state.eliteBannerShownWave = state.wave;
+      state.bannerText = kind === 'elite_yarn' ? '精英来袭! 静电毛线球' : '精英来袭! 强化发条鼠';
+      state.bannerTimer = 1.25;
+    }
+  } else {
+    spawnBurst(state, 'dust', x, y, 6, '#DCD4C8', '#A69D8E', 14, 42);
+  }
   return enemy;
 }
 
@@ -1545,24 +1611,101 @@ function updateEnemies(state: GameState, dt: number): void {
       e.behaviorTimer -= dt;
       e.vx *= Math.pow(0.04, dt);
       e.vy *= Math.pow(0.04, dt);
-      if (e.kind !== 'robovac') {
+      if (e.kind !== 'robovac' && e.kind !== 'elite_yarn') {
         e.telegraphAngle = Math.atan2(dy, dx);
         e.dashDirX = Math.cos(e.telegraphAngle);
         e.dashDirY = Math.sin(e.telegraphAngle);
       }
       if (e.behaviorTimer <= 0) {
-        e.behavior = 'dash';
-        e.behaviorTimer = e.kind === 'robovac' ? 0.72 : e.kind === 'yarn' ? 0.42 : 0.28;
-        const dashSpeed = e.kind === 'robovac' ? 196 : e.kind === 'yarn' ? 124 : 148;
-        e.vx = e.dashDirX * dashSpeed;
-        e.vy = e.dashDirY * dashSpeed;
-        spawnBurst(state, 'dust', e.x, e.y + 4, 4, '#DFD7C8', '#A69D8E', 14, 44);
+        if (e.kind === 'elite_yarn') {
+          // 静电毛线球释放脉冲环 + 四向慢速可闪避电球
+          emitAudio(state, 'elite_zap', 1);
+          addShake(state, 3.2, 0.14);
+          state.particles.push({
+            kind: 'static_arc',
+            x: e.x,
+            y: e.y - 4,
+            vx: 0,
+            vy: 0,
+            size: 52,
+            color: '#6CE5FF',
+            colorAlt: '#FFF275',
+            angle: 0,
+            life: 0.36,
+            maxLife: 0.36,
+          });
+          if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, 46)) {
+            damagePlayer(state, e.damage, e.x, e.y);
+          }
+          const baseAng = Math.atan2(dy, dx);
+          for (let i = 0; i < 4; i++) {
+            const ang = baseAng + (i * Math.PI) / 2;
+            state.enemyOrbs.push({
+              id: state.nextEntityId++,
+              kind: 'static_orb',
+              x: e.x + Math.cos(ang) * 12,
+              y: e.y - 4 + Math.sin(ang) * 10,
+              vx: Math.cos(ang) * 92,
+              vy: Math.sin(ang) * 92,
+              radius: 5,
+              damage: Math.max(8, e.damage - 2),
+              life: 2.1,
+              maxLife: 2.1,
+            });
+          }
+          e.behavior = 'recover';
+          e.behaviorTimer = 0.78;
+        } else {
+          e.behavior = 'dash';
+          e.behaviorTimer =
+            e.kind === 'robovac'
+              ? 0.72
+              : e.kind === 'elite_mouse'
+                ? 0.3
+                : e.kind === 'yarn'
+                  ? 0.42
+                  : 0.28;
+          const dashSpeed =
+            e.kind === 'robovac'
+              ? 196
+              : e.kind === 'elite_mouse'
+                ? 215
+                : e.kind === 'yarn'
+                  ? 124
+                  : 148;
+          if (e.kind === 'elite_mouse') {
+            e.eliteDashCount = Math.max(0, e.eliteDashCount - 1);
+          }
+          e.vx = e.dashDirX * dashSpeed;
+          e.vy = e.dashDirY * dashSpeed;
+          spawnBurst(
+            state,
+            e.kind === 'elite_mouse' ? 'spark' : 'dust',
+            e.x,
+            e.y + 4,
+            e.kind === 'elite_mouse' ? 6 : 4,
+            e.kind === 'elite_mouse' ? '#FFE066' : '#DFD7C8',
+            e.kind === 'elite_mouse' ? '#FF6B4A' : '#A69D8E',
+            18,
+            56,
+          );
+        }
       }
     } else if (e.behavior === 'dash') {
       e.behaviorTimer -= dt;
       if (e.behaviorTimer <= 0) {
-        e.behavior = 'recover';
-        e.behaviorTimer = e.kind === 'robovac' ? 0.85 : 0.36;
+        if (e.kind === 'elite_mouse' && e.eliteDashCount > 0) {
+          // 强化发条鼠二连冲刺：极短转身蓄力再突袭一段
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.24;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+          emitAudio(state, 'mouse_charge', 0.95);
+        } else {
+          e.behavior = 'recover';
+          e.behaviorTimer = e.kind === 'robovac' ? 0.85 : e.kind === 'elite_mouse' ? 0.65 : 0.36;
+        }
       }
     } else if (e.behavior === 'recover') {
       e.behaviorTimer -= dt;
@@ -1570,11 +1713,19 @@ function updateEnemies(state: GameState, dt: number): void {
       e.vy *= Math.pow(0.06, dt);
       if (e.behaviorTimer <= 0) {
         e.behavior = 'chase';
-        e.attackCooldown = e.kind === 'robovac' ? 1.5 : 1.05;
+        e.attackCooldown =
+          e.kind === 'robovac'
+            ? 1.5
+            : e.kind === 'elite_yarn'
+              ? 2.2
+              : e.kind === 'elite_mouse'
+                ? 1.65
+                : 1.05;
       }
     } else {
       // chase 追击态
-      const wobble = e.kind === 'yarn' ? Math.sin(e.animTime * 9 + e.id) * 18 : 0;
+      const wobble =
+        e.kind === 'yarn' || e.kind === 'elite_yarn' ? Math.sin(e.animTime * 9 + e.id) * 18 : 0;
       const targetVx = nx * e.speed - ny * wobble;
       const targetVy = ny * e.speed + nx * wobble;
       const blend = 1 - Math.exp(-8 * dt);
@@ -1589,6 +1740,19 @@ function updateEnemies(state: GameState, dt: number): void {
           e.dashDirX = Math.cos(e.telegraphAngle);
           e.dashDirY = Math.sin(e.telegraphAngle);
           emitAudio(state, 'robovac_warn', 0.9);
+        } else if (e.kind === 'elite_mouse' && d < 132) {
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.46;
+          e.eliteDashCount = 2;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+          emitAudio(state, 'mouse_charge', 0.9);
+        } else if (e.kind === 'elite_yarn' && d < 112) {
+          e.behavior = 'windup';
+          e.behaviorTimer = 0.62;
+          e.telegraphAngle = Math.atan2(dy, dx);
+          emitAudio(state, 'robovac_warn', 0.65);
         } else if (e.kind === 'yarn' && d < 82) {
           e.behavior = 'windup';
           e.behaviorTimer = 0.34;
@@ -1617,26 +1781,48 @@ function updateEnemies(state: GameState, dt: number): void {
       if (push) {
         e.x += push.x;
         e.y += push.y;
-        if (e.kind === 'robovac' && e.behavior === 'dash') {
-          if (obs.destructible) damageObstacle(state, obs, 24);
+        if ((e.kind === 'robovac' || e.kind === 'elite_mouse') && e.behavior === 'dash') {
+          if (obs.destructible) damageObstacle(state, obs, e.kind === 'robovac' ? 24 : 18);
           e.behavior = 'recover';
-          e.behaviorTimer = 0.72;
+          e.behaviorTimer = e.kind === 'robovac' ? 0.72 : 0.56;
+          e.eliteDashCount = 0;
           e.vx *= -0.25;
           e.vy *= -0.25;
           addShake(state, 3.0, 0.12);
-          spawnBurst(state, 'spark', e.x, e.y, 6, '#6CE5FF', '#FFFFFF', 30, 88);
+          spawnBurst(
+            state,
+            'spark',
+            e.x,
+            e.y,
+            6,
+            e.kind === 'elite_mouse' ? '#FFE066' : '#6CE5FF',
+            '#FFFFFF',
+            30,
+            88,
+          );
         }
       }
     }
 
     const hitWall = clampToArena(e);
-    if (hitWall && e.kind === 'robovac' && e.behavior === 'dash') {
+    if (hitWall && (e.kind === 'robovac' || e.kind === 'elite_mouse') && e.behavior === 'dash') {
       e.behavior = 'recover';
-      e.behaviorTimer = 0.75;
+      e.behaviorTimer = e.kind === 'robovac' ? 0.75 : 0.58;
+      e.eliteDashCount = 0;
       e.vx *= -0.25;
       e.vy *= -0.25;
       addShake(state, 2.8, 0.12);
-      spawnBurst(state, 'spark', e.x, e.y, 7, '#6CE5FF', '#FFFFFF', 28, 92);
+      spawnBurst(
+        state,
+        'spark',
+        e.x,
+        e.y,
+        7,
+        e.kind === 'elite_mouse' ? '#FFE066' : '#6CE5FF',
+        '#FFFFFF',
+        28,
+        92,
+      );
     }
 
     // 与玩家接触伤害
@@ -1730,6 +1916,48 @@ function updateProjectiles(state: GameState, dt: number): void {
   state.projectiles = survivors;
   state.enemies = state.enemies.filter((e) => e.hp > 0);
   state.obstacles = state.obstacles.filter((o) => !o.destructible || o.hp > 0);
+}
+
+/** 更新敌方静电电球投射物（闪避无敌帧可安全穿过） */
+function updateEnemyOrbs(state: GameState, dt: number): void {
+  const p = state.player;
+  const survivors = [];
+  for (const orb of state.enemyOrbs) {
+    orb.life -= dt;
+    orb.x += orb.vx * dt;
+    orb.y += orb.vy * dt;
+
+    if (
+      orb.life <= 0 ||
+      orb.x < ARENA_BOUNDS.left ||
+      orb.x > ARENA_BOUNDS.right ||
+      orb.y < ARENA_BOUNDS.top ||
+      orb.y > ARENA_BOUNDS.bottom
+    ) {
+      spawnBurst(state, 'spark', orb.x, orb.y, 3, '#6CE5FF', '#FFFFFF', 16, 48);
+      continue;
+    }
+
+    let blocked = false;
+    for (const obs of state.obstacles) {
+      if (resolveCircleObstacle(orb.x, orb.y, orb.radius * 0.7, obs)) {
+        spawnBurst(state, 'spark', orb.x, orb.y, 4, '#6CE5FF', '#C4A8FF', 18, 52);
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+
+    // 仅在玩家未处于无敌帧时判定受击，保证闪避可干脆穿越电球
+    if (p.invulnTimer <= 0 && circlesOverlap(orb.x, orb.y, orb.radius, p.x, p.y - 2, p.radius - 1)) {
+      damagePlayer(state, orb.damage, orb.x, orb.y);
+      spawnBurst(state, 'spark', orb.x, orb.y, 6, '#6CE5FF', '#FFF275', 22, 74);
+      continue;
+    }
+
+    survivors.push(orb);
+  }
+  state.enemyOrbs = survivors;
 }
 
 /** 更新掉落道具吸附与拾取 */
@@ -2059,12 +2287,13 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
 
-  // 双猫合体连携演出期间：双猫同步表演，敌人慢动作受控，共鸣波全速飞散
+  // 双猫合体连携演出期间：双猫同步表演，敌人与电球慢动作受控，共鸣波全速飞散
   if (state.duoUlt.active) {
     state.player.invulnTimer = Math.max(state.player.invulnTimer, dt + 0.05);
     updateDuoUlt(state, dt);
     updateProjectiles(state, dt);
     updateEnemies(state, dt * 0.25);
+    updateEnemyOrbs(state, dt * 0.25);
     updatePickups(state, dt);
     updateDecorBall(state, dt);
     updateEffects(state, dt);
@@ -2074,6 +2303,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   updatePlayer(state, input, dt);
   updateProjectiles(state, dt);
   updateEnemies(state, dt);
+  updateEnemyOrbs(state, dt);
   updatePickups(state, dt);
   updateDecorBall(state, dt);
   updateEffects(state, dt);

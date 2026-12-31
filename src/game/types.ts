@@ -46,8 +46,8 @@ export interface DecorYarnBall {
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory';
 
-/** 敌人类型 */
-export type EnemyKind = 'mouse' | 'yarn' | 'robovac';
+/** 敌人类型（含精英怪变种） */
+export type EnemyKind = 'mouse' | 'yarn' | 'robovac' | 'elite_mouse' | 'elite_yarn';
 
 /** 掉落道具类型 */
 export type PickupKind = 'fish' | 'catnip' | 'can';
@@ -222,8 +222,26 @@ export interface Enemy {
   flashTimer: number;
   stunTimer: number;
   attackCooldown: number;
-  /** 扫地机器人或精英跳撞提示点 */
+  /** 扫地机器人或精英跳撞/脉冲提示角度 */
   telegraphAngle: number;
+  /** 是否为精英怪变种 */
+  isElite: boolean;
+  /** 强化发条鼠连续冲刺剩余段数 */
+  eliteDashCount: number;
+}
+
+/** 敌方投射物（静电毛线球释放的慢速可闪避电球） */
+export interface EnemyOrb {
+  id: number;
+  kind: 'static_orb';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
 }
 
 /** 投射物（Chuyi 金色毛球/星弹、狮吼声波、双猫共鸣波等） */
@@ -347,7 +365,10 @@ export type AudioEventType =
   | 'upgrade_pick'
   | 'duo_start'
   | 'duo_finale'
-  | 'duo_revive';
+  | 'duo_revive'
+  | 'elite_spawn'
+  | 'elite_zap'
+  | 'mouse_charge';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -385,6 +406,7 @@ export interface GameState {
   time: number;
   player: PlayerState;
   enemies: Enemy[];
+  enemyOrbs: EnemyOrb[];
   projectiles: Projectile[];
   obstacles: Obstacle[];
   pickups: Pickup[];
@@ -414,6 +436,8 @@ export interface GameState {
   /** 切换援护横幅提示计时 */
   bannerText: string;
   bannerTimer: number;
+  /** 已弹出「精英来袭」横幅的波次（避免同波多只精英重复刷屏） */
+  eliteBannerShownWave: number;
   /** 肉鸽强化词条叠层与待选列表 */
   upgrades: Record<UpgradeId, number>;
   upgradeChoices: UpgradeId[];

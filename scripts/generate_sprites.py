@@ -1411,6 +1411,191 @@ def build_yarn_sheet() -> Image.Image:
     return sheet
 
 
+def build_elite_mouse_sheet() -> Image.Image:
+    """强化发条鼠（精英）112×28（4 帧 × 28×28）：黑铁紫装甲 + 巨型烈金发条 + 亮银钻头鼻。"""
+    sheet = Image.new("RGBA", (112, 28), (0, 0, 0, 0))
+    armor_hi = hex_rgba("#826A8E")
+    armor = hex_rgba("#52415E")
+    armor_dk = hex_rgba("#372A42")
+    gold_hi = hex_rgba("#FFE994")
+    gold = hex_rgba("#E0A638")
+    gold_dk = hex_rgba("#9E681E")
+    drill_hi = hex_rgba("#F2F7FF")
+    drill = hex_rgba("#AEB9C9")
+    red_hi = hex_rgba("#FFB0A8")
+    red = hex_rgba("#FF4842")
+    outline = hex_rgba("#1A1320")
+
+    for f in range(4):
+        cv = PixelCanvas(28, 28)
+        bob = (0, -1, 0, -1)[f]
+        key_open = f in (0, 2)
+        # 尾后火焰喷射小火花 + 粗弹簧尾
+        cv.draw_line(2, 18 + bob, 6, 15 + bob, gold_dk)
+        cv.draw_line(6, 15 + bob, 7, 19 + bob, armor_hi)
+        spark_c = gold_hi if f % 2 == 0 else red
+        cv.fill_rect(1, 18 + bob, 2, 2, spark_c)
+        cv.set(0, 17 + bob, gold_hi)
+
+        # 巨型双翼烈金发条钥匙（随帧开合旋转）
+        cv.draw_line(11, 11 + bob, 11, 6 + bob, gold)
+        if key_open:
+            cv.fill_ellipse(8, 5 + bob, 2.5, 2.2, lambda x, y, nx, ny: gold_hi if ny < -0.1 else gold)
+            cv.fill_ellipse(14, 5 + bob, 2.5, 2.2, lambda x, y, nx, ny: gold_hi if ny < -0.1 else gold)
+            cv.set(8, 5 + bob, outline)
+            cv.set(14, 5 + bob, outline)
+        else:
+            cv.fill_rect(9, 2 + bob, 5, 5, gold_hi)
+            cv.fill_rect(10, 3 + bob, 3, 3, gold_dk)
+            cv.set(11, 4 + bob, gold_hi)
+
+        # 重装甲圆身（深紫黑铁 + 抖动过渡）
+        cv.fill_ellipse(13, 17 + bob, 7.6, 5.4, lambda x, y, nx, ny: (
+            armor_hi if ny < -0.35 else (armor_dk if ny > 0.35 else cv.dither(x, y, nx * 0.35 + 0.5, armor, armor_hi))
+        ))
+        # 古铜金背甲镶边与铆钉护盾条
+        for xx in range(8, 18):
+            cv.set(xx, 13 + bob if xx < 14 else 14 + bob, gold if xx % 2 == 0 else gold_hi)
+        cv.draw_line(9, 17 + bob, 16, 17 + bob, gold_dk)
+        cv.set(10, 16 + bob, gold_hi)
+        cv.set(13, 16 + bob, gold_hi)
+        cv.set(15, 16 + bob, gold_hi)
+
+        # 尖锐亮银螺旋钻头鼻（旋转高光条纹）
+        stripe_shift = f % 2
+        cv.fill_poly(
+            [(19, 14 + bob), (26, 17 + bob), (19, 20 + bob)],
+            lambda x, y, s=stripe_shift: drill_hi if (x + y + s) % 2 == 0 else drill,
+        )
+        cv.set(25, 17 + bob, drill_hi)
+
+        # 铁耳配红铜内耳（略向左移以让出凶悍电子眼空间）
+        cv.fill_ellipse(14.5, 11 + bob, 2.3, 2.3, lambda x, y, nx, ny: red_hi if nx < 0.0 else gold)
+
+        # 凶悍绯红电子眼 + 发光眼角（眉线位于眼睛上方，不遮挡瞳光）
+        cv.fill_rect(16, 15 + bob, 3, 2, red)
+        cv.set(17, 15 + bob, red_hi)
+        cv.set(18, 15 + bob, hex_rgba("#FFFFFF"))
+        cv.draw_line(15, 13 + bob, 18, 14 + bob, outline)
+        # 下裙边古铜铆钉点缀，增强金属立体感
+        cv.set(11, 20 + bob, gold_dk)
+        cv.set(15, 20 + bob, gold_dk)
+
+        # 底部强化滚轮配金轴心
+        w_off = (0, 1, 0, -1)[f]
+        cv.fill_ellipse(9 + w_off, 22, 2.2, 1.8, lambda x, y, nx, ny: armor_dk)
+        cv.set(9 + w_off, 22, gold_hi)
+        cv.fill_ellipse(17 - w_off, 22, 2.2, 1.8, lambda x, y, nx, ny: armor_dk)
+        cv.set(17 - w_off, 22, gold_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 28, 0))
+    return sheet
+
+
+def build_elite_yarn_sheet() -> Image.Image:
+    """静电毛线球（精英）128×32（4 帧 × 32×32）：电紫靛蓝毛线 + 跳跃天蓝电弧 + 闪电金眼。"""
+    sheet = Image.new("RGBA", (128, 32), (0, 0, 0, 0))
+    hi = hex_rgba("#9AEBFF")
+    mid = hex_rgba("#6E4FD6")
+    mid_lt = hex_rgba("#8F73F0")
+    dk = hex_rgba("#38237A")
+    arc_hi = hex_rgba("#FFFFFF")
+    arc = hex_rgba("#5CE1FF")
+    eye_gold = hex_rgba("#FFF275")
+    eye_dk = hex_rgba("#1A0E38")
+    outline = hex_rgba("#1A1030")
+
+    for f in range(4):
+        cv = PixelCanvas(32, 32)
+        bob = (0, -2, -1, 0)[f]
+        # 飘荡双带电毛线头（更短更灵动）
+        tx = 4 if f % 2 == 0 else 3
+        cv.draw_line(tx, 20 + bob, 7, 21 + bob, mid_lt)
+        cv.set(tx, 18 + bob, hi)
+        cv.set(tx + 1, 19 + bob, hi)
+        cv.draw_line(25, 21 + bob, 28, 19 + bob, mid_lt)
+        cv.set(28, 19 + bob, arc)
+
+        # 大体型静电缠绕球体（交叉亮蓝与深靛紫纹理）
+        def ey_sh(x: int, y: int, nx: float, ny: float, ff=f) -> RGBA:
+            b1 = (int((x + y + ff * 2) / 3) % 2 == 0)
+            b2 = (int((x - y - ff) / 4) % 2 == 0)
+            if ny < -0.48 and nx < 0.25:
+                return hi if b1 else mid_lt
+            if ny > 0.35 or nx > 0.55:
+                return dk if b2 else mid
+            if b1 and b2:
+                return mid_lt
+            if not b1 and not b2:
+                return dk
+            return hi if (x + y * 3 + ff) % 11 == 0 else mid
+
+        cv.fill_ellipse(16, 17 + bob, 10.8, 9.6, ey_sh)
+
+        # 亮黄怒目闪电眼 + 锐利倒八眉
+        for ex in (13, 20):
+            cv.fill_rect(ex - 2, 14 + bob, 4, 4, eye_gold)
+            cv.fill_rect(ex - 1, 15 + bob, 2, 2, eye_dk)
+            cv.set(ex - 2, 14 + bob, arc_hi)
+        cv.draw_line(10, 12 + bob, 15, 14 + bob, eye_dk)
+        cv.draw_line(18, 14 + bob, 23, 12 + bob, eye_dk)
+
+        # 外周噼啪跳跃的天蓝静电锯齿电弧
+        cv.apply_outline(outline)
+        arc_pts = [
+            ((4, 10), (7, 7), (9, 10)),
+            ((23, 7), (26, 9), (28, 6)),
+            ((3, 20), (6, 23), (4, 25)),
+            ((25, 22), (28, 25), (29, 21)),
+        ]
+        for idx, (p0, p1, p2) in enumerate(arc_pts):
+            if (idx + f) % 2 == 0:
+                cv.draw_line(p0[0], p0[1] + bob, p1[0], p1[1] + bob, arc)
+                cv.draw_line(p1[0], p1[1] + bob, p2[0], p2[1] + bob, arc_hi)
+            else:
+                cv.set(p1[0], p1[1] + bob, arc)
+                cv.set(p1[0] + 1, p1[1] + bob - 1, arc_hi)
+
+        sheet.alpha_composite(cv.img, (f * 32, 0))
+    return sheet
+
+
+def build_elite_crown() -> Image.Image:
+    """绘制 16×16 像素精英皇冠徽章（鎏金三尖冠 + 绯红宝石 + 天蓝碎钻）。"""
+    c = PixelCanvas(16, 16)
+    g_hi = hex_rgba("#FFF5B8")
+    g_mid = hex_rgba("#F2B830")
+    g_dk = hex_rgba("#B8781C")
+    ruby_hi = hex_rgba("#FFD1D4")
+    ruby = hex_rgba("#FF4E5B")
+    ruby_dk = hex_rgba("#B02135")
+    gem_c = hex_rgba("#8CF2FF")
+    outline = hex_rgba("#2B1A10")
+
+    # 皇冠三尖与底托
+    c.fill_poly([(2, 12), (2, 5), (5, 8), (8, 3), (11, 8), (14, 5), (14, 12)], lambda x, y: (
+        g_hi if y < 6 or (x < 6 and y < 10) else (g_dk if y >= 11 else g_mid)
+    ))
+    c.fill_rect(2, 11, 12, 3, g_mid)
+    c.fill_rect(2, 13, 12, 1, g_dk)
+    c.fill_rect(3, 11, 10, 1, g_hi)
+    # 冠尖高光珠
+    c.set(2, 4, g_hi)
+    c.set(8, 2, g_hi)
+    c.set(14, 4, g_hi)
+    # 中央红宝石与两侧对称天蓝碎钻
+    c.fill_rect(7, 8, 2, 3, ruby)
+    c.set(7, 8, ruby_hi)
+    c.set(8, 10, ruby_dk)
+    c.set(4, 12, gem_c)
+    c.set(11, 12, gem_c)
+    c.set(7, 12, g_hi)
+    c.set(8, 12, g_hi)
+    c.apply_outline(outline)
+    return c.img
+
+
 def build_robovac_sheet() -> Image.Image:
     """扫地机器人先锋 144×36（4 帧 × 36×36）。"""
     sheet = Image.new("RGBA", (144, 36), (0, 0, 0, 0))
@@ -1777,12 +1962,15 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     mouse = Image.open(os.path.join(assets_dir, "mouse_sheet.png"))
     yarn = Image.open(os.path.join(assets_dir, "yarn_sheet.png"))
     robo = Image.open(os.path.join(assets_dir, "robovac_sheet.png"))
+    elite_mouse = Image.open(os.path.join(assets_dir, "elite_mouse_sheet.png"))
+    elite_yarn = Image.open(os.path.join(assets_dir, "elite_yarn_sheet.png"))
+    elite_crown = Image.open(os.path.join(assets_dir, "elite_crown.png"))
     props = Image.open(os.path.join(assets_dir, "props_sheet.png"))
     items = Image.open(os.path.join(assets_dir, "items_sheet.png"))
     upgrades = Image.open(os.path.join(assets_dir, "upgrades_sheet.png"))
     duo = Image.open(os.path.join(assets_dir, "duo_emblem.png"))
 
-    canvas = Image.new("RGBA", (1800, 1280), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 1460), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -1794,6 +1982,9 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(mouse, 590, 910, 3)
     paste_s(yarn, 590, 1000, 3)
     paste_s(robo, 590, 1100, 3)
+    paste_s(elite_mouse, 590, 1225, 3)
+    paste_s(elite_yarn, 590, 1325, 3)
+    paste_s(elite_crown, 1010, 1255, 4)
     paste_s(props, 1080, 910, 3)
     paste_s(items, 1080, 1090, 4)
     paste_s(upgrades, 1080, 1170, 4)
@@ -1816,6 +2007,9 @@ def main() -> None:
         "mouse_sheet.png": build_mouse_sheet(),
         "yarn_sheet.png": build_yarn_sheet(),
         "robovac_sheet.png": build_robovac_sheet(),
+        "elite_mouse_sheet.png": build_elite_mouse_sheet(),
+        "elite_yarn_sheet.png": build_elite_yarn_sheet(),
+        "elite_crown.png": build_elite_crown(),
         "props_sheet.png": build_props_sheet(),
         "items_sheet.png": build_items_sheet(),
         "upgrades_sheet.png": build_upgrades_sheet(),

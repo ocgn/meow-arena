@@ -11,6 +11,9 @@ export interface SpriteAssets {
   mouseSheet: HTMLImageElement;
   yarnSheet: HTMLImageElement;
   robovacSheet: HTMLImageElement;
+  eliteMouseSheet: HTMLImageElement;
+  eliteYarnSheet: HTMLImageElement;
+  eliteCrown: HTMLImageElement;
   propsSheet: HTMLImageElement;
   itemsSheet: HTMLImageElement;
   upgradesSheet: HTMLImageElement;
@@ -53,6 +56,9 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     mouseSheet,
     yarnSheet,
     robovacSheet,
+    eliteMouseSheet,
+    eliteYarnSheet,
+    eliteCrown,
     propsSheet,
     itemsSheet,
     upgradesSheet,
@@ -65,6 +71,9 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}mouse_sheet.png`),
     loadImage(`${base}yarn_sheet.png`),
     loadImage(`${base}robovac_sheet.png`),
+    loadImage(`${base}elite_mouse_sheet.png`),
+    loadImage(`${base}elite_yarn_sheet.png`),
+    loadImage(`${base}elite_crown.png`),
     loadImage(`${base}props_sheet.png`),
     loadImage(`${base}items_sheet.png`),
     loadImage(`${base}upgrades_sheet.png`),
@@ -79,6 +88,9 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     mouseSheet,
     yarnSheet,
     robovacSheet,
+    eliteMouseSheet,
+    eliteYarnSheet,
+    eliteCrown,
     propsSheet,
     itemsSheet,
     upgradesSheet,

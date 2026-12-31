@@ -81,14 +81,16 @@ export function replenishBoxes(state: GameState): void {
 /** 敌方基础属性模板（随波次微幅缩放血量与得分） */
 export const ENEMY_TEMPLATES: Record<
   EnemyKind,
-  { radius: number; hp: number; speed: number; damage: number; score: number }
+  { radius: number; hp: number; speed: number; damage: number; score: number; isElite: boolean }
 > = {
-  mouse: { radius: 8, hp: 30, speed: 56, damage: 9, score: 100 },
-  yarn: { radius: 10, hp: 52, speed: 40, damage: 12, score: 160 },
-  robovac: { radius: 13, hp: 96, speed: 34, damage: 16, score: 260 },
+  mouse: { radius: 8, hp: 30, speed: 56, damage: 9, score: 100, isElite: false },
+  yarn: { radius: 10, hp: 52, speed: 40, damage: 12, score: 160, isElite: false },
+  robovac: { radius: 13, hp: 96, speed: 34, damage: 16, score: 260, isElite: false },
+  elite_mouse: { radius: 10, hp: 78, speed: 68, damage: 13, score: 340, isElite: true },
+  elite_yarn: { radius: 12, hp: 112, speed: 46, damage: 15, score: 420, isElite: true },
 };
 
-/** 生成指定波次的敌人队列（平滑递增曲线） */
+/** 生成指定波次的敌人队列（平滑递增曲线，第 3 波首发精英） */
 export function buildWaveQueue(wave: number): EnemyKind[] {
   const queue: EnemyKind[] = [];
   if (wave === 1) {
@@ -98,19 +100,25 @@ export function buildWaveQueue(wave: number): EnemyKind[] {
     return ['mouse', 'mouse', 'yarn', 'mouse', 'yarn', 'mouse'];
   }
   if (wave === 3) {
-    return ['mouse', 'yarn', 'robovac', 'mouse', 'mouse', 'yarn'];
+    return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
   }
 
   const mouseCount = Math.min(10, 3 + Math.floor(wave * 1.1));
   const yarnCount = Math.min(7, 1 + Math.floor(wave * 0.7));
   const vacCount = Math.min(4, Math.floor((wave - 1) / 2));
+  const eliteMouseCount = Math.min(2, Math.floor((wave - 1) / 2));
+  const eliteYarnCount = wave >= 4 ? Math.min(2, Math.floor((wave - 2) / 2)) : 0;
 
-  // 交错入场，节奏更有层次
+  // 交错入场，节奏更有层次，精英穿插在中后段登场
   const maxLen = Math.max(mouseCount, yarnCount, vacCount);
   for (let i = 0; i < maxLen; i++) {
     if (i < mouseCount) queue.push('mouse');
     if (i < yarnCount) queue.push('yarn');
     if (i < vacCount) queue.push('robovac');
+    if (i === 1 && eliteMouseCount > 0) queue.push('elite_mouse');
+    if (i === 2 && eliteYarnCount > 0) queue.push('elite_yarn');
   }
+  if (eliteMouseCount > 1) queue.push('elite_mouse');
+  if (eliteYarnCount > 1) queue.push('elite_yarn');
   return queue;
 }

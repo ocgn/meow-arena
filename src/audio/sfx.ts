@@ -210,6 +210,22 @@ export class RetroAudio {
         this.tone('triangle', 587, 784, 0.14, 0.075 * g, 0.14);
         this.tone('triangle', 784, 988, 0.22, 0.08 * g, 0.21);
         break;
+      case 'elite_spawn':
+        // 精英登场低音警报 + 金冠金属叮响
+        this.tone('sawtooth', 220, 146, 0.18, 0.075 * g);
+        this.tone('square', 440, 330, 0.12, 0.055 * g, 0.08);
+        this.tone('triangle', 880, 1174, 0.14, 0.05 * g, 0.14);
+        break;
+      case 'elite_zap':
+        // 静电毛线球高压放电噼啪声
+        this.tone('sawtooth', 1120, 260, 0.18, 0.085 * g);
+        this.tone('square', 740, 1480, 0.09, 0.05 * g, 0.03);
+        break;
+      case 'mouse_charge':
+        // 强化发条鼠高速拧紧蓄力声
+        this.tone('square', 320, 780, 0.14, 0.055 * g);
+        this.tone('triangle', 540, 1080, 0.09, 0.045 * g, 0.05);
+        break;
     }
   }
 }

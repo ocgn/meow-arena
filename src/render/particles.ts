@@ -3,7 +3,37 @@
  * 严格使用整数坐标绘制，杜绝糊边与过度渐变。
  */
 
-import type { Particle, Projectile } from '../game/types';
+import type { EnemyOrb, Particle, Projectile } from '../game/types';
+
+/** 绘制敌方静电毛线球发射的慢速像素电球（靛紫/天蓝闪烁区分于我方金弹） */
+export function drawEnemyOrb(ctx: CanvasRenderingContext2D, orb: EnemyOrb, time: number): void {
+  const x = Math.round(orb.x);
+  const y = Math.round(orb.y);
+  const pulse = Math.floor(time * 20) % 2 === 0;
+  ctx.save();
+  // 深靛外轮廓
+  ctx.fillStyle = '#1A1030';
+  ctx.fillRect(x - 5, y - 4, 10, 8);
+  ctx.fillRect(x - 4, y - 5, 8, 10);
+  // 电紫内圈
+  ctx.fillStyle = '#6E4FD6';
+  ctx.fillRect(x - 4, y - 3, 8, 6);
+  ctx.fillRect(x - 3, y - 4, 6, 8);
+  // 天蓝核心
+  ctx.fillStyle = pulse ? '#7EEAFF' : '#55D1F5';
+  ctx.fillRect(x - 2, y - 2, 4, 4);
+  // 亮白跳动电火花点
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(x - 1, y - 1, 2, 2);
+  if (pulse) {
+    ctx.fillRect(x - 6, y, 2, 1);
+    ctx.fillRect(x + 4, y, 2, 1);
+  } else {
+    ctx.fillRect(x, y - 6, 1, 2);
+    ctx.fillRect(x, y + 4, 1, 2);
+  }
+  ctx.restore();
+}
 
 /** 绘制单一投射物（Chuyi 金色星火 / 甩尾毛球星弹 / 狮吼波） */
 export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, time: number): void {

@@ -20,7 +20,7 @@ import {
 import { getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
-import { drawParticle, drawProjectile } from './particles';
+import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
 
 /** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
 const SUN_DUST_SEEDS = Array.from({ length: 16 }, (_, i) => ({
@@ -153,10 +153,15 @@ export class GameRenderer {
       br.h,
     );
 
-    // 3. 扫地机器人冲刺预警红线（贴地绘制）
+    // 3. 扫地机器人与精英怪攻击预警（贴地绘制）
     for (const enemy of state.enemies) {
-      if (enemy.kind === 'robovac' && enemy.behavior === 'windup') {
+      if (enemy.behavior !== 'windup') continue;
+      if (enemy.kind === 'robovac') {
         this.drawRobovacTelegraph(enemy, state.time);
+      } else if (enemy.kind === 'elite_mouse') {
+        this.drawEliteMouseTelegraph(enemy, state.time);
+      } else if (enemy.kind === 'elite_yarn') {
+        this.drawEliteYarnTelegraph(enemy, state.time);
       }
     }
 
@@ -214,7 +219,7 @@ export class GameRenderer {
       drawList.push({ sortY: item.y, draw: () => this.drawPickup(item) });
     }
     for (const enemy of state.enemies) {
-      drawList.push({ sortY: enemy.y, draw: () => this.drawEnemy(enemy) });
+      drawList.push({ sortY: enemy.y, draw: () => this.drawEnemy(enemy, state.time) });
     }
     if (state.duoUlt.active) {
       // 双猫合体连携演出：Haru 与 Chuyi 同屏 Y-sort 齐登场！
@@ -324,9 +329,12 @@ export class GameRenderer {
       );
     }
 
-    // 8. 投射物与上层战斗特效
+    // 8. 投射物、敌方电球与上层战斗特效
     for (const proj of state.projectiles) {
       drawProjectile(ctx, proj, state.time);
+    }
+    for (const orb of state.enemyOrbs) {
+      drawEnemyOrb(ctx, orb, state.time);
     }
     for (const pt of state.particles) {
       if (
@@ -668,8 +676,70 @@ export class GameRenderer {
     drawOutlinedText(ctx, '!', enemy.x, enemy.y - 34, '#FF5A5A', 10, 'center');
   }
 
-  /** 绘制敌人精灵与微血条 */
-  private drawEnemy(enemy: Enemy): void {
+  /** 绘制强化发条鼠二连冲刺预警线 */
+  private drawEliteMouseTelegraph(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const flash = Math.floor(time * 28) % 2 === 0;
+    ctx.save();
+    ctx.strokeStyle = flash ? 'rgba(255, 214, 102, 0.9)' : 'rgba(255, 92, 72, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
+    ctx.lineTo(
+      Math.round(enemy.x + Math.cos(enemy.telegraphAngle) * 112),
+      Math.round(enemy.y - 4 + Math.sin(enemy.telegraphAngle) * 112),
+    );
+    ctx.stroke();
+    ctx.restore();
+    drawOutlinedText(ctx, '!!', enemy.x, enemy.y - 40, '#FFE066', 9, 'center');
+  }
+
+  /** 绘制静电毛线球贴地脉冲放电预警圈 */
+  private drawEliteYarnTelegraph(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const flash = Math.floor(time * 22) % 2 === 0;
+    const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / 0.62));
+    ctx.save();
+    ctx.fillStyle = flash ? 'rgba(92, 225, 255, 0.16)' : 'rgba(110, 79, 214, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 1), 46, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 242, 117, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 1), 46, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // 内部收拢/扩张节奏圈
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(
+      Math.round(enemy.x),
+      Math.round(enemy.y + 1),
+      Math.round(12 + progress * 34),
+      Math.round(8 + progress * 22),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+    ctx.restore();
+    // 纯像素锯齿闪电预警标记（替代系统 emoji 保持全平台像素一致）
+    const bx = Math.round(enemy.x);
+    const by = Math.round(enemy.y - 44);
+    ctx.fillStyle = '#1A1030';
+    ctx.fillRect(bx - 2, by - 1, 5, 9);
+    ctx.fillStyle = flash ? '#FFF275' : '#8CF2FF';
+    ctx.fillRect(bx, by, 2, 3);
+    ctx.fillRect(bx - 1, by + 3, 4, 2);
+    ctx.fillRect(bx - 1, by + 5, 2, 2);
+  }
+
+  /** 绘制敌人精灵、精英冠徽光环与血条 */
+  private drawEnemy(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
     let sheet = this.assets.mouseSheet;
     let size = 24;
@@ -687,6 +757,43 @@ export class GameRenderer {
       size = 36;
       frame = Math.floor(enemy.animTime * (enemy.behavior === 'dash' ? 16 : 6)) % 4;
       flipX = false;
+    } else if (enemy.kind === 'elite_mouse') {
+      sheet = this.assets.eliteMouseSheet;
+      size = 28;
+      frame = Math.floor(enemy.animTime * (enemy.behavior === 'dash' ? 18 : 11)) % 4;
+      flipX = enemy.facing === -1;
+    } else if (enemy.kind === 'elite_yarn') {
+      sheet = this.assets.eliteYarnSheet;
+      size = 32;
+      frame = Math.floor(enemy.animTime * (enemy.behavior === 'windup' ? 14 : 9)) % 4;
+      flipX = enemy.facing === 1;
+    }
+
+    // 精英专属脚下脉冲光环
+    if (enemy.isElite) {
+      const auraColor =
+        enemy.kind === 'elite_yarn'
+          ? Math.floor(time * 8) % 2 === 0
+            ? 'rgba(108, 229, 255, 0.72)'
+            : 'rgba(155, 118, 255, 0.65)'
+          : Math.floor(time * 8) % 2 === 0
+            ? 'rgba(255, 224, 102, 0.75)'
+            : 'rgba(255, 122, 82, 0.65)';
+      ctx.save();
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(enemy.x),
+        Math.round(enemy.y + 3),
+        Math.round(enemy.radius * 1.35),
+        Math.round(enemy.radius * 0.6),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.restore();
     }
 
     this.drawShadow(enemy.x, enemy.y + 3, Math.round(enemy.radius * 1.1), Math.round(enemy.radius * 0.45));
@@ -706,8 +813,33 @@ export class GameRenderer {
       ctx.drawImage(sheet, sx, 0, size, size, dx, dy, size, size);
     }
 
-    // 受伤后显示简约像素微血条
-    if (enemy.hp < enemy.maxHp) {
+    // 精英常显鎏金血条 + 头顶浮动像素皇冠徽章
+    if (enemy.isElite) {
+      const bw = 26;
+      const bx = Math.round(enemy.x - bw / 2);
+      const by = dy - 4;
+      ctx.fillStyle = '#2B1A10';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+      ctx.strokeStyle = '#F2B830';
+      ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, 4);
+      const pct = Math.max(0, enemy.hp / enemy.maxHp);
+      ctx.fillStyle = enemy.kind === 'elite_yarn' ? '#6CE5FF' : '#FF6B4A';
+      ctx.fillRect(bx, by, Math.round(bw * pct), 3);
+
+      const bob = Math.round(Math.sin(time * (enemy.behavior === 'windup' ? 16 : 5.5) + enemy.id) * 1.5);
+      ctx.drawImage(
+        this.assets.eliteCrown,
+        0,
+        0,
+        16,
+        16,
+        Math.round(enemy.x - 8),
+        Math.round(by - 16 + bob),
+        16,
+        16,
+      );
+    } else if (enemy.hp < enemy.maxHp) {
+      // 普通敌人受伤后显示简约像素微血条
       const bw = enemy.kind === 'robovac' ? 24 : 16;
       const bx = Math.round(enemy.x - bw / 2);
       const by = dy - 3;
