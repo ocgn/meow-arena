@@ -627,6 +627,18 @@ export class RetroAudio {
         this.tone('square', 420, 58, 0.32, 0.1 * g, 0.02);
         this.tone('sawtooth', 120, 34, 0.36, 0.12 * g, 0.06);
         break;
+      case 'boss_chain':
+        // 机械狗王 K-9 精钢锁链甩出铿锵金属连响
+        this.tone('square', 920, 1480, 0.06, 0.065 * g);
+        this.tone('triangle', 640, 290, 0.11, 0.07 * g, 0.04);
+        this.tone('square', 1120, 420, 0.09, 0.055 * g, 0.09);
+        break;
+      case 'boss_bark':
+        // 机械狗王 K-9 低沉金属双连声波吠吼
+        this.tone('sawtooth', 240, 92, 0.16, 0.11 * g);
+        this.tone('square', 180, 74, 0.14, 0.08 * g, 0.02);
+        this.tone('sawtooth', 210, 62, 0.24, 0.12 * g, 0.14);
+        break;
       case 'scene_shift':
         // 场景主题切换柔和四连上行芯片琶音
         this.tone('triangle', 392, 494, 0.14, 0.06 * g);

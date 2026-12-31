@@ -2,6 +2,28 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 06:46（北京时间）· v0.14.0 第三位多阶段 Boss「机械狗王 K-9」与三冠霸主图鉴奖励
+
+- **本次目标**：推进阶段五第二项——新增第三位大体型多阶段 Boss「机械狗王 K-9」（第 15/30…波轮换压轴），同步完成独立 `384×64` 精细像素精灵表、专属锁链/声波招式与音效、Boss 图鉴 3 席 & 敌人图鉴 8 席及永久开局奖励升级。
+- **像素美术与特效亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增并经三轮 3×/4× 放大目检精雕两套像素资产：
+    - `public/assets/sprites/boss_mecha_hound_sheet.png`（`384×64`，6 列 × 1 行，每帧 `64×64`）：深绯红/赤铜重装机械猎犬王正面蹲踞剪影，含高耸尖折机械耳、赤金尖刺项圈、2×2 Bayer 抖动厚甲与动力炉核、四足宽掌锐银三爪与外甩锯齿钢尾（修复首版尾巴遮挡耳朵及后爪与前爪银刃黏连问题）；0–1 帧巡猎踏步、2–3 帧大张铁颚露出白獠牙与炽亮声波核并肩甲喷气、4–5 帧二阶段「狂吠猎杀态!」熔岩裂纹与烈焰尾尖。
+    - `public/assets/sprites/boss_hound_icon.png`（`20×20` 深炭绯红赤金盾底头像徽章）。
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 `sonic_cone`（三层锯齿赤金/炽白/绯红扩散声波弧）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增 `drawMechaHoundChain`（绷紧的钢金交替锁链环与金属抓钩锚点）、扑咬锁链直轨预警、扇形声波预警锥、赤铜齿环飞扑靶心、K-9 专属绯红赤金警示光环及顶部 Boss 血条横幅；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)。
+  - 音频引擎 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `boss_chain`（精钢锁链金属连响）与 `boss_bark`（低沉双连机械咆哮吠吼）。
+- **玩法与系统亮点**：
+  - 升级 [`src/game/arena.ts`](src/game/arena.ts) 波次轮换为三位 Boss 轮转：**W5/20… MK-V → W10/25… G-IX → W15/30… 机械狗王 K-9**（`hp: 650`、`speed: 35`、`damage: 18`、`score: 2100`，W15 实算 `1196 HP`，W5–W30 全部 Boss 波血量严格单调递增且 TTK 锚定健康节奏区间）。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 实现 **K-9 三段攻击循环**与半血 **「狂吠猎杀态!」**：
+    1. **扑咬锁链（`chain_lunge`）**：蓄力锁轨（仅重击可打断），甩出精钢锁链高速直扑，二阶段升级为**双连扑转向**；闪避穿越锁链可触发完美闪避子弹时间，撞碎纸箱/撞墙反弹迸出 4/6 向 `plasma_orb`。
+    2. **声波咆哮（`bark_wave`）**：扇形预警（仅重击可打断），连发 2 波（二阶段 3 波）5/7 枚扇形 `plasma_orb` 与 `sonic_cone` 扩散声波弧。
+    3. **猎犬飞跃重扑（`hound_leap`）**：追踪落点定死后跃砸震碎纸箱，释放 `boss_ring` 与 6/8 向环形炽橙弹幕。
+  - 升级 [`src/game/codex.ts`](src/game/codex.ts) 与 [`src/game/meta.ts`](src/game/meta.ts)：Boss 图鉴扩至 3 席，首次击破 K-9 解锁永久奖励 **「铁骨护心牌」**（每局双猫生命上限额外 `+16`），全制霸升级为 **「三冠霸主徽章」**（开局双猫能量额外 `+15`）；敌人图鉴扩至 8 种，「全敌档案员」成就自动同步为 8/8 判定。
+- **测试覆盖**：新增 [`tests/boss-hound.test.ts`](tests/boss-hound.test.ts)（4 项测试，覆盖三位 Boss 轮换、K-9 扑咬锁链撞箱/完美闪避穿越锁链/轻重击打断、声波咆哮 `sonic_cone` 与飞跃重扑、半血「狂吠猎杀态!」8 向弹幕与二阶段双连扑、首次击破解锁「铁骨护心牌」双猫 HP +16），并同步更新 `tests/boss.test.ts`、`tests/boss-golem-and-codex.test.ts`、`tests/balance.test.ts`、`tests/meta.test.ts`。
+- **版本与路线图**：`package.json` 升至 `0.14.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.14`、[`ROADMAP.md`](ROADMAP.md) 勾选阶段五第二项完成。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段五第三项——扩展肉鸽强化词条池至 12 张并加入词条协同羁绊（如「冰火双爪」「静电连环」「罐头幸运星」触发额外像素反馈），随后实现「Boss Rush / 极速十波挑战」模式。
+
 ## 2027-01-01 05:45（北京时间）· v0.13.0 双猫胜利踩奶撒娇、受击飞毛表情精雕与着色残影拖尾
 
 - **本次目标**：正式开启阶段五——精雕 Haru 与 Chuyi 的受击/胜利像素演出帧（充分利用 Row 5 全部 6 列，保持 `288×336` 尺寸零破坏），补齐战斗情绪像素符号与高密度着色剪影残影拖尾。

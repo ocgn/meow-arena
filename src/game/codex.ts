@@ -20,15 +20,19 @@ export interface BossCodexDef {
   iconFile: string;
 }
 
-/** 固定展示顺序（MK-V -> G-IX） */
-export const BOSS_CODEX_ORDER: readonly BossKind[] = ['boss_robovac', 'boss_vacuum_golem'] as const;
+/** 固定展示顺序（MK-V -> G-IX -> K-9） */
+export const BOSS_CODEX_ORDER: readonly BossKind[] = [
+  'boss_robovac',
+  'boss_vacuum_golem',
+  'boss_mecha_hound',
+] as const;
 
 export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
   boss_robovac: {
     id: 'boss_robovac',
     name: '巨型暴走扫地机 MK-V',
     codeName: 'MK-V',
-    firstWaveLabel: '第 5 波起 · 奇数 Boss 波',
+    firstWaveLabel: '第 5 / 20…波 · 第一轮',
     accentColor: '#FF8B2E',
     patternSummary: '重装冲刺轨 · 红圈重砸 · 旋转吸尘激光',
     phase2Label: '过载暴走态!',
@@ -40,7 +44,7 @@ export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
     id: 'boss_vacuum_golem',
     name: '雷霆吸尘器魔像 G-IX',
     codeName: 'G-IX',
-    firstWaveLabel: '第 10 波起 · 偶数 Boss 波',
+    firstWaveLabel: '第 10 / 25…波 · 第二轮',
     accentColor: '#6CE5FF',
     patternSummary: '强力旋风吸尘 · 雷霆落雷阵 · 电弧螺旋弹',
     phase2Label: '雷暴超频态!',
@@ -48,17 +52,30 @@ export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
     rewardDesc: '每局开局自带 +1 层静电蓬毛护盾',
     iconFile: 'boss_golem_icon.png',
   },
+  boss_mecha_hound: {
+    id: 'boss_mecha_hound',
+    name: '机械狗王 K-9',
+    codeName: 'K-9',
+    firstWaveLabel: '第 15 / 30…波 · 第三轮',
+    accentColor: '#FF6B4A',
+    patternSummary: '扑咬锁链 · 声波咆哮 · 猎犬飞跃重扑',
+    phase2Label: '狂吠猎杀态!',
+    rewardName: '铁骨护心牌',
+    rewardDesc: '每局双猫最大生命值额外 +16',
+    iconFile: 'boss_hound_icon.png',
+  },
 };
 
-/** 双 Boss 制霸奖励说明 */
-export const DUAL_BOSS_REWARD_NAME = '双冠霸主徽章';
-export const DUAL_BOSS_REWARD_DESC = '击败全部两位 Boss 后，开局双猫能量额外 +15';
+/** 全 Boss 制霸奖励说明 */
+export const DUAL_BOSS_REWARD_NAME = '三冠霸主徽章';
+export const DUAL_BOSS_REWARD_DESC = '击败全部三位 Boss 后，开局双猫能量额外 +15';
 
 /** 创建空 Boss 图鉴记录 */
 export function createEmptyBossCodex(): BossCodexData {
   return {
     boss_robovac: { defeated: false, kills: 0, firstWave: 0 },
     boss_vacuum_golem: { defeated: false, kills: 0, firstWave: 0 },
+    boss_mecha_hound: { defeated: false, kills: 0, firstWave: 0 },
   };
 }
 
@@ -80,7 +97,7 @@ export function normalizeBossCodex(raw?: Partial<BossCodexData> | null): BossCod
 
 /** 判断指定敌人类型是否为 Boss */
 export function isBossKind(kind: string): kind is BossKind {
-  return kind === 'boss_robovac' || kind === 'boss_vacuum_golem';
+  return kind === 'boss_robovac' || kind === 'boss_vacuum_golem' || kind === 'boss_mecha_hound';
 }
 
 /** 统计已解锁 Boss 数量 */
@@ -92,15 +109,18 @@ export function countDefeatedBosses(codex: BossCodexData): number {
 export function computeCodexBonuses(codex: BossCodexData): {
   startSynergyBonus: number;
   startShieldBonus: number;
+  startMaxHpBonus: number;
   startEnergyBonus: number;
   dualMastered: boolean;
 } {
   const mkv = Boolean(codex.boss_robovac?.defeated);
   const gix = Boolean(codex.boss_vacuum_golem?.defeated);
-  const dualMastered = mkv && gix;
+  const k9 = Boolean(codex.boss_mecha_hound?.defeated);
+  const dualMastered = mkv && gix && k9;
   return {
     startSynergyBonus: mkv ? 15 : 0,
     startShieldBonus: gix ? 1 : 0,
+    startMaxHpBonus: k9 ? 16 : 0,
     startEnergyBonus: dualMastered ? 15 : 0,
     dualMastered,
   };

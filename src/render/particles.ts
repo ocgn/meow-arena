@@ -393,6 +393,28 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x - Math.round(r * 0.45 * ratio), y - 4, Math.round(r * 0.9 * ratio), 8);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x - 4, y - 2, 8, 4);
+  } else if (pt.kind === 'sonic_cone') {
+    // 机械狗王 K-9 声波咆哮三层扩散锯齿弧
+    const r = Math.max(12, Math.round(pt.size * (0.42 + (1 - ratio) * 1.15)));
+    ctx.translate(x, y);
+    ctx.rotate(pt.angle);
+    ctx.strokeStyle = pt.colorAlt ?? '#D62832';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(-6, 0, r, -0.68, 0.68);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(-6, 0, Math.max(6, r - 2), -0.62, 0.62);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FFF7CC';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(-6, 0, Math.max(4, r - 4), -0.52, 0.52);
+    ctx.stroke();
   } else if (pt.kind === 'heart') {
     // 胜利踩奶撒娇粉红像素小爱心（7×6 带深色描边与高光点）
     ctx.fillStyle = '#4A1F2D';

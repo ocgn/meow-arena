@@ -500,7 +500,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「全敌人图鉴（7 种）」标签内容 */
+  /** 渲染「全敌人图鉴（8 种）」标签内容 */
   private renderEnemyTab(state: GameState): string {
     const cards = ENEMY_CODEX_ORDER.map((kind) => {
       const def = ENEMY_CODEX_DEFS[kind];
@@ -777,7 +777,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.13</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.14</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>

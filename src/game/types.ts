@@ -49,7 +49,7 @@ export interface DecorYarnBall {
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory' | 'charge';
 
-/** 敌人类型（含精英怪变种与两位多阶段 Boss） */
+/** 敌人类型（含精英怪变种与三位多阶段 Boss） */
 export type EnemyKind =
   | 'mouse'
   | 'yarn'
@@ -57,10 +57,11 @@ export type EnemyKind =
   | 'elite_mouse'
   | 'elite_yarn'
   | 'boss_robovac'
-  | 'boss_vacuum_golem';
+  | 'boss_vacuum_golem'
+  | 'boss_mecha_hound';
 
 /** Boss 类型标识（用于图鉴与解锁奖励） */
-export type BossKind = 'boss_robovac' | 'boss_vacuum_golem';
+export type BossKind = 'boss_robovac' | 'boss_vacuum_golem' | 'boss_mecha_hound';
 
 /** 单个 Boss 图鉴解锁记录 */
 export interface BossCodexEntry {
@@ -132,7 +133,7 @@ export interface MetaProgressData {
   equippedNest: NestDecorId;
 }
 
-/** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段） */
+/** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段） */
 export type BossPattern =
   | 'none'
   | 'charge'
@@ -140,7 +141,10 @@ export type BossPattern =
   | 'spin_laser'
   | 'suction'
   | 'lightning_strikes'
-  | 'arc_burst';
+  | 'arc_burst'
+  | 'chain_lunge'
+  | 'bark_wave'
+  | 'hound_leap';
 
 /** Boss 落雷阵锁定目标点 */
 export interface BossStrikeTarget {
@@ -372,6 +376,10 @@ export interface Enemy {
   /** 雷霆魔像电弧弹幕螺旋发射计时与轮次 */
   bossVolleyTimer: number;
   bossVolleyStep: number;
+  /** 机械狗王 K-9 锁链扑咬锚点与二阶段连扑剩余次数 */
+  bossChainEndX: number;
+  bossChainEndY: number;
+  bossChainCount: number;
 }
 
 /** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
@@ -453,6 +461,7 @@ export type ParticleKind =
   | 'charge_ring'
   | 'boss_ring'
   | 'lightning_bolt'
+  | 'sonic_cone'
   | 'heart'
   | 'note'
   | 'sweat'
@@ -535,6 +544,8 @@ export type AudioEventType =
   | 'boss_ko'
   | 'boss_suction'
   | 'boss_thunder'
+  | 'boss_chain'
+  | 'boss_bark'
   | 'scene_shift'
   | 'achievement_unlock'
   | 'shop_buy'

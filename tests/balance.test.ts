@@ -29,6 +29,7 @@ const ALL_ENEMY_KINDS: readonly EnemyKind[] = [
   'elite_yarn',
   'boss_robovac',
   'boss_vacuum_golem',
+  'boss_mecha_hound',
 ];
 
 /** 按固定 60fps 推进指定秒数 */
@@ -79,19 +80,20 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     }
   });
 
-  it('第 5–25 波 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
-    const bossWaves = [5, 10, 15, 20, 25] as const;
+  it('第 5–30 波三位 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
+    const bossWaves = [5, 10, 15, 20, 25, 30] as const;
+    const bossRotation = ['boss_robovac', 'boss_vacuum_golem', 'boss_mecha_hound'] as const;
     let prevBossHp = 0;
     for (const wave of bossWaves) {
       const queue = buildWaveQueue(wave);
       const bossKind = queue.find((k) => ENEMY_TEMPLATES[k].isBoss)!;
-      expect(bossKind).toBe(Math.floor(wave / 5) % 2 === 1 ? 'boss_robovac' : 'boss_vacuum_golem');
+      expect(bossKind).toBe(bossRotation[(Math.floor(wave / 5) - 1) % 3]);
 
       const stats = computeEnemyWaveStats(bossKind, wave);
       expect(stats.maxHp).toBeGreaterThan(prevBossHp);
       expect(stats.damageScale).toBeLessThanOrEqual(1.42 + 1e-6);
       expect(stats.orbDamage).toBeLessThanOrEqual(16);
-      // 保障第 25 波二阶段重砸（基础伤害 +3）仍低于 Chuyi 满血的 32%
+      // 保障第 30 波二阶段重砸（基础伤害 +3）仍低于 Chuyi 满血的 32%
       expect(stats.damage + 3).toBeLessThanOrEqual(CAT_CONFIGS.chuyi.maxHp * 0.32);
 
       const estDps = estimatePlayerEffectiveDps(wave);
@@ -102,9 +104,10 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
       prevBossHp = stats.maxHp;
     }
 
-    // 校验 W10 G-IX 首战不再偏软（应显著高于 W5 MK-V 的 560 HP）
+    // 校验 W10 G-IX 与 W15 K-9 首战均呈平滑阶梯增长
     expect(computeEnemyWaveStats('boss_robovac', 5).maxHp).toBe(560);
     expect(computeEnemyWaveStats('boss_vacuum_golem', 10).maxHp).toBeGreaterThanOrEqual(850);
+    expect(computeEnemyWaveStats('boss_mecha_hound', 15).maxHp).toBeGreaterThanOrEqual(1150);
   });
 
   it('波次队列过渡平滑（无 W4→W6 陡跳），高波次精英上限与刷怪节奏受控', () => {

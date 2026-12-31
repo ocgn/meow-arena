@@ -2473,6 +2473,320 @@ def build_boss_golem_icon() -> Image.Image:
     return cv.img
 
 
+def build_boss_mecha_hound_sheet() -> Image.Image:
+    """
+    绘制 384×64（6 列 × 1 行，每帧 64×64）第三位 Boss「机械狗王 K-9」精灵表。
+    - 0-1 帧：铁链巡猎踏步（正面俯身四足机械猎犬王、高耸尖耳、赤金尖刺项圈、锯齿钢尾摆动）
+    - 2-3 帧：咆哮/锁链蓄力态（前爪低伏压地、大张机械铁颚露白獠牙与炽亮声波核、肩甲排气喷白气）
+    - 4-5 帧：二阶段「狂吠猎杀态!」（熔岩绯红过载裂纹、猩红怒目、烈焰尾尖与飞溅火花）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#1A0D10")
+    armor_hi = hex_rgba("#C85A56")
+    armor_lt = hex_rgba("#9E383C")
+    armor = hex_rgba("#6E242B")
+    armor_dk = hex_rgba("#45161D")
+    armor_dp = hex_rgba("#290E14")
+    steel_hi = hex_rgba("#E4EBF2")
+    steel = hex_rgba("#9EA8B5")
+    steel_dk = hex_rgba("#586170")
+    gold_hi = hex_rgba("#FFF0A6")
+    gold = hex_rgba("#E6A43E")
+    gold_dk = hex_rgba("#9E5E1E")
+    flame_hi = hex_rgba("#FFF7CC")
+    flame = hex_rgba("#FF7A2E")
+    flame_dk = hex_rgba("#D62832")
+    steam = hex_rgba("#F2F7FA")
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        bob = -1 if f in (1, 5) else (2 if is_warn else 0)
+        cx = 32
+        cy = 34 + bob
+
+        # 1) 背后高扬向外甩出的锯齿机械尾（独立清晰于双耳之外，二阶段尾尖喷射炽焰）
+        tail_side = -1 if f % 2 == 0 else 1
+        tail_base_x = cx + tail_side * 15
+        tail_base_y = cy + 2
+        for seg in range(1, 6):
+            t = seg / 5.0
+            tx = int(round(tail_base_x + tail_side * (2 + t * 9.5)))
+            ty = int(round(tail_base_y - t * 23))
+            cv.fill_ellipse(
+                tx,
+                ty,
+                3.0 - t * 0.6,
+                2.5 - t * 0.4,
+                lambda x, y, nx, ny: steel_hi if ny < -0.3 else (steel_dk if ny > 0.35 else steel),
+            )
+            # 机械尾棘刺
+            cv.set(tx + tail_side * 2, ty - 1, gold_hi if is_rage else gold)
+            if seg == 5:
+                if is_rage:
+                    # 二阶段烈焰尾尖
+                    cv.fill_ellipse(
+                        tx + tail_side * 1,
+                        ty - 3,
+                        3.5,
+                        4.0,
+                        lambda x, y, nx, ny: flame_hi if ny > 0.1 else (flame if abs(nx) < 0.65 else flame_dk),
+                    )
+                    cv.set(tx + tail_side * 2, ty - 7, flame_hi)
+                else:
+                    cv.fill_rect(tx - 2, ty - 3, 4, 4, gold_dk)
+                    cv.fill_rect(tx - 1, ty - 2, 2, 2, flame if is_warn else gold_hi)
+
+        # 2) 后足蹲踞重甲（略微暗化钢爪以突出前爪景深与层次）
+        for side in (-1, 1):
+            hl_x = cx + side * 17
+            hl_y = cy + 5
+            cv.fill_ellipse(
+                hl_x,
+                hl_y,
+                6.2,
+                7.6,
+                lambda x, y, nx, ny: (
+                    cv.dither(x, y, (ny + 0.8) / 1.5, armor, armor_dp)
+                ),
+            )
+            # 后爪压暗略微抬高收在蹲踞后股下方，突出前腿挺拔修长感
+            foot_y = 48 + (1 if (f == 0 and side == 1) or (f == 1 and side == -1) else 0)
+            cv.fill_rect(hl_x + (1 if side == 1 else -4), foot_y - 2, 3, 4, steel_dk)
+            cv.set(hl_x + (2 if side == 1 else -3), foot_y + 1, steel)
+
+        # 3) 厚重躯干肩甲（倒梯形猛兽胸廓 + 2×2 Bayer 抖动装甲）
+        for yy in range(cy - 9, cy + 12):
+            half_w = 15 - max(0, int((yy - (cy - 1)) * 0.35))
+            for xx in range(cx - half_w, cx + half_w + 1):
+                nx = (xx - cx) / max(1.0, half_w)
+                ny = (yy - cy) / 11.0
+                if abs(nx) > 0.88:
+                    c = steel_dk if ny > 0 else steel
+                elif ny < -0.4:
+                    c = cv.dither(xx, yy, (ny + 0.9) / 0.5, armor_hi, armor_lt)
+                elif ny < 0.25:
+                    c = cv.dither(xx, yy, (ny + 0.4) / 0.65, armor_lt, armor)
+                else:
+                    c = cv.dither(xx, yy, (ny - 0.25) / 0.75, armor, armor_dk)
+                cv.set(xx, yy, c)
+
+        # 两侧巨型肩甲护盾与散热排气孔
+        for side in (-1, 1):
+            sh_x = cx + side * 13
+            sh_y = cy - 3
+            cv.fill_ellipse(
+                sh_x,
+                sh_y,
+                5.8,
+                5.0,
+                lambda x, y, nx, ny: (
+                    steel_hi if ny < -0.45 else (armor_hi if ny < 0 else (armor_dk if ny > 0.45 else armor))
+                ),
+            )
+            cv.set(sh_x + side * 2, sh_y - 2, gold_hi if is_rage or is_warn else gold)
+            cv.set(sh_x + side * 2, sh_y + 1, steel_hi)
+            # 咆哮/暴走态肩甲喷气
+            if is_warn:
+                sx_p = sh_x + side * 5
+                sy_p = sh_y - 5 - (f % 2) * 2
+                cv.fill_rect(sx_p, sy_p, 3, 2, steam)
+                cv.set(sx_p + side, sy_p - 1, gold_hi)
+            elif is_rage:
+                sx_p = sh_x + side * 5
+                sy_p = sh_y - 5 - (f % 2) * 2
+                cv.fill_rect(sx_p, sy_p, 3, 3, flame)
+                cv.set(sx_p + 1, sy_p, flame_hi)
+
+        # 4) 胸心圆形动力炉核（待机暖琥珀 / 蓄力烈橙 / 二阶段炽白熔核）
+        core_y = cy + 3
+        cv.fill_ellipse(cx, core_y, 5.2, 4.8, lambda x, y, nx, ny: gold_dk if nx * nx + ny * ny > 0.65 else armor_dp)
+        cv.fill_ellipse(
+            cx,
+            core_y,
+            3.4,
+            3.2,
+            lambda x, y, nx, ny: (
+                flame_hi if (is_rage or (is_warn and f == 3)) and nx * nx + ny * ny < 0.35
+                else flame if (is_rage or is_warn)
+                else gold_hi if ny < -0.15
+                else gold
+            ),
+        )
+        cv.set(cx - 1, core_y - 1, flame_hi)
+
+        # 5) 双前粗壮机械臂与宽掌利爪（蓄力时低伏外展，踏步时交替抬起，严格对称）
+        for side in (-1, 1):
+            lift = 0
+            if f == 0 and side == -1:
+                lift = -2
+            elif f == 1 and side == 1:
+                lift = -2
+            elif is_warn:
+                lift = 1
+            spread = 12 + (2 if is_warn else 0)
+            lx = cx + side * spread
+            arm_top = cy + 2
+            arm_bot = 55 + lift
+            # 钢骨前腿
+            cv.fill_rect(lx - 4, arm_top, 8, arm_bot - arm_top, armor_dp)
+            cv.fill_rect(lx - 3, arm_top + 1, 6, arm_bot - arm_top - 2, armor_dk)
+            cv.fill_rect(lx - 3, arm_top + 1, 2, arm_bot - arm_top - 2, armor_lt)
+            # 赤金护膝环
+            cv.fill_rect(lx - 4, arm_top + 4, 8, 3, gold)
+            cv.fill_rect(lx - 3, arm_top + 4, 5, 1, gold_hi)
+            # 宽大机械爪掌 + 三根锐银爪刃
+            cv.fill_rect(lx - 5, arm_bot - 4, 10, 5, steel_dk)
+            cv.fill_rect(lx - 4, arm_bot - 3, 8, 3, steel)
+            cv.fill_rect(lx - 4, arm_bot - 3, 8, 1, steel_hi)
+            for claw_x in (lx - 4, lx - 1, lx + 2):
+                cv.fill_rect(claw_x, arm_bot + 1, 2, 3, steel_hi)
+                cv.set(claw_x, arm_bot + 3, flame if is_rage else steel)
+
+        # 6) 标志性赤金尖刺重装项圈 + 锁链挂环（上移 1px 与肩甲错开清晰层级）
+        col_y = cy - 10
+        cv.fill_rect(cx - 12, col_y, 24, 4, gold_dk)
+        cv.fill_rect(cx - 11, col_y, 22, 2, gold)
+        cv.fill_rect(cx - 9, col_y, 15, 1, gold_hi)
+        for sp_x in (cx - 10, cx - 5, cx + 5, cx + 10):
+            cv.fill_rect(sp_x - 1, col_y + 1, 2, 2, steel_hi)
+            cv.set(sp_x, col_y + 3, steel)
+        # 项圈正中 K-9 铁链挂环
+        cv.fill_rect(cx - 3, col_y + 2, 6, 4, steel_dk)
+        cv.fill_rect(cx - 2, col_y + 3, 4, 2, gold_hi if is_warn or is_rage else steel_hi)
+        if is_warn:
+            # 蓄力锁链外闪银光
+            for side in (-1, 1):
+                cv.fill_rect(cx + side * 13, col_y + 1 + (f % 2), 3, 2, steel_hi)
+                cv.set(cx + side * 15, col_y + 2, gold_hi)
+
+        # 7) 机械猎犬王威猛头颅（双尖折机械狼耳 + 倒八字怒目 + 锯齿獠牙大铁颚）
+        hy = cy - 18 + (1 if is_warn else 0)
+        # 高耸尖锐机械狼耳
+        for side in (-1, 1):
+            ex_tip = cx + side * 12
+            ex_in = cx + side * 5
+            ex_out = cx + side * 13
+            cv.fill_poly(
+                [(ex_in, hy - 2), (ex_tip, hy - 14), (ex_out, hy - 1)],
+                lambda x, y, s=side: (
+                    steel_hi if y < hy - 10 else (armor_hi if (x - cx) * s < 9 else armor_dk)
+                ),
+            )
+            # 内耳发光赤金传感器
+            cv.draw_line(cx + side * 8, hy - 3, cx + side * 10, hy - 9, flame if is_rage else gold)
+
+        # 主头盔（宽颧骨硬朗机甲造型）
+        cv.fill_rect(cx - 11, hy - 5, 22, 12, armor_dp)
+        cv.fill_rect(cx - 10, hy - 4, 20, 10, armor)
+        cv.fill_rect(cx - 9, hy - 4, 18, 2, armor_hi)
+        cv.fill_rect(cx - 10, hy - 2, 20, 4, armor_lt)
+        # 额心纵脊钢梁与红宝石瞄准灯
+        cv.fill_rect(cx - 2, hy - 5, 4, 6, steel_dk)
+        cv.fill_rect(cx - 1, hy - 5, 2, 5, steel)
+        cv.fill_rect(cx - 1, hy - 3, 2, 2, flame_hi if is_rage or is_warn else flame)
+
+        # 倒八字烈金/猩红激光怒目
+        cv.fill_rect(cx - 9, hy - 1, 7, 4, armor_dp)
+        cv.fill_rect(cx + 2, hy - 1, 7, 4, armor_dp)
+        eye_main = flame_hi if is_rage else (gold_hi if is_warn else flame)
+        eye_edge = flame if is_rage else flame_dk
+        cv.draw_line(cx - 8, hy - 1, cx - 3, hy + 1, eye_edge)
+        cv.draw_line(cx - 8, hy, cx - 3, hy + 2, eye_main)
+        cv.draw_line(cx + 8, hy - 1, cx + 3, hy + 1, eye_edge)
+        cv.draw_line(cx + 8, hy, cx + 3, hy + 2, eye_main)
+        cv.set(cx - 4, hy + 1, flame_hi)
+        cv.set(cx + 4, hy + 1, flame_hi)
+
+        # 吻部与大张机械铁颚（蓄力/二阶段大幅张口暴露炽亮声波喉核与锋利獠牙）
+        jaw_open = 4 if is_warn else (3 if is_rage else (1 if f == 1 else 0))
+        # 上吻鼻甲
+        cv.fill_rect(cx - 7, hy + 3, 14, 4, steel_dk)
+        cv.fill_rect(cx - 6, hy + 3, 12, 3, steel)
+        cv.fill_rect(cx - 3, hy + 3, 6, 3, armor_dp)
+        cv.set(cx - 1, hy + 3, steel_hi)
+        # 口腔内声波发射炉
+        if jaw_open > 0:
+            cv.fill_rect(cx - 6, hy + 6, 12, jaw_open + 1, hex_rgba("#2B0912"))
+            if is_warn or is_rage:
+                cv.fill_rect(cx - 4, hy + 7, 8, max(1, jaw_open - 1), flame)
+                cv.fill_rect(cx - 2, hy + 7, 4, max(1, jaw_open - 1), flame_hi)
+        # 上排尖锐獠牙
+        for tx in (cx - 5, cx - 2, cx + 1, cx + 4):
+            cv.set(tx, hy + 6, steel_hi)
+            if abs(tx - cx) >= 4:
+                cv.set(tx, hy + 7, flame_hi if is_rage else steel_hi)
+        # 下颌钢铁护颚
+        jaw_y = hy + 6 + jaw_open
+        cv.fill_rect(cx - 6, jaw_y, 12, 4, armor_dp)
+        cv.fill_rect(cx - 5, jaw_y + 1, 10, 2, steel)
+        cv.set(cx - 4, jaw_y, steel_hi)
+        cv.set(cx + 3, jaw_y, steel_hi)
+
+        # 二阶段装甲过载熔岩裂纹与飞溅火星
+        if is_rage:
+            cv.draw_line(cx - 13, cy - 1, cx - 8, cy + 2, flame)
+            cv.set(cx - 10, cy + 1, flame_hi)
+            cv.draw_line(cx + 13, cy - 1, cx + 8, cy + 2, flame)
+            cv.set(cx + 10, cy + 1, flame_hi)
+            cv.set(cx - 20, cy - 10 + (f % 2) * 4, flame_hi)
+            cv.set(cx + 20, cy - 8 - (f % 2) * 3, gold_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_hound_icon() -> Image.Image:
+    """绘制 20×20 机械狗王 K-9 顶部血条与图鉴头像徽章。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#1A0D10")
+    armor_hi = hex_rgba("#C85A56")
+    armor = hex_rgba("#6E242B")
+    armor_dk = hex_rgba("#3D1319")
+    steel_hi = hex_rgba("#E4EBF2")
+    steel = hex_rgba("#9EA8B5")
+    gold_hi = hex_rgba("#FFF0A6")
+    gold = hex_rgba("#E6A43E")
+    flame_hi = hex_rgba("#FFF7CC")
+    flame = hex_rgba("#FF7A2E")
+
+    # 深炭绯红金属底盾 + 赤金项圈外框
+    cv.fill_ellipse(
+        10,
+        10,
+        8.8,
+        8.5,
+        lambda x, y, nx, ny: gold if nx * nx + ny * ny > 0.78 else (hex_rgba("#451822") if ny > 0 else hex_rgba("#241016")),
+    )
+    # 尖耸双机械犬耳
+    cv.fill_poly([(4, 8), (4, 2), (8, 6)], lambda x, y: steel_hi if y < 4 else armor_hi)
+    cv.fill_poly([(15, 8), (15, 2), (11, 6)], lambda x, y: steel_hi if y < 4 else armor_hi)
+    # 威猛方硬犬头
+    cv.fill_rect(5, 6, 10, 9, armor_dk)
+    cv.fill_rect(6, 7, 8, 7, armor)
+    cv.fill_rect(6, 7, 8, 1, armor_hi)
+    # 倒八字烈金怒目
+    cv.fill_rect(6, 9, 8, 2, hex_rgba("#1F0A0E"))
+    cv.draw_line(6, 9, 8, 10, flame)
+    cv.draw_line(13, 9, 11, 10, flame)
+    cv.set(7, 9, flame_hi)
+    cv.set(12, 9, flame_hi)
+    # 露齿锯齿铁颚 + 炽亮獠牙
+    cv.fill_rect(6, 12, 8, 3, steel)
+    cv.set(7, 13, flame_hi)
+    cv.set(12, 13, flame_hi)
+    cv.set(9, 13, hex_rgba("#2B0912"))
+    cv.set(10, 13, hex_rgba("#2B0912"))
+    # 下缘赤金尖刺项圈高光
+    cv.set(6, 16, gold_hi)
+    cv.set(10, 16, steel_hi)
+    cv.set(13, 16, gold_hi)
+    cv.apply_outline(outline)
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -3148,6 +3462,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     boss_icon = Image.open(os.path.join(assets_dir, "boss_icon.png"))
     boss_golem = Image.open(os.path.join(assets_dir, "boss_vacuum_golem_sheet.png"))
     boss_golem_icon = Image.open(os.path.join(assets_dir, "boss_golem_icon.png"))
+    boss_hound = Image.open(os.path.join(assets_dir, "boss_mecha_hound_sheet.png"))
+    boss_hound_icon = Image.open(os.path.join(assets_dir, "boss_hound_icon.png"))
     elite_mouse = Image.open(os.path.join(assets_dir, "elite_mouse_sheet.png"))
     elite_yarn = Image.open(os.path.join(assets_dir, "elite_yarn_sheet.png"))
     elite_crown = Image.open(os.path.join(assets_dir, "elite_crown.png"))
@@ -3159,7 +3475,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
     touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
 
-    canvas = Image.new("RGBA", (1800, 2320), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1800, 2560), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -3182,9 +3498,11 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_icon, 1220, 1640, 4)
     paste_s(boss_golem, 16, 1840, 3)
     paste_s(boss_golem_icon, 1220, 1880, 4)
-    paste_s(ach, 16, 2060, 4)
-    paste_s(nests, 840, 2060, 4)
-    paste_s(touch, 16, 2180, 4)
+    paste_s(boss_hound, 16, 2080, 3)
+    paste_s(boss_hound_icon, 1220, 2120, 4)
+    paste_s(ach, 16, 2300, 4)
+    paste_s(nests, 840, 2300, 4)
+    paste_s(touch, 16, 2420, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -3207,6 +3525,8 @@ def main() -> None:
         "boss_icon.png": build_boss_icon(),
         "boss_vacuum_golem_sheet.png": build_boss_vacuum_golem_sheet(),
         "boss_golem_icon.png": build_boss_golem_icon(),
+        "boss_mecha_hound_sheet.png": build_boss_mecha_hound_sheet(),
+        "boss_hound_icon.png": build_boss_hound_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

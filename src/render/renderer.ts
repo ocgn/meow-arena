@@ -15,7 +15,7 @@ import {
   getPartnerCat,
   SWAP_COOLDOWN,
 } from '../game/characters';
-import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS } from '../game/simulation';
+import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS, HOUND_CHAIN_LENGTH } from '../game/simulation';
 import { NEST_DECORS } from '../game/meta';
 import {
   type ArenaThemeId,
@@ -253,6 +253,12 @@ export class GameRenderer {
           enemy.bossPattern === 'suction'
         ) {
           this.drawGolemSuctionField(enemy, state.time);
+        } else if (
+          enemy.kind === 'boss_mecha_hound' &&
+          enemy.behavior === 'dash' &&
+          enemy.bossPattern === 'chain_lunge'
+        ) {
+          this.drawMechaHoundChain(enemy, state.time);
         }
         continue;
       }
@@ -1246,6 +1252,95 @@ export class GameRenderer {
       return;
     }
 
+    if (enemy.bossPattern === 'chain_lunge') {
+      const ex = Math.round(enemy.bossChainEndX);
+      const ey = Math.round(enemy.bossChainEndY - 4);
+      const ax = Math.round(enemy.x);
+      const ay = Math.round(enemy.y - 4);
+      ctx.strokeStyle = flash ? 'rgba(255, 122, 46, 0.36)' : 'rgba(228, 235, 242, 0.28)';
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = flash ? '#E4EBF2' : '#E6A43E';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 末端金属抓钩提示
+      ctx.fillStyle = '#1A0D10';
+      ctx.fillRect(ex - 4, ey - 4, 8, 8);
+      ctx.fillStyle = flash ? '#FFF0A6' : '#E4EBF2';
+      ctx.fillRect(ex - 3, ey - 3, 6, 6);
+      ctx.fillStyle = '#FF5A4E';
+      ctx.fillRect(ex - 1, ey - 1, 2, 2);
+      ctx.restore();
+      drawOutlinedText(ctx, p2 ? '二连锁链!' : '扑咬锁链!', enemy.x, enemy.y - 62, '#FFE58F', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'bark_wave') {
+      const ang = enemy.telegraphAngle;
+      const spread = p2 ? 0.6 : 0.49;
+      const coneLen = Math.min(HOUND_CHAIN_LENGTH, 118);
+      ctx.fillStyle = flash ? 'rgba(255, 122, 46, 0.22)' : 'rgba(214, 40, 50, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 8));
+      ctx.arc(Math.round(enemy.x), Math.round(enemy.y - 8), coneLen, ang - spread, ang + spread);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = flash ? '#FFF0A6' : '#FF7A2E';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.restore();
+      drawOutlinedText(ctx, p2 ? '狂吠三连!' : '声波咆哮!', enemy.x, enemy.y - 62, '#FFB38A', 8, 'center');
+      return;
+    }
+
+    if (enemy.bossPattern === 'hound_leap') {
+      const tx = Math.round(enemy.bossSlamTargetX);
+      const ty = Math.round(enemy.bossSlamTargetY);
+      const r = enemy.bossSlamRadius;
+      const maxWindup = p2 ? 0.64 : 0.78;
+      const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
+      ctx.fillStyle = flash ? 'rgba(214, 40, 50, 0.24)' : 'rgba(230, 164, 62, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = flash ? '#FFF0A6' : '#FF5A4E';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(
+        tx,
+        ty,
+        Math.round(8 + progress * (r - 8)),
+        Math.round((8 + progress * (r - 8)) * 0.62),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(tx - 5, ty - 1, 10, 2);
+      ctx.fillRect(tx - 1, ty - 4, 2, 8);
+      ctx.restore();
+      drawOutlinedText(ctx, '飞跃重扑!', tx, ty - Math.round(r * 0.62) - 10, '#FF7A2E', 8, 'center');
+      return;
+    }
+
     if (enemy.bossPattern === 'charge') {
       const ang = enemy.telegraphAngle;
       const ex = Math.round(enemy.x + Math.cos(ang) * 240);
@@ -1329,6 +1424,41 @@ export class GameRenderer {
       drawOutlinedText(ctx, p2 ? '双激光!' : '激光!', enemy.x, enemy.y - 60, '#FF8B2E', 8, 'center');
       return;
     }
+    ctx.restore();
+  }
+
+  /** 绘制机械狗王 K-9 扑咬冲刺中绷紧的精钢锁链与抓钩锚点 */
+  private drawMechaHoundChain(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const x1 = enemy.bossChainEndX;
+    const y1 = enemy.bossChainEndY - 4;
+    const x2 = enemy.x;
+    const y2 = enemy.y - 6;
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const links = Math.max(4, Math.floor(dist / 9));
+    const pulse = Math.floor(time * 24) % 2 === 0;
+
+    ctx.save();
+    for (let i = 0; i <= links; i++) {
+      const t = i / links;
+      const lx = Math.round(x1 + (x2 - x1) * t);
+      const ly = Math.round(y1 + (y2 - y1) * t);
+      ctx.fillStyle = '#1A0D10';
+      ctx.fillRect(lx - 3, ly - 3, 6, 6);
+      ctx.fillStyle = i % 2 === 0 ? (pulse ? '#E4EBF2' : '#9EA8B5') : '#E6A43E';
+      ctx.fillRect(lx - 2, ly - 2, 4, 4);
+      if (i % 2 === 0) {
+        ctx.fillStyle = '#1A0D10';
+        ctx.fillRect(lx - 1, ly - 1, 2, 2);
+      }
+    }
+    // 锚点金属抓钩
+    const ax = Math.round(x1);
+    const ay = Math.round(y1);
+    ctx.fillStyle = '#FFF0A6';
+    ctx.fillRect(ax - 3, ay - 3, 6, 6);
+    ctx.fillStyle = '#D62832';
+    ctx.fillRect(ax - 1, ay - 1, 2, 2);
     ctx.restore();
   }
 
@@ -1424,6 +1554,7 @@ export class GameRenderer {
     if (enemy.isBoss) {
       const p2 = enemy.bossPhase === 2;
       const isGolem = enemy.kind === 'boss_vacuum_golem';
+      const isHound = enemy.kind === 'boss_mecha_hound';
       const flashAura = Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
       // Boss 脚下大尺寸双层警示呼吸光环
       ctx.save();
@@ -1435,13 +1566,21 @@ export class GameRenderer {
           : flashAura
             ? 'rgba(108, 229, 255, 0.72)'
             : 'rgba(155, 92, 246, 0.65)'
-        : p2
-          ? flashAura
-            ? 'rgba(255, 66, 66, 0.85)'
-            : 'rgba(255, 229, 143, 0.8)'
-          : flashAura
-            ? 'rgba(255, 139, 46, 0.65)'
-            : 'rgba(40, 203, 224, 0.62)';
+        : isHound
+          ? p2
+            ? flashAura
+              ? 'rgba(255, 240, 166, 0.9)'
+              : 'rgba(214, 40, 50, 0.88)'
+            : flashAura
+              ? 'rgba(255, 122, 46, 0.78)'
+              : 'rgba(200, 90, 86, 0.68)'
+          : p2
+            ? flashAura
+              ? 'rgba(255, 66, 66, 0.85)'
+              : 'rgba(255, 229, 143, 0.8)'
+            : flashAura
+              ? 'rgba(255, 139, 46, 0.65)'
+              : 'rgba(40, 203, 224, 0.62)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 4), 28, 12, 0, 0, Math.PI * 2);
@@ -1449,14 +1588,24 @@ export class GameRenderer {
       ctx.restore();
 
       this.drawShadow(enemy.x, enemy.y + 4, 24, 9);
-      const isActiveSkill = enemy.behavior === 'windup' || enemy.bossPattern === 'spin_laser' || enemy.bossPattern === 'suction' || enemy.bossPattern === 'arc_burst';
+      const isActiveSkill =
+        enemy.behavior === 'windup' ||
+        enemy.bossPattern === 'spin_laser' ||
+        enemy.bossPattern === 'suction' ||
+        enemy.bossPattern === 'arc_burst' ||
+        enemy.bossPattern === 'bark_wave' ||
+        enemy.bossPattern === 'chain_lunge';
       const frameBase = p2 ? 4 : isActiveSkill ? 2 : 0;
       const animRate = p2 ? 11 : enemy.behavior === 'dash' ? 14 : 5.5;
       const frame = frameBase + (Math.floor(enemy.animTime * animRate) % 2);
       const sx = frame * 64;
       const dx = Math.round(enemy.x - 32);
       const dy = Math.round(enemy.y - 52);
-      const bossSheet = isGolem ? this.assets.bossGolemSheet : this.assets.bossRobovacSheet;
+      const bossSheet = isGolem
+        ? this.assets.bossGolemSheet
+        : isHound
+          ? this.assets.bossHoundSheet
+          : this.assets.bossRobovacSheet;
 
       if (enemy.flashTimer > 0) {
         this.drawFlashedFrame(bossSheet, sx, 0, 64, 64, dx, dy, false);
@@ -1815,13 +1964,18 @@ export class GameRenderer {
     if (activeBoss) {
       const p2 = activeBoss.bossPhase === 2;
       const isGolem = activeBoss.kind === 'boss_vacuum_golem';
+      const isHound = activeBoss.kind === 'boss_mecha_hound';
       const bw = 256;
       const bx = 112;
       const by = 44;
       const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
       const blink = Math.floor(state.time * 12) % 2 === 0;
 
-      ctx.fillStyle = isGolem ? 'rgba(16, 12, 28, 0.92)' : 'rgba(20, 12, 16, 0.92)';
+      ctx.fillStyle = isGolem
+        ? 'rgba(16, 12, 28, 0.92)'
+        : isHound
+          ? 'rgba(26, 10, 14, 0.93)'
+          : 'rgba(20, 12, 16, 0.92)';
       ctx.fillRect(bx, by, bw, 22);
       ctx.strokeStyle = isGolem
         ? p2
@@ -1829,21 +1983,31 @@ export class GameRenderer {
             ? '#FFF5B8'
             : '#9B5CF6'
           : '#6CE5FF'
-        : p2
-          ? blink
-            ? '#FF4242'
-            : '#FFE58F'
-          : '#E0A638';
+        : isHound
+          ? p2
+            ? blink
+              ? '#FFF0A6'
+              : '#D62832'
+            : '#E6A43E'
+          : p2
+            ? blink
+              ? '#FF4242'
+              : '#FFE58F'
+            : '#E0A638';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
 
-      const badge = isGolem ? this.assets.bossGolemIcon : this.assets.bossIcon;
+      const badge = isGolem
+        ? this.assets.bossGolemIcon
+        : isHound
+          ? this.assets.bossHoundIcon
+          : this.assets.bossIcon;
       ctx.drawImage(badge, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
       drawOutlinedText(
         ctx,
         activeBoss.bossName,
         bx + 25,
         by + 2,
-        p2 ? '#FFE58F' : isGolem ? '#C8F4FF' : '#F4ECE0',
+        p2 ? '#FFE58F' : isGolem ? '#C8F4FF' : isHound ? '#FFC6A6' : '#F4ECE0',
         7,
         'left',
       );
@@ -1852,7 +2016,7 @@ export class GameRenderer {
         p2 ? activeBoss.bossSubtitle : `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`,
         bx + bw - 5,
         by + 2,
-        p2 ? (blink ? (isGolem ? '#8CF2FF' : '#FF6B4A') : '#FFFFFF') : '#DCE2EA',
+        p2 ? (blink ? (isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : '#FF6B4A') : '#FFFFFF') : '#DCE2EA',
         6,
         'right',
       );
@@ -1864,9 +2028,23 @@ export class GameRenderer {
       const barH = 7;
       ctx.fillStyle = '#120A0E';
       ctx.fillRect(barX, barY, barW, barH);
-      ctx.fillStyle = isGolem ? (p2 ? '#9B5CF6' : '#3ABFE0') : p2 ? '#FF3838' : '#E05A4A';
+      ctx.fillStyle = isGolem
+        ? p2
+          ? '#9B5CF6'
+          : '#3ABFE0'
+        : isHound
+          ? p2
+            ? '#D62832'
+            : '#C84B31'
+          : p2
+            ? '#FF3838'
+            : '#E05A4A';
       ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), barH - 2);
-      ctx.fillStyle = isGolem ? 'rgba(204, 248, 255, 0.38)' : 'rgba(255, 232, 148, 0.35)';
+      ctx.fillStyle = isGolem
+        ? 'rgba(204, 248, 255, 0.38)'
+        : isHound
+          ? 'rgba(255, 224, 152, 0.42)'
+          : 'rgba(255, 232, 148, 0.35)';
       ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), 2);
       // 50% 半血刻度
       ctx.fillStyle = '#FFE58F';

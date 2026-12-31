@@ -30,7 +30,7 @@ export const CAN_REWARDS = {
   waveClear: 5,
 } as const;
 
-/** 全 7 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 2） */
+/** 全 8 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 3） */
 export interface EnemyCodexDef {
   id: EnemyKind;
   name: string;
@@ -56,6 +56,7 @@ export const ENEMY_CODEX_ORDER: readonly EnemyKind[] = [
   'elite_yarn',
   'boss_robovac',
   'boss_vacuum_golem',
+  'boss_mecha_hound',
 ] as const;
 
 export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
@@ -151,6 +152,20 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
     frameH: 64,
     previewFrame: 0,
     iconFile: 'boss_golem_icon.png',
+  },
+  boss_mecha_hound: {
+    id: 'boss_mecha_hound',
+    name: '机械狗王 K-9',
+    tier: 'boss',
+    tierLabel: 'Boss',
+    firstWaveLabel: '第 15/30…波',
+    accentColor: '#FF6B4A',
+    desc: '扑咬锁链直突、扇形声波咆哮与飞跃重扑；半血进入「狂吠猎杀态!」。',
+    sheetFile: 'boss_mecha_hound_sheet.png',
+    frameW: 64,
+    frameH: 64,
+    previewFrame: 0,
+    iconFile: 'boss_hound_icon.png',
   },
 };
 
@@ -274,7 +289,7 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
   enemy_scholar: {
     id: 'enemy_scholar',
     name: '全敌档案员',
-    desc: '收集全部 7 种敌人图鉴',
+    desc: '收集全部 8 种敌人图鉴',
     rewardCans: 50,
     iconIndex: 10,
     accentColor: '#C4A0FF',

@@ -26,15 +26,17 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励', () => {
-  it('每 5 波交替派驻 MK-V（奇数 Boss 波）与 G-IX（偶数 Boss 波）', () => {
+  it('每 5 波按 MK-V → G-IX → K-9 三位 Boss 轮换压轴', () => {
     expect(buildWaveQueue(5)).toContain('boss_robovac');
     expect(buildWaveQueue(5)).not.toContain('boss_vacuum_golem');
 
     expect(buildWaveQueue(10)).toContain('boss_vacuum_golem');
     expect(buildWaveQueue(10)).not.toContain('boss_robovac');
 
-    expect(buildWaveQueue(15)).toContain('boss_robovac');
-    expect(buildWaveQueue(20)).toContain('boss_vacuum_golem');
+    expect(buildWaveQueue(15)).toContain('boss_mecha_hound');
+    expect(buildWaveQueue(20)).toContain('boss_robovac');
+    expect(buildWaveQueue(25)).toContain('boss_vacuum_golem');
+    expect(buildWaveQueue(30)).toContain('boss_mecha_hound');
   });
 
   it('G-IX 三段招式（旋风吸尘、落雷阵、电弧螺旋弹）与轻重击打断规则正常运转', () => {
@@ -138,12 +140,13 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(boss.bossStrikeTargets.length).toBe(5);
   });
 
-  it('Boss 图鉴首次击破解锁永久奖励并在开局立即生效，双 Boss 制霸叠加能量奖励', () => {
+  it('Boss 图鉴首次击破解锁永久奖励并在开局立即生效，三 Boss 制霸叠加能量与生命奖励', () => {
     const codex = createEmptyBossCodex();
     expect(countDefeatedBosses(codex)).toBe(0);
     expect(computeCodexBonuses(codex)).toEqual({
       startSynergyBonus: 0,
       startShieldBonus: 0,
+      startMaxHpBonus: 0,
       startEnergyBonus: 0,
       dualMastered: false,
     });
@@ -173,18 +176,23 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(state.player.synergy).toBe(25);
     expect(state.newBossUnlocks.length).toBe(0);
 
-    // 再记录 MK-V 解锁：双 Boss 制霸后开局协同 +15、护盾 +1、双猫能量 +15
+    // 再记录 MK-V 解锁（2/3 尚未三冠制霸）
     expect(recordBossDefeat(state.bossCodex, 'boss_robovac', 5)).toBe(true);
-    expect(recordBossDefeat(state.bossCodex, 'boss_robovac', 15)).toBe(false);
+    expect(recordBossDefeat(state.bossCodex, 'boss_robovac', 20)).toBe(false);
     expect(state.bossCodex.boss_robovac.kills).toBe(2);
     expect(state.bossCodex.boss_robovac.firstWave).toBe(5);
+    expect(computeCodexBonuses(state.bossCodex).dualMastered).toBe(false);
 
+    // 解锁第三位机械狗王 K-9：三 Boss 制霸后协同 +15、护盾 +1、双猫最大生命 +16、双猫能量 +15
+    expect(recordBossDefeat(state.bossCodex, 'boss_mecha_hound', 15)).toBe(true);
     const normalized = normalizeBossCodex(state.bossCodex);
-    expect(countDefeatedBosses(normalized)).toBe(2);
+    expect(countDefeatedBosses(normalized)).toBe(3);
     startNewGame(state, 'chuyi');
     expect(state.player.shieldCharges).toBe(1);
     expect(state.player.synergy).toBe(40);
     expect(state.player.roster.haru.energy).toBe(50);
     expect(state.player.roster.chuyi.energy).toBe(50);
+    expect(state.player.roster.haru.maxHp).toBe(130 + 16);
+    expect(state.player.roster.chuyi.maxHp).toBe(96 + 16);
   });
 });

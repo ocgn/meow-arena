@@ -151,6 +151,7 @@ export const ENEMY_TEMPLATES: Record<
   elite_yarn: { radius: 12, hp: 112, speed: 46, damage: 15, score: 420, isElite: true, isBoss: false },
   boss_robovac: { radius: 22, hp: 560, speed: 30, damage: 18, score: 1500, isElite: true, isBoss: true },
   boss_vacuum_golem: { radius: 23, hp: 620, speed: 27, damage: 17, score: 1800, isElite: true, isBoss: true },
+  boss_mecha_hound: { radius: 23, hp: 650, speed: 35, damage: 18, score: 2100, isElite: true, isBoss: true },
 };
 
 /** 单波次缩放后的敌人属性快照（模拟层与回归测试共用单源真理） */
@@ -189,7 +190,7 @@ export function computeEnemyWaveStats(kind: EnemyKind, wave: number): EnemyWaveS
     const damageScale = Math.min(1.42, 1 + (bossTier - 1) * 0.12);
     const speedScale = 1 + Math.min(0.24, (bossTier - 1) * 0.06);
     const scoreScale = 1 + (bossTier - 1) * 0.25;
-    const baseOrb = kind === 'boss_vacuum_golem' ? 10 : 11;
+    const baseOrb = kind === 'boss_robovac' ? 11 : 10;
     return {
       maxHp: Math.round(tpl.hp * hpScale),
       speed: tpl.speed * speedScale,
@@ -239,9 +240,11 @@ export function buildWaveQueue(wave: number): EnemyKind[] {
     return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
   }
   if (safeWave % 5 === 0) {
-    // 每 5 波交替派驻大体型多阶段 Boss：第 5/15...波 MK-V，第 10/20...波 雷霆吸尘器魔像 G-IX
+    // 每 5 波三位多阶段 Boss 轮换压轴：W5/20… MK-V、W10/25… G-IX、W15/30… 机械狗王 K-9
     const bossTier = Math.max(1, Math.floor(safeWave / 5));
-    const bossKind: EnemyKind = bossTier % 2 === 1 ? 'boss_robovac' : 'boss_vacuum_golem';
+    const slot = (bossTier - 1) % 3;
+    const bossKind: EnemyKind =
+      slot === 0 ? 'boss_robovac' : slot === 1 ? 'boss_vacuum_golem' : 'boss_mecha_hound';
     queue.push('mouse', 'yarn', bossKind);
     // 第 10/15 波配 1 名精英护卫，第 20 波起升为双精英护卫（各类最多 1 只）
     const escortElites = bossTier >= 4 ? 2 : bossTier >= 2 ? 1 : 0;
