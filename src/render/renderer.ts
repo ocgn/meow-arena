@@ -62,6 +62,7 @@ import {
 } from '../game/settings';
 import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { getDuoUltVariantDef, resolveDuoUltVariant } from '../game/duo-ult';
+import type { MoveFrameSpec } from '../game/move-encyclopedia';
 import { buildArenaBackground } from './arena-cache';
 import { getSpriteAccessoryPlacements } from './accessory-anchors';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
@@ -430,7 +431,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.38',
+      versionLabel: 'v0.39',
     });
   }
 
@@ -441,7 +442,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.38',
+      versionLabel: 'v0.39',
     });
   }
 
@@ -451,8 +452,289 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.38',
+      versionLabel: 'v0.39',
     });
+  }
+
+  /**
+   * 渲染「喵星档案 → 招式百科」单帧像素动作剧场（112×64 原生像素，CSS 2× 整数放大）
+   * - 同步当前装备的双猫皮肤与三槽叠戴配饰；
+   * - 支持单猫招式特效（闪避残影 / 聚气光环 / 冲击星芒 / 声浪）与双猫合体阵法同屏预览。
+   */
+  public renderMovePreview(
+    canvas: HTMLCanvasElement,
+    opts: {
+      catId: CatId;
+      frame: MoveFrameSpec;
+      isDuo?: boolean;
+      haruSkin: string;
+      chuyiSkin: string;
+      haruAcc?: EquippedAccessories | null;
+      chuyiAcc?: EquippedAccessories | null;
+    },
+  ): void {
+    const w = 112;
+    const h = 64;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+
+    const haruAcc = opts.haruAcc ?? { head: null, neck: null, face: null };
+    const chuyiAcc = opts.chuyiAcc ?? { head: null, neck: null, face: null };
+
+    // 1. 复古暖木道场底墙与拼花地板（深暖低饱和对比，突出银猫与金猫）
+    ctx.fillStyle = '#241B19';
+    ctx.fillRect(0, 0, w, 20);
+    ctx.fillStyle = '#332520';
+    ctx.fillRect(0, 18, w, 3);
+    ctx.fillStyle = '#4B3629';
+    ctx.fillRect(0, 21, w, 1);
+
+    const tileA = opts.frame.fx === 'duo_comet' ? '#2A3342' : opts.frame.fx === 'duo_roar' ? '#3D2E20' : '#3C2D23';
+    const tileB = opts.frame.fx === 'duo_comet' ? '#242C3A' : opts.frame.fx === 'duo_roar' ? '#35271B' : '#34261D';
+    for (let ty = 22; ty < h; ty += 12) {
+      for (let tx = 0; tx < w; tx += 16) {
+        const checker = (Math.floor(tx / 16) + Math.floor(ty / 12)) % 2 === 0;
+        ctx.fillStyle = checker ? tileA : tileB;
+        ctx.fillRect(tx, ty, 16, 12);
+      }
+    }
+    // 柔和聚光舞台圆垫
+    ctx.fillStyle =
+      opts.frame.fx === 'duo_comet'
+        ? 'rgba(130, 214, 255, 0.14)'
+        : opts.frame.fx === 'duo_roar'
+          ? 'rgba(255, 212, 92, 0.16)'
+          : 'rgba(240, 201, 117, 0.10)';
+    ctx.beginPath();
+    ctx.ellipse(56, 48, opts.isDuo ? 44 : 28, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 局部绘制椭圆像素阴影
+    const drawLocalShadow = (cx: number, cy: number, rx: number, ry: number): void => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 12, 10, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 局部绘制单色剪影残影
+    const drawLocalTinted = (
+      img: CanvasImageSource,
+      sx: number,
+      sy: number,
+      dx: number,
+      dy: number,
+      flipX: boolean,
+      color: string,
+    ): void => {
+      const tctx = this.tintCtx;
+      tctx.globalCompositeOperation = 'source-over';
+      tctx.clearRect(0, 0, 48, 48);
+      tctx.drawImage(img, sx, sy, 48, 48, 0, 0, 48, 48);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle = color;
+      tctx.fillRect(0, 0, 48, 48);
+      if (flipX) {
+        ctx.save();
+        ctx.translate(dx + 48, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(this.tintCanvas, 0, 0, 48, 48, 0, 0, 48, 48);
+        ctx.restore();
+      } else {
+        ctx.drawImage(this.tintCanvas, 0, 0, 48, 48, dx, dy, 48, 48);
+      }
+    };
+
+    // 辅助内部绘制：直接按指定 (row, col) 绘制单帧猫咪与三槽配饰
+    const drawExactCat = (
+      cid: CatId,
+      cx: number,
+      cy: number,
+      facing: 1 | -1,
+      row: number,
+      col: number,
+      alpha = 1,
+      tintColor?: string,
+    ): void => {
+      const baseSheet = cid === 'haru' ? this.assets.haruSheet : this.assets.chuyiSheet;
+      const skinId = cid === 'haru' ? opts.haruSkin : opts.chuyiSkin;
+      const equippedAcc = cid === 'haru' ? haruAcc : chuyiAcc;
+      const sheet = this.skinCache.getSheet(cid, skinId, baseSheet);
+      const sx = col * 48;
+      const sy = row * 48;
+      const dx = Math.round(cx - 24);
+      const dy = Math.round(cy - 40);
+      const placements = !tintColor ? getSpriteAccessoryPlacements(cid, row, col, equippedAcc) : [];
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (tintColor) {
+        drawLocalTinted(sheet, sx, sy, dx, dy, facing === -1, tintColor);
+      } else if (facing === -1) {
+        ctx.translate(dx + 48, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sheet, sx, sy, 48, 48, 0, 0, 48, 48);
+        for (const acc of placements) {
+          ctx.drawImage(this.assets.accessoriesSheet, acc.iconIndex * 16, 0, 16, 16, acc.dx, acc.dy, 16, 16);
+        }
+      } else {
+        ctx.drawImage(sheet, sx, sy, 48, 48, dx, dy, 48, 48);
+        for (const acc of placements) {
+          ctx.drawImage(
+            this.assets.accessoriesSheet,
+            acc.iconIndex * 16,
+            0,
+            16,
+            16,
+            dx + acc.dx,
+            dy + acc.dy,
+            16,
+            16,
+          );
+        }
+      }
+      ctx.restore();
+    };
+
+    const fx = opts.frame.fx ?? 'none';
+
+    // 2. 地面特效层（合体阵法 / 聚气环）
+    if (fx === 'duo_comet') {
+      // 冰蓝双层八角破甲符文阵
+      ctx.strokeStyle = '#18324E';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(56, 48, 42, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#AEEBFF';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(56, 48, 42, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#DCE8F7';
+      ctx.beginPath();
+      ctx.ellipse(56, 48, 26, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // 斜落银霜彗星拖尾
+      ctx.strokeStyle = '#B8F2FF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(22, 6);
+      ctx.lineTo(38, 22);
+      ctx.moveTo(76, 4);
+      ctx.lineTo(90, 18);
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(37, 21, 3, 3);
+      ctx.fillRect(89, 17, 3, 3);
+    } else if (fx === 'duo_roar') {
+      // 三层琥珀金海啸声浪扩散环
+      const radii: Array<[number, number, string]> = [
+        [46, 12, '#FF9E44'],
+        [34, 9, '#FFE066'],
+        [22, 6, '#FFF5C2'],
+      ];
+      for (const [rx, ry, col] of radii) {
+        ctx.strokeStyle = '#3B1E0E';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(56, 48, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(56, 48, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (fx === 'charge_glow') {
+      const ringCol = opts.catId === 'haru' ? '#9CEBFF' : '#FFE082';
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(56, 48, 22, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 3. 角色精灵渲染
+    if (opts.isDuo) {
+      const partnerId: CatId = opts.catId === 'haru' ? 'chuyi' : 'haru';
+      const pRow = opts.frame.partnerRow ?? opts.frame.row;
+      const pCol = opts.frame.partnerCol ?? opts.frame.col;
+      const leadIsLeft = opts.catId === 'haru';
+      const leftId: CatId = leadIsLeft ? opts.catId : partnerId;
+      const rightId: CatId = leadIsLeft ? partnerId : opts.catId;
+      const leftRow = leadIsLeft ? opts.frame.row : pRow;
+      const leftCol = leadIsLeft ? opts.frame.col : pCol;
+      const rightRow = leadIsLeft ? pRow : opts.frame.row;
+      const rightCol = leadIsLeft ? pCol : opts.frame.col;
+      const leftX = 31;
+      const rightX = 81;
+
+      // 先绘双猫后方共鸣光带，避免遮挡猫咪面容、黑爪垫与配饰
+      ctx.strokeStyle = fx === 'duo_comet' ? 'rgba(174, 235, 255, 0.72)' : 'rgba(255, 224, 102, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(leftX, 34);
+      ctx.lineTo(rightX, 34);
+      ctx.stroke();
+
+      drawLocalShadow(leftX, 51, 12, 4);
+      drawLocalShadow(rightX, 51, 12, 4);
+      drawExactCat(leftId, leftX, 48, 1, leftRow, leftCol, 1);
+      drawExactCat(rightId, rightX, 48, -1, rightRow, rightCol, 1);
+    } else {
+      drawLocalShadow(56, 51, 13, 5);
+      // 闪避残影拖尾
+      if (fx === 'dodge_trail') {
+        const tint = opts.catId === 'haru' ? '#AEEBFF' : '#FFE082';
+        drawExactCat(opts.catId, 34, 48, 1, opts.frame.row, opts.frame.col, 0.28, tint);
+        drawExactCat(opts.catId, 44, 48, 1, opts.frame.row, opts.frame.col, 0.5, tint);
+      }
+      drawExactCat(opts.catId, 56, 48, 1, opts.frame.row, opts.frame.col, 1);
+    }
+
+    // 4. 前景冲击/声浪像素星芒
+    if (fx === 'impact') {
+      const starCol = opts.catId === 'haru' ? '#E4F7FF' : '#FFF1B8';
+      ctx.fillStyle = starCol;
+      ctx.fillRect(79, 26, 2, 10);
+      ctx.fillRect(75, 30, 10, 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(79, 30, 2, 2);
+      ctx.fillRect(85, 22, 2, 2);
+      ctx.fillRect(73, 38, 2, 2);
+    } else if (fx === 'roar') {
+      ctx.strokeStyle = '#FF9E44';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(72, 32, 10, -0.75, 0.75);
+      ctx.stroke();
+      ctx.strokeStyle = '#FFF0A8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(72, 32, 17, -0.8, 0.8);
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(86, 24, 2, 2);
+      ctx.fillRect(92, 31, 2, 2);
+    } else if (fx === 'charge_glow') {
+      const sparkCol = opts.catId === 'haru' ? '#C2F4FF' : '#FFF3A8';
+      ctx.fillStyle = sparkCol;
+      ctx.fillRect(36, 22, 2, 2);
+      ctx.fillRect(74, 18, 2, 2);
+      ctx.fillRect(76, 36, 2, 2);
+      ctx.fillRect(38, 39, 2, 2);
+    }
+
+    // 细边框装饰
+    ctx.strokeStyle = opts.frame.keyFrame ? '#FFE066' : '#634A38';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
   }
 
   /** 绘制单帧完整画面 */

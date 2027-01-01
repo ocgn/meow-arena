@@ -15,6 +15,16 @@ import {
 import { CAT_CONFIGS } from '../game/characters';
 import { getDuoUltVariantDef, resolveDuoUltVariant } from '../game/duo-ult';
 import {
+  BOSS_WEAKNESS_DEFS,
+  BOSS_WEAKNESS_ORDER,
+  formatCatQuickStats,
+  getCatMoves,
+  getMoveById,
+  type MoveEntryId,
+  type MoveFrameSpec,
+  resolveMoveFrameAtTime,
+} from '../game/move-encyclopedia';
+import {
   getSkitCurrentLine,
   getSkitDomSignature,
   getSkitVisibleText,
@@ -166,7 +176,7 @@ import {
   getUpgradesSheetUrl,
 } from '../render/assets';
 
-export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest' | 'wardrobe' | 'toybox';
+export type ArchiveTab = 'boss' | 'enemy' | 'moves' | 'ach' | 'history' | 'nest' | 'wardrobe' | 'toybox';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -223,6 +233,18 @@ export interface OverlayCallbacks {
     skinId: string,
     accessories?: EquippedAccessories | null,
   ) => string;
+  renderMovePreview: (
+    canvas: HTMLCanvasElement,
+    opts: {
+      catId: CatId;
+      frame: MoveFrameSpec;
+      isDuo?: boolean;
+      haruSkin: string;
+      chuyiSkin: string;
+      haruAcc?: EquippedAccessories | null;
+      chuyiAcc?: EquippedAccessories | null;
+    },
+  ) => void;
 }
 
 /** 渲染 5 格像素属性条 */
@@ -394,6 +416,13 @@ export class UiOverlay {
   private settingsNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private archiveOpen = false;
   private archiveTab: ArchiveTab = 'boss';
+  private movesCat: CatId = 'haru';
+  private movesSelectedId: MoveEntryId = 'combo_1_2';
+  private movesPlaying = true;
+  private movesElapsedMs = 0;
+  private movesLastTickTs = 0;
+  private movesFrameIndex = 0;
+  private movesTimerId: number | null = null;
   private wardrobeCat: CatId = 'haru';
   private exportNotice = '';
   private exportNoticeKind: 'ok' | 'warn' | '' = '';
@@ -644,7 +673,91 @@ export class UiOverlay {
           this.archiveTab = tab;
           this.exportNotice = '';
           this.exportNoticeKind = '';
+          if (tab !== 'moves') {
+            this.stopMovesTimer();
+          } else {
+            this.movesElapsedMs = 0;
+            this.movesFrameIndex = 0;
+            this.movesPlaying = true;
+          }
           this.lastKey = '';
+        }
+        return;
+      }
+
+      const jumpBtn = target.closest<HTMLElement>('[data-archive-jump]');
+      if (jumpBtn) {
+        const targetTab = jumpBtn.dataset.archiveJump as ArchiveTab;
+        if (targetTab) {
+          this.archiveTab = targetTab;
+          if (targetTab === 'moves') {
+            this.movesElapsedMs = 0;
+            this.movesFrameIndex = 0;
+            this.movesPlaying = true;
+          }
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const movesCatBtn = target.closest<HTMLElement>('[data-moves-cat]');
+      if (movesCatBtn) {
+        const nextCat = movesCatBtn.dataset.movesCat as CatId;
+        if ((nextCat === 'haru' || nextCat === 'chuyi') && nextCat !== this.movesCat) {
+          this.movesCat = nextCat;
+          this.movesElapsedMs = 0;
+          this.movesFrameIndex = 0;
+          this.movesPlaying = true;
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const moveItemBtn = target.closest<HTMLElement>('[data-moves-id]');
+      if (moveItemBtn) {
+        const nextId = moveItemBtn.dataset.movesId as MoveEntryId;
+        if (nextId && nextId !== this.movesSelectedId) {
+          this.movesSelectedId = nextId;
+          this.movesElapsedMs = 0;
+          this.movesFrameIndex = 0;
+          this.movesPlaying = true;
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const moveFrameBtn = target.closest<HTMLElement>('[data-moves-frame]');
+      if (moveFrameBtn) {
+        const idx = Number(moveFrameBtn.dataset.movesFrame);
+        const move = getMoveById(this.movesCat, this.movesSelectedId);
+        if (Number.isFinite(idx) && idx >= 0 && idx < move.frames.length) {
+          this.movesPlaying = false;
+          this.movesFrameIndex = idx;
+          let sum = 0;
+          for (let i = 0; i < idx; i++) sum += move.frames[i].durationMs;
+          this.movesElapsedMs = sum;
+          this.refreshMovesFrameDom(this.latestStateRef);
+        }
+        return;
+      }
+
+      const movesActionBtn = target.closest<HTMLElement>('[data-moves-action]');
+      if (movesActionBtn) {
+        const act = movesActionBtn.dataset.movesAction;
+        const move = getMoveById(this.movesCat, this.movesSelectedId);
+        if (act === 'toggle-play') {
+          this.movesPlaying = !this.movesPlaying;
+          this.movesLastTickTs = performance.now();
+          this.refreshMovesFrameDom(this.latestStateRef);
+        } else if (act === 'prev-frame' || act === 'next-frame') {
+          this.movesPlaying = false;
+          const total = move.frames.length;
+          const delta = act === 'prev-frame' ? -1 : 1;
+          this.movesFrameIndex = (this.movesFrameIndex + delta + total) % total;
+          let sum = 0;
+          for (let i = 0; i < this.movesFrameIndex; i++) sum += move.frames[i].durationMs;
+          this.movesElapsedMs = sum;
+          this.refreshMovesFrameDom(this.latestStateRef);
         }
         return;
       }
@@ -791,6 +904,7 @@ export class UiOverlay {
         this.lastKey = '';
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
+        this.stopMovesTimer();
         this.lastKey = '';
       } else if (action === 'cycle-touch-modal') {
         this.touchMode = this.callbacks.onCycleTouchMode();
@@ -2004,8 +2118,235 @@ export class UiOverlay {
     return `
       <div class="codex-list">${cardsHtml}</div>
       <div class="codex-mastery ${codexBonus.dualMastered ? 'active' : ''}">
-        <strong>${DUAL_BOSS_REWARD_NAME}（${unlockedCount}/${BOSS_CODEX_ORDER.length}）</strong>：${DUAL_BOSS_REWARD_DESC}
-        <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
+        <span class="codex-mastery-text"><strong>${DUAL_BOSS_REWARD_NAME}（${unlockedCount}/${BOSS_CODEX_ORDER.length}）</strong>：${DUAL_BOSS_REWARD_DESC}</span>
+        <span class="codex-mastery-right">
+          <button type="button" class="codex-jump-moves-btn" data-archive-jump="moves">招式与弱点 →</button>
+          <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
+        </span>
+      </div>
+    `;
+  }
+
+  /** 启动招式百科轻量帧预览定时器（每 60ms 步进，仅刷新预览画布与帧指示器） */
+  private ensureMovesTimer(): void {
+    if (this.movesTimerId !== null) return;
+    this.movesLastTickTs = performance.now();
+    this.movesTimerId = window.setInterval(() => {
+      if (!this.archiveOpen || this.archiveTab !== 'moves' || !this.latestStateRef || this.latestStateRef.phase !== 'title') {
+        this.stopMovesTimer();
+        return;
+      }
+      if (!this.movesPlaying) {
+        this.movesLastTickTs = performance.now();
+        return;
+      }
+      const now = performance.now();
+      const dt = Math.min(180, Math.max(0, now - this.movesLastTickTs));
+      this.movesLastTickTs = now;
+      this.movesElapsedMs += dt;
+      const move = getMoveById(this.movesCat, this.movesSelectedId);
+      const { index } = resolveMoveFrameAtTime(move, this.movesElapsedMs);
+      if (index !== this.movesFrameIndex) {
+        this.movesFrameIndex = index;
+        this.refreshMovesFrameDom(this.latestStateRef);
+      }
+    }, 60);
+  }
+
+  /** 停止招式百科预览定时器，确保非当前页签零后台开销 */
+  private stopMovesTimer(): void {
+    if (this.movesTimerId !== null) {
+      window.clearInterval(this.movesTimerId);
+      this.movesTimerId = null;
+    }
+  }
+
+  /** 增量刷新招式百科画布当前帧、胶片条高亮与播放控制文案（不重绘整页 DOM） */
+  private refreshMovesFrameDom(state: GameState | null): void {
+    if (!state) return;
+    const move = getMoveById(this.movesCat, this.movesSelectedId);
+    const frameIdx = Math.min(move.frames.length - 1, Math.max(0, this.movesFrameIndex));
+    const frame = move.frames[frameIdx];
+
+    const canvas = this.phaseSlot.querySelector<HTMLCanvasElement>('.moves-preview-canvas');
+    if (canvas) {
+      this.callbacks.renderMovePreview(canvas, {
+        catId: this.movesCat,
+        frame,
+        isDuo: move.isDuo,
+        haruSkin: state.meta.equippedHaruSkin,
+        chuyiSkin: state.meta.equippedChuyiSkin,
+        haruAcc: state.meta.equippedHaruAccessories,
+        chuyiAcc: state.meta.equippedChuyiAccessories,
+      });
+    }
+
+    const labelEl = this.phaseSlot.querySelector<HTMLElement>('[data-moves-frame-label]');
+    if (labelEl) {
+      labelEl.textContent = `帧 ${frameIdx + 1}/${move.frames.length} · ${frame.label}${frame.keyFrame ? ' ★' : ''}`;
+    }
+
+    const playBtn = this.phaseSlot.querySelector<HTMLButtonElement>('[data-moves-action="toggle-play"]');
+    if (playBtn) {
+      playBtn.textContent = this.movesPlaying ? '⏸ 暂停' : '▶ 播放';
+      playBtn.classList.toggle('paused', !this.movesPlaying);
+    }
+
+    this.phaseSlot.querySelectorAll<HTMLElement>('[data-moves-frame]').forEach((el) => {
+      const i = Number(el.dataset.movesFrame);
+      el.classList.toggle('active', i === frameIdx);
+    });
+  }
+
+  /** 渲染「招式百科」分页内容（双猫实时帧预览 + 四大 Boss 弱点速查） */
+  private renderMovesTab(state: GameState): string {
+    const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
+      'haru',
+      state.meta.equippedHaruSkin,
+      state.meta.equippedHaruAccessories,
+    );
+    const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl(
+      'chuyi',
+      state.meta.equippedChuyiSkin,
+      state.meta.equippedChuyiAccessories,
+    );
+    const catCfg = CAT_CONFIGS[this.movesCat];
+    const moves = getCatMoves(this.movesCat);
+    const activeMove = getMoveById(this.movesCat, this.movesSelectedId);
+    const safeIdx = Math.min(activeMove.frames.length - 1, Math.max(0, this.movesFrameIndex));
+    const curFrame = activeMove.frames[safeIdx];
+
+    const moveListHtml = moves
+      .map((m) => {
+        const active = m.id === activeMove.id;
+        return `
+          <button
+            type="button"
+            class="moves-list-item ${active ? 'active' : ''}"
+            data-moves-id="${m.id}"
+            style="${active ? `border-color:${m.accentColor};` : ''}"
+          >
+            <div class="moves-item-top">
+              <strong style="color:${active ? m.accentColor : '#EFE4D2'}">${m.name}</strong>
+              <span class="moves-item-tag">${m.tag}</span>
+            </div>
+            <div class="moves-item-sub">
+              <span>${m.keyHint}</span>
+              <em>${m.damageText}</em>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const chipsHtml = activeMove.chips
+      .map((c) => `<span class="moves-stat-chip">${c}</span>`)
+      .join('');
+
+    const frameStripHtml = activeMove.frames
+      .map(
+        (f, idx) => `
+          <button
+            type="button"
+            class="moves-frame-chip ${idx === safeIdx ? 'active' : ''} ${f.keyFrame ? 'key' : ''}"
+            data-moves-frame="${idx}"
+            title="跳至帧 ${idx + 1}：${f.label}（${f.durationMs}ms）"
+          >
+            <span class="moves-frame-num">#${idx + 1}</span>
+            <span class="moves-frame-txt">${f.label}${f.keyFrame ? '★' : ''}</span>
+          </button>
+        `,
+      )
+      .join('');
+
+    const tacticNames: Record<'guard' | 'assault' | 'kite', string> = {
+      guard: '护主',
+      assault: '突袭',
+      kite: '风筝',
+    };
+
+    const bossCardsHtml = BOSS_WEAKNESS_ORDER.map((bid) => {
+      const def = BOSS_CODEX_DEFS[bid];
+      const wk = BOSS_WEAKNESS_DEFS[bid];
+      const entry = state.bossCodex[bid];
+      const unlocked = entry.defeated;
+      const catTag = wk.recommendedCat === 'haru' ? 'Haru' : 'Chuyi';
+      const duoTag = wk.recommendedDuo === 'haru_comet' ? '破甲阵' : '狮吼潮';
+      const tipBody = unlocked
+        ? `<div class="moves-wk-line">${wk.weaknessTips[0]}</div>
+           <div class="moves-wk-punish"><b>破绽：</b>${wk.punishWindow}</div>`
+        : `<div class="moves-wk-line">${wk.basicTip}</div>
+           <div class="moves-wk-punish locked">击败 ${def.codeName} 解锁完整弱点解析</div>`;
+      return `
+        <div class="moves-boss-card ${unlocked ? 'unlocked' : 'locked'}" style="border-color:${unlocked ? def.accentColor : '#534137'}">
+          <div class="moves-boss-head">
+            <img src="${getBossIconUrl(def.iconFile)}" width="20" height="20" alt="${def.codeName}" class="moves-boss-icon ${unlocked ? '' : 'silhouette'}" />
+            <div class="moves-boss-titles">
+              <strong style="color:${unlocked ? def.accentColor : '#B4A290'}">${def.codeName} · ${wk.firstWaveTag}</strong>
+              <span class="moves-boss-rec">${catTag} · ${duoTag} · ${tacticNames[wk.recommendedTactic]}</span>
+            </div>
+          </div>
+          <div class="moves-wk-headline">${unlocked ? wk.headline : `警戒：${wk.dangerMove}`}</div>
+          ${tipBody}
+          <div class="moves-wk-p2">${wk.phase2Tip}</div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="moves-topbar">
+        <div class="moves-cat-switch">
+          <button type="button" class="moves-cat-btn cat-haru ${this.movesCat === 'haru' ? 'active' : ''}" data-moves-cat="haru">
+            <img src="${haruPortUrl}" width="20" height="20" alt="Haru" class="moves-cat-port" />
+            <span>Haru · 银霜重爪</span>
+          </button>
+          <button type="button" class="moves-cat-btn cat-chuyi ${this.movesCat === 'chuyi' ? 'active' : ''}" data-moves-cat="chuyi">
+            <img src="${chuyiPortUrl}" width="20" height="20" alt="Chuyi" class="moves-cat-port" />
+            <span>Chuyi · 金鬃迅影</span>
+          </button>
+        </div>
+        <div class="moves-quick-stats">${catCfg.subtitle} · ${formatCatQuickStats(this.movesCat)}</div>
+      </div>
+
+      <div class="moves-main-grid">
+        <div class="moves-list-col" role="listbox" aria-label="招式列表">${moveListHtml}</div>
+        <div class="moves-stage-card" style="border-color:${activeMove.accentColor}">
+          <div class="moves-stage-head">
+            <div class="moves-stage-title">
+              <strong style="color:${activeMove.accentColor}">${activeMove.name}</strong>
+              <span class="moves-key-badge">${activeMove.keyHint}</span>
+              <span class="moves-dmg-pill">${activeMove.damageText}</span>
+            </div>
+            <div class="moves-ctrl-group">
+              <button type="button" class="moves-ctrl-btn" data-moves-action="prev-frame" title="上一帧">◀</button>
+              <button type="button" class="moves-ctrl-btn play ${this.movesPlaying ? '' : 'paused'}" data-moves-action="toggle-play">${this.movesPlaying ? '⏸ 暂停' : '▶ 播放'}</button>
+              <button type="button" class="moves-ctrl-btn" data-moves-action="next-frame" title="下一帧">▶</button>
+            </div>
+          </div>
+
+          <div class="moves-stage-body">
+            <div class="moves-canvas-wrap">
+              <canvas class="moves-preview-canvas" width="112" height="64" aria-label="${activeMove.name} 像素动作帧预览"></canvas>
+              <div class="moves-frame-label" data-moves-frame-label>帧 ${safeIdx + 1}/${activeMove.frames.length} · ${curFrame.label}${curFrame.keyFrame ? ' ★' : ''}</div>
+            </div>
+            <div class="moves-detail-col">
+              <div class="moves-summary-text">${activeMove.summary}</div>
+              <div class="moves-rhythm-text"><b>节奏：</b>${activeMove.rhythmTip}</div>
+              <div class="moves-chips-row">${chipsHtml}</div>
+              <div class="moves-skin-note">已实时同步当前换肤与三槽配饰（带 ★ 为关键爆发帧）</div>
+            </div>
+          </div>
+
+          <div class="moves-frame-strip">${frameStripHtml}</div>
+        </div>
+      </div>
+
+      <div class="moves-boss-section">
+        <div class="moves-boss-sec-title">
+          <strong>四大 Boss 弱点与克制速查</strong>
+          <span>推荐主控猫 / 合体变体 / AI 战术（击败对应 Boss 解锁完整破绽解析）</span>
+        </div>
+        <div class="moves-boss-grid">${bossCardsHtml}</div>
       </div>
     `;
   }
@@ -2639,6 +2980,8 @@ export class UiOverlay {
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
+            this.movesCat,
+            this.movesSelectedId,
             this.wardrobeCat,
             this.exportNotice,
             this.touchMode,
@@ -2683,6 +3026,9 @@ export class UiOverlay {
     this.lastKey = key;
     this.lastSkitDomSig = '';
 
+    if (state.phase !== 'title') {
+      this.stopMovesTimer();
+    }
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
       const bossCount = countDefeatedBosses(state.bossCodex);
@@ -2697,22 +3043,24 @@ export class UiOverlay {
             ? this.renderBossTab(state)
             : this.archiveTab === 'enemy'
               ? this.renderEnemyTab(state)
-              : this.archiveTab === 'ach'
-                ? this.renderAchievementsTab(state)
-                : this.archiveTab === 'history'
-                  ? this.renderHistoryTab(state)
-                  : this.archiveTab === 'wardrobe'
-                    ? this.renderWardrobeTab(state)
-                    : this.archiveTab === 'toybox'
-                      ? this.renderToyboxTab(state)
-                      : this.renderNestTab(state);
+              : this.archiveTab === 'moves'
+                ? this.renderMovesTab(state)
+                : this.archiveTab === 'ach'
+                  ? this.renderAchievementsTab(state)
+                  : this.archiveTab === 'history'
+                    ? this.renderHistoryTab(state)
+                    : this.archiveTab === 'wardrobe'
+                      ? this.renderWardrobeTab(state)
+                      : this.archiveTab === 'toybox'
+                        ? this.renderToyboxTab(state)
+                        : this.renderNestTab(state);
 
         this.phaseSlot.innerHTML = `
           <div class="panel archive-panel">
             <div class="archive-top-header">
               <div class="archive-heading">
                 <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
-                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 小窝 · 配饰 · 玩具箱</h2>
+                <h2 class="modal-title archive-title">图鉴 · 招式 · 成就 · 战绩 · 小窝 · 配饰 · 玩具箱</h2>
               </div>
               <div class="can-wallet" title="累计可用局外猫罐头">
                 ${renderCanIconHtml(18)}
@@ -2726,6 +3074,9 @@ export class UiOverlay {
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'enemy' ? 'active' : ''}" data-archive-tab="enemy">
                 敌人 (${enemyCount}/${ENEMY_CODEX_ORDER.length})
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'moves' ? 'active' : ''}" data-archive-tab="moves">
+                招式百科
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'ach' ? 'active' : ''}" data-archive-tab="ach">
                 成就 (${achCount}/${ACHIEVEMENT_ORDER.length})
@@ -2749,8 +3100,15 @@ export class UiOverlay {
             </div>
           </div>
         `;
+        if (this.archiveTab === 'moves') {
+          this.refreshMovesFrameDom(state);
+          this.ensureMovesTimer();
+        } else {
+          this.stopMovesTimer();
+        }
         return;
       }
+      this.stopMovesTimer();
 
       const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
         'haru',
@@ -2893,7 +3251,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.38</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.39</div>
               <button
                 type="button"
                 class="title-rank-pill"

@@ -806,6 +806,9 @@ async function bootstrap(): Promise<void> {
         skinId: string,
         accessories?: EquippedAccessories | null,
       ) => renderer.getPortraitUrlForSkin(catId, skinId, accessories),
+      renderMovePreview: (canvas, opts) => {
+        renderer.renderMovePreview(canvas, opts);
+      },
     },
     audio.getSettings(),
     accessibility,

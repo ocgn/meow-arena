@@ -2,6 +2,22 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 07:47（北京时间）· v0.39.0 「喵星图鉴 · 招式百科」分页（双猫实时帧预览 + 四大 Boss 弱点速查）
+
+- **本次目标**：推进阶段十一第三项——在「喵星档案」新增第 8 枚单行页签 **「招式百科」**，提供 **Haru & Chuyi 各 6 招实时像素动作帧剧场**（轻重二连、三段终结、两段蓄力、完美闪避反击子弹时间、专属大招、主导合体技双猫同屏变体）与 **四大 Boss 弱点与克制速查四列卡片**，并打通 Boss 图鉴直达跳转。
+- **核心纯逻辑模块与单源真理**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/move-encyclopedia.ts`](src/game/move-encyclopedia.ts)：全部伤害、射程、时长、无敌帧、蓄力门槛、完美闪避子弹时间与合体技数值直接引用 [`characters.ts`](src/game/characters.ts)、[`duo-ult.ts`](src/game/duo-ult.ts) 与 [`codex.ts`](src/game/codex.ts) 常量，杜绝文案与实战漂移；
+  - 导出 `MOVE_ENTRY_ORDER`、`CAT_MOVE_ENCYCLOPEDIA`（双猫各 6 招，覆盖主/副猫帧索引与 `fx` 特效提示）、`BOSS_WEAKNESS_DEFS`（严格对应四大 Boss 真实招式长度 `138px`/`134px`/`152px`/`186px`、推荐主控猫 / 合体变体 / AI 战术、破绽窗口与 `50%` 二阶段预警）、`getCatMoves`、`getMoveById`、`getMoveTotalDurationMs`、`resolveMoveFrameAtTime`（循环回绕与负数容错）及 `formatCatQuickStats`。
+- **像素渲染剧场与界面精雕亮点**：
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增零副作用方法 `renderMovePreview`：原生绘制 `112×64` 复古拼花木道场舞台（CSS 严格 `2×` 整数放大至 `224×128` 零模糊），实时同步双猫当前装备皮肤与三槽叠戴配饰（Chuyi 狮吼帧自动下移避嘴），并按动作叠绘闪避着色残影、聚气像素环、冲击十字星芒、弧形声浪及合体双猫分立阵法（冰蓝双层八角破甲阵 / 三层琥珀金海啸声浪）；
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/main.ts`](src/main.ts) 与 [`src/styles.css`](src/styles.css) 接入第 8 页签 **`招式百科`** 与轻量 `60ms` 帧定时器（仅在打开招式百科时激活，切换页签/关闭/开战自动清理；增量刷新画布与帧胶片条不重建整页 DOM），支持播放/暂停、逐帧 `◀`/`▶` 步进、底部 4 格胶片帧点击跳转，并在 Boss 图鉴底部增加 **`招式与弱点 →`** 快捷跳转按钮；
+  - 全端版本标签（`package.json`、`overlay.ts`、`renderer.ts`、`compare-chart.ts`、`polaroid-card.ts`、`share-card.ts`）统一对齐至 **`v0.39`**。
+- **实机校验与二轮精雕**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.39`，`534 === 534`）、招式百科未解锁 Boss 态与全解锁+蓝霜皇冠/蝴蝶结铃铛配饰态、Haru 三段「双黑后爪蹬踢」帧 #3、Haru 合体「银霜彗星破甲阵」帧 #3、Chuyi 大招「狮鬃咆哮波」帧 #2（大哈欠避嘴）及 Chuyi 合体「金鬃万象狮吼潮」帧 #3 逐帧截图目检，控制台 **0 报错**；依据首轮目检完成 3 项精雕：① 紧凑微调内边距与卡片高度，将 `bodyH === bodyScrollH` 从 `475/492` 收至 **`452 === 452`（未解锁）与 `465 === 465`（已解锁）双双零纵向滚动条**，**8 枚页签严格单行齐平（`tabRows: 1`）**；② 拉开合体双猫间距至 `x=31`/`81` 并将共鸣光带置于角色后方，完整舒展皇冠、蝴蝶结、铃铛与黑爪垫轮廓；③ 微提说明小字至整数 `10px` 增强汉字清晰度。
+- **测试覆盖与校验**：新增 [`tests/move-encyclopedia.test.ts`](tests/move-encyclopedia.test.ts)（6 项测试，覆盖双猫 6 招完整性、全帧及副猫帧合法行列边界、单源真理数值校验、帧解析循环/边界/负数回绕、四大 Boss 弱点一一对应与推荐字段合法性、速览面板）；全套 **34 文件 / 180 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.39.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十一第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十一第四项（收官项）——新增第 5 位高阶多阶段 Boss 与对应全 10 种敌人图鉴及「五冠至尊」奖励体系，并规划阶段十二。
+
 ## 2027-01-02 06:48（北京时间）· v0.38.0 自定义挑战房专属紫晶纪念角标与「好友短码收藏夹」
 
 - **本次目标**：推进阶段十一第二项——上线 **自定义挑战房专属 4 枚紫晶外观纪念角标**（纯外观展示，0 猫罐头、不计入常规成就/榜单）与 **「好友短码收藏夹」**（最多本地保存 6 条常用沙盒短码，支持自定义备注名、一键载入、一键复战、内联重命名与删除）。
