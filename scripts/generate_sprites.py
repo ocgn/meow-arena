@@ -3295,8 +3295,8 @@ def build_upgrades_sheet() -> Image.Image:
 
 
 def build_achievements_sheet() -> Image.Image:
-    """生成 16 枚 16×16 成就徽章精细像素图标（256×16，统一选择性深色轮廓与 4 层明暗）。"""
-    sheet = Image.new("RGBA", (256, 16), (0, 0, 0, 0))
+    """生成 19 枚 16×16 成就徽章精细像素图标（304×16，统一选择性深色轮廓与 4 层明暗）。"""
+    sheet = Image.new("RGBA", (304, 16), (0, 0, 0, 0))
 
     # 0: first_paw 初展猫爪（圆润银白肉垫猫爪）
     ic0 = PixelCanvas(16, 16)
@@ -3565,9 +3565,154 @@ def build_achievements_sheet() -> Image.Image:
     ic15.set(10, 8, hex_rgba("#FFF6B8"))
     ic15.apply_outline(hex_rgba("#16302B"))
 
+    # 16: daily_dawn 每日破晓者（对称金橙晨曦半日升起 + 霞光天幕 + 蔚蓝海面金色倒影）
+    ic16 = PixelCanvas(16, 16)
+    # 圆润晨曦圆徽底盘（cx=7.5, cy=7.5）
+    for ry in range(2, 14):
+        dy = abs(ry - 7.5)
+        half = 5 if dy <= 2.5 else (4 if dy <= 3.5 else (3 if dy <= 4.5 else 2))
+        for rx in range(7 - half, 9 + half):
+            if ry <= 4:
+                col = "#2A3E6E"
+            elif ry <= 6:
+                col = "#664978"
+            elif ry <= 8:
+                col = "#CC6E5E"
+            elif ry == 9:
+                col = "#F09C56"
+            elif ry == 10:
+                col = "#2B74A3"
+            elif ry == 11:
+                col = "#1D547D"
+            else:
+                col = "#153C5E"
+            ic16.set(rx, ry, hex_rgba(col))
+    # 天幕微星与正中破晓晨光
+    ic16.set(4, 4, hex_rgba("#FFF5C8"))
+    ic16.set(11, 4, hex_rgba("#FFF5C8"))
+    ic16.set(7, 3, hex_rgba("#FFFFFF"))
+    ic16.set(8, 3, hex_rgba("#FFF5B8"))
+    ic16.set(7, 4, hex_rgba("#FFE07A"))
+    ic16.set(8, 4, hex_rgba("#FFE07A"))
+    # 干净饱满的半轮金橙旭日（y=6..9，无突兀横杠）
+    sun_rows = [
+        (6, 6, 9, "#FFFBE0"),
+        (7, 5, 10, "#FFE57A"),
+        (8, 4, 11, "#FFC24D"),
+        (9, 4, 11, "#FF9A36"),
+    ]
+    for ry, x0, x1, col in sun_rows:
+        for rx in range(x0, x1 + 1):
+            is_edge = (rx == x0 or rx == x1) and ry >= 7
+            ic16.set(rx, ry, hex_rgba("#FFE57A" if (ry == 7 and is_edge) else col))
+    # 日芯高光点
+    ic16.fill_rect(7, 6, 2, 2, hex_rgba("#FFFFFF"))
+    ic16.fill_rect(6, 7, 4, 1, hex_rgba("#FFF7BF"))
+    # 蔚蓝海面与平滑渐窄的金色晨光倒影
+    ic16.fill_rect(5, 10, 6, 1, hex_rgba("#FFE896"))
+    ic16.fill_rect(6, 11, 4, 1, hex_rgba("#FFC466"))
+    ic16.fill_rect(7, 12, 2, 1, hex_rgba("#FF9E4A"))
+    ic16.apply_outline(hex_rgba("#141F36"))
+
+    # 17: daily_streak_3 连续三日守护（对称炽金三簇圣火奖牌 + 古铜三宝石火盆）
+    ic17 = PixelCanvas(16, 16)
+    # 精致对称三簇连焰轮廓（无孤立单像素尖角，三峰清晰分明）
+    flame_spec = [
+        (2, 7, 8),
+        (3, 7, 8),
+        (4, 6, 9),
+        (5, 6, 9),
+        (6, 3, 12),
+        (7, 3, 12),
+        (8, 3, 12),
+        (9, 4, 11),
+    ]
+    for ry, x0, x1 in flame_spec:
+        for rx in range(x0, x1 + 1):
+            dist = abs(rx - 7.5)
+            if ry <= 3:
+                col = "#FFF8CC" if dist < 1 else "#FFAC40"
+            elif ry <= 5:
+                col = "#FFFFFF" if (ry == 5 and dist < 1) else ("#FFE270" if dist < 1.3 else "#F26F2B")
+            elif dist < 1.3:
+                col = "#FFFFFF" if ry in (6, 7) else "#FFF2A6"
+            elif dist < 2.6:
+                col = "#FFB536" if ry < 9 else "#FF8A2B"
+            else:
+                col = "#E05224" if ry < 9 else "#B8351C"
+            ic17.set(rx, ry, hex_rgba(col))
+    # 左侧与右侧对称副火舌（各宽 2px，圆润过渡）
+    ic17.set(4, 4, hex_rgba("#FFCF5C"))
+    ic17.set(3, 5, hex_rgba("#FF9B38"))
+    ic17.set(4, 5, hex_rgba("#FFE270"))
+    ic17.set(11, 4, hex_rgba("#FFCF5C"))
+    ic17.set(11, 5, hex_rgba("#FFE270"))
+    ic17.set(12, 5, hex_rgba("#FF9B38"))
+    # 古铜三宝石火盆底座（对称）
+    ic17.fill_rect(3, 10, 10, 1, hex_rgba("#FFE58F"))
+    ic17.fill_rect(4, 11, 8, 1, hex_rgba("#C47A29"))
+    ic17.fill_rect(5, 12, 6, 1, hex_rgba("#8A4E1A"))
+    ic17.fill_rect(4, 13, 8, 1, hex_rgba("#6E3B14"))
+    # 象征连续 3 天的三色宝石腰带
+    ic17.set(5, 11, hex_rgba("#FF704D"))
+    ic17.set(7, 11, hex_rgba("#FFF5B8"))
+    ic17.set(8, 11, hex_rgba("#FFF5B8"))
+    ic17.set(10, 11, hex_rgba("#6CEEFF"))
+    ic17.apply_outline(hex_rgba("#2B130B"))
+
+    # 18: daily_seed_hunter 种子猎人（对称翡翠鎏金星盘罗盘 + 锐利青金菱晶种子）
+    ic18 = PixelCanvas(16, 16)
+    # 鎏金外环（cx=7.5, cy=7.5）
+    ic18.fill_ellipse(7.5, 7.5, 5.7, 5.7, lambda x, y, nx, ny: (
+        hex_rgba("#FFF5B8") if ny < -0.35 else (hex_rgba("#E6B03C") if ny < 0.35 else hex_rgba("#A66F1A"))
+    ))
+    # 深翡翠罗盘表盘
+    ic18.fill_ellipse(7.5, 7.5, 4.1, 4.1, lambda x, y, nx, ny: (
+        hex_rgba("#1E524A") if ny < 0 else hex_rgba("#10302C")
+    ))
+    # 干净对称四向罗盘指针凸耳
+    ic18.set(7, 2, hex_rgba("#FFFFFF"))
+    ic18.set(8, 2, hex_rgba("#FFF5B8"))
+    ic18.set(7, 13, hex_rgba("#D99B29"))
+    ic18.set(8, 13, hex_rgba("#B57A18"))
+    ic18.set(2, 7, hex_rgba("#FFE58F"))
+    ic18.set(2, 8, hex_rgba("#D99B29"))
+    ic18.set(13, 7, hex_rgba("#FFE58F"))
+    ic18.set(13, 8, hex_rgba("#D99B29"))
+    # 上下对称锐利青金种子棱晶
+    seed_rows = [
+        (4, 7, 8),
+        (5, 6, 9),
+        (6, 5, 10),
+        (7, 5, 10),
+        (8, 5, 10),
+        (9, 6, 9),
+        (10, 7, 8),
+    ]
+    for ry, x0, x1 in seed_rows:
+        for rx in range(x0, x1 + 1):
+            if ry == 4:
+                col = "#FFFFFF" if rx == 7 else "#E8FFFF"
+            elif ry == 5:
+                col = "#E8FFFF" if rx <= 7 else "#99F6FF"
+            elif ry <= 7:
+                col = "#FFFFFF" if (rx == 6 and ry == 6) else ("#76EEFF" if rx <= 7 else "#29B2CC")
+            elif ry == 8:
+                col = "#59E3F5" if rx <= 7 else "#1F8FA8"
+            else:
+                col = "#29B2CC" if ry == 9 else "#176B80"
+            ic18.set(rx, ry, hex_rgba(col))
+    # 内盘上下对称细刻线
+    ic18.set(7, 11, hex_rgba("#1E524A"))
+    ic18.set(8, 11, hex_rgba("#1E524A"))
+    ic18.set(4, 7, hex_rgba("#6CEEFF"))
+    ic18.set(11, 7, hex_rgba("#29B2CC"))
+    ic18.apply_outline(hex_rgba("#122621"))
+
     icons = [
         ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7,
         ic8, ic9, ic10, ic11, ic12, ic13, ic14, ic15,
+        ic16, ic17, ic18,
     ]
     for idx, ic in enumerate(icons):
         sheet.alpha_composite(ic.img, (idx * 16, 0))
@@ -4064,7 +4209,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_golem_icon, 1220, 1880, 4)
     paste_s(boss_hound, 16, 2080, 3)
     paste_s(boss_hound_icon, 1220, 2120, 4)
-    paste_s(ach, 16, 2300, 4)
+    paste_s(ach, 16, 2300, 3)
     paste_s(nests, 1080, 2300, 4)
     paste_s(touch, 16, 2420, 4)
     paste_s(modes, 380, 2420, 4)

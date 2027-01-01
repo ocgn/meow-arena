@@ -52,10 +52,18 @@ export interface DailyChallengeConfig {
   bossW10: BossKind;
 }
 
-/** 每日挑战持久化纪录（独立键存放，跨天自动刷新今日成绩） */
+/** 每日挑战持久化纪录（独立键存放，跨天自动刷新今日成绩并维护连签统计） */
 export interface DailyRecord {
   totalDailyClears: number;
   lastPlayedDate: string;
+  /** 最近一次通关每日挑战的北京时间日期键（用于连签判定与断签检测） */
+  lastClearedDate: string;
+  /** 当前连续通关天数（昨日或今日已通时维持；超过 1 天未通自动归零） */
+  currentStreak: number;
+  /** 历史最高连续通关天数 */
+  bestStreak: number;
+  /** 已通关过的不同词条偏置主题列表（最多 6 种，用于「种子猎人」成就） */
+  clearedBiases: DailyBiasId[];
   todayDateKey: string;
   todayCleared: boolean;
   todayBestScore: number;
@@ -125,7 +133,7 @@ export interface EnemyCodexEntry {
   firstWave: number;
 }
 
-/** 16 枚成就徽章标识 */
+/** 19 枚成就徽章标识 */
 export type AchievementId =
   | 'first_paw'
   | 'wave_3_guard'
@@ -142,7 +150,10 @@ export type AchievementId =
   | 'sprint10_clear'
   | 'boss_rush_clear'
   | 'balanced_duo_mvp'
-  | 'flawless_clear';
+  | 'flawless_clear'
+  | 'daily_dawn'
+  | 'daily_streak_3'
+  | 'daily_seed_hunter';
 
 /** Haru 可解锁配色皮肤标识 */
 export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow';

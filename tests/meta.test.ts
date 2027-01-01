@@ -75,7 +75,7 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     const meta = createEmptyMetaProgress();
     expect(countDefeatedEnemies(meta)).toBe(0);
     expect(countUnlockedAchievements(meta)).toBe(0);
-    expect(ACHIEVEMENT_ORDER.length).toBe(16);
+    expect(ACHIEVEMENT_ORDER.length).toBe(19);
     expect(ENEMY_CODEX_ORDER.length).toBe(8);
 
     // 录入全部 8 种敌人并累加统计
@@ -105,8 +105,11 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
       bestCombo: 30,
       sprint10Clears: 1,
       bossRushClears: 1,
+      dailyClears: 3,
+      dailyBestStreak: 3,
+      dailyUniqueBiases: 3,
     });
-    expect(unlocked.length).toBe(16);
+    expect(unlocked.length).toBe(19);
     const expectedCans = ACHIEVEMENT_ORDER.reduce((sum, id) => sum + ACHIEVEMENT_DEFS[id].rewardCans, 0);
     expect(meta.cans).toBe(expectedCans);
     expect(meta.totalCansEarned).toBe(expectedCans);

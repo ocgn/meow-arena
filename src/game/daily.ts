@@ -98,6 +98,11 @@ const DAILY_BOSS_POOL: readonly BossKind[] = [
   'boss_mecha_hound',
 ] as const;
 
+/** 六大每日词条偏置主题 ID 集合（用于存档归一化校验） */
+const VALID_DAILY_BIAS_IDS: ReadonlySet<DailyBiasId> = new Set(
+  DAILY_BIAS_PRESETS.map((preset) => preset.id),
+);
+
 /** 根据 UTC 毫秒时间戳返回北京时间（UTC+8）日期键 `YYYY-MM-DD` */
 export function getBeijingDateKey(timestampMs: number): string {
   const safeMs = Number.isFinite(timestampMs) ? timestampMs : 0;
@@ -205,6 +210,10 @@ export function createEmptyDailyRecord(): DailyRecord {
   return {
     totalDailyClears: 0,
     lastPlayedDate: '',
+    lastClearedDate: '',
+    currentStreak: 0,
+    bestStreak: 0,
+    clearedBiases: [],
     todayDateKey: '',
     todayCleared: false,
     todayBestScore: 0,
@@ -213,7 +222,47 @@ export function createEmptyDailyRecord(): DailyRecord {
   };
 }
 
-/** 规范化外部读取的每日挑战纪录（自动处理跨天重置当日最佳，保留历史总胜场） */
+/** 计算指定日期键下的有效当前连签天数（今日或昨日已通则保留，超过 1 天未续签视为 0） */
+export function getEffectiveDailyStreak(record: DailyRecord, currentDateKey: string): number {
+  if (!record.lastClearedDate || record.currentStreak <= 0) return 0;
+  const diff = getDateOrdinal(currentDateKey) - getDateOrdinal(record.lastClearedDate);
+  if (diff === 0 || diff === 1) return Math.max(0, Math.floor(record.currentStreak));
+  return 0;
+}
+
+/** 判断连签是否处于「昨日已通、今日待续签」提醒状态 */
+export function isDailyStreakExpiring(record: DailyRecord, currentDateKey: string): boolean {
+  if (!record.lastClearedDate || record.currentStreak <= 0 || record.todayCleared) return false;
+  return getDateOrdinal(currentDateKey) - getDateOrdinal(record.lastClearedDate) === 1;
+}
+
+/**
+ * 在每日挑战通关时更新连续守护天数与已通关偏置集合（同日重复通关保持连签幂等不重复累加）
+ */
+export function applyDailyClearStreak(
+  record: DailyRecord,
+  dateKey: string,
+  biasId?: DailyBiasId,
+): void {
+  const prevDate = record.lastClearedDate;
+  if (prevDate === dateKey) {
+    // 同日重复通关不重复增加连签，仅保底修正历史异常值
+    record.currentStreak = Math.max(1, record.currentStreak);
+  } else if (prevDate && getDateOrdinal(dateKey) - getDateOrdinal(prevDate) === 1) {
+    record.currentStreak = Math.max(1, record.currentStreak) + 1;
+  } else {
+    // 首次通关或已断签超过 1 天，重新从第 1 天起计
+    record.currentStreak = 1;
+  }
+  record.lastClearedDate = dateKey;
+  record.bestStreak = Math.max(record.bestStreak, record.currentStreak);
+
+  if (biasId && VALID_DAILY_BIAS_IDS.has(biasId) && !record.clearedBiases.includes(biasId)) {
+    record.clearedBiases.push(biasId);
+  }
+}
+
+/** 规范化外部读取的每日挑战纪录（自动处理跨天重置当日最佳、校验连签有效性并向下兼容 v0.20 旧档） */
 export function normalizeDailyRecord(
   raw: Partial<DailyRecord> | null | undefined,
   currentDateKey: string,
@@ -227,7 +276,23 @@ export function normalizeDailyRecord(
 
   out.totalDailyClears = nonNegInt(raw.totalDailyClears);
   out.lastPlayedDate = typeof raw.lastPlayedDate === 'string' ? raw.lastPlayedDate : '';
+  out.lastClearedDate =
+    typeof raw.lastClearedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastClearedDate)
+      ? raw.lastClearedDate
+      : '';
+  out.currentStreak = nonNegInt(raw.currentStreak);
+  out.bestStreak = nonNegInt(raw.bestStreak);
   out.allTimeBestScore = nonNegInt(raw.allTimeBestScore);
+
+  if (Array.isArray(raw.clearedBiases)) {
+    const validBiases = new Set<DailyBiasId>();
+    for (const bias of raw.clearedBiases) {
+      if (VALID_DAILY_BIAS_IDS.has(bias as DailyBiasId)) {
+        validBiases.add(bias as DailyBiasId);
+      }
+    }
+    out.clearedBiases = [...validBiases];
+  }
 
   // 仅当存档记录日期等于今日北京时间日期时保留当日成绩，否则视为新一天自动清零当日榜
   if (raw.todayDateKey === currentDateKey) {
@@ -235,14 +300,36 @@ export function normalizeDailyRecord(
     out.todayBestScore = nonNegInt(raw.todayBestScore);
     out.todayBestTime = nonNegFloat(raw.todayBestTime);
   }
+
+  // 向下兼容 v0.20 旧档：若旧档记录了 todayCleared 但缺失 lastClearedDate，
+  // 即使玩家跨天打开新版本也能温和补齐最近通关日与首日连签
+  if (
+    out.lastClearedDate === '' &&
+    Boolean(raw.todayCleared) &&
+    typeof raw.todayDateKey === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(raw.todayDateKey) &&
+    out.totalDailyClears > 0
+  ) {
+    out.lastClearedDate = raw.todayDateKey;
+    out.currentStreak = Math.max(1, out.currentStreak);
+  }
+
+  // 保证历史最高连签不低于当前有效连签，并自动清理已断签的过期 currentStreak
+  out.bestStreak = Math.max(out.bestStreak, out.currentStreak);
+  out.currentStreak = getEffectiveDailyStreak(out, currentDateKey);
   return out;
 }
 
 /** 计算每日挑战纪录签名（供主循环按需持久化至 localStorage） */
 export function getDailyRecordSignature(rec: DailyRecord): string {
+  const biasTag = [...rec.clearedBiases].sort().join('.');
   return [
     rec.totalDailyClears,
     rec.lastPlayedDate,
+    rec.lastClearedDate,
+    rec.currentStreak,
+    rec.bestStreak,
+    biasTag,
     rec.todayDateKey,
     rec.todayCleared ? 1 : 0,
     rec.todayBestScore,

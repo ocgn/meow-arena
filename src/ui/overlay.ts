@@ -41,7 +41,13 @@ import {
   getModeRecordsSignature,
   MAX_BATTLE_HISTORY,
 } from '../game/modes';
-import { getBossShortCode, getDailyRecordSignature } from '../game/daily';
+import {
+  DAILY_BIAS_PRESETS,
+  getBossShortCode,
+  getDailyRecordSignature,
+  getEffectiveDailyStreak,
+  isDailyStreakExpiring,
+} from '../game/daily';
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
@@ -958,9 +964,15 @@ export class UiOverlay {
     return `<div class="enemy-grid">${cards}</div>`;
   }
 
-  /** 渲染「成就徽章（12 枚）」标签内容 */
+  /** 渲染「成就徽章（19 枚）」标签内容（4×5 满版陈列，第 20 格嵌入每日连签进度卡） */
   private renderAchievementsTab(state: GameState): string {
     const s = state.meta.stats;
+    const dr = state.dailyRecord;
+    const dateKey = state.dailyConfig.dateKey;
+    const effStreak = getEffectiveDailyStreak(dr, dateKey);
+    const expiring = isDailyStreakExpiring(dr, dateKey);
+    const biasCount = dr.clearedBiases.length;
+    const biasTotal = DAILY_BIAS_PRESETS.length;
     const sheetUrl = getAchievementsSheetUrl();
     const cards = ACHIEVEMENT_ORDER.map((id) => {
       const def = ACHIEVEMENT_DEFS[id];
@@ -985,16 +997,39 @@ export class UiOverlay {
         </div>
       `;
     }).join('');
+    const streakStatusText = dr.todayCleared
+      ? '今日已通关'
+      : expiring
+        ? '昨日已通 · 今日待续'
+        : effStreak > 0
+          ? '守护进行中'
+          : '待开启首日';
+    const streakCard = `
+      <div class="ach-card ach-streak-card ${effStreak > 0 ? 'active' : ''}" title="每日北京时间零点刷新挑战种子">
+        <div class="ach-streak-badge">
+          <strong>${effStreak}</strong>
+          <span>连签天</span>
+        </div>
+        <div class="ach-body">
+          <div class="ach-head">
+            <strong class="ach-streak-title">每日守护档案</strong>
+            <span class="ach-reward ${expiring ? 'expiring' : ''}">${dr.todayCleared ? '已打卡' : expiring ? '待续签' : `${biasCount}/${biasTotal}偏置`}</span>
+          </div>
+          <div class="ach-desc">最高连签 <b>${dr.bestStreak}</b> 天 · 偏置 <b>${biasCount}/${biasTotal}</b><br/>${streakStatusText}</div>
+        </div>
+      </div>
+    `;
     return `
       <div class="stats-strip">
         <span>局数 <strong>${s.totalRuns}</strong></span>
         <span>总击杀 <strong>${s.totalKills}</strong></span>
         <span>完美闪避 <strong>${s.totalPerfectDodges}</strong></span>
-        <span>平分秋色 <strong>${s.totalBalancedDuoRuns}</strong></span>
+        <span>每日通关 <strong>${dr.totalDailyClears}</strong></span>
+        <span>最高连签 <strong>${dr.bestStreak}天</strong></span>
         <span>无伤通关 <strong>${s.totalFlawlessClears}</strong></span>
         <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
       </div>
-      <div class="ach-grid">${cards}</div>
+      <div class="ach-grid">${cards}${streakCard}</div>
     `;
   }
 
@@ -1005,7 +1040,7 @@ export class UiOverlay {
       return `
         <div class="history-empty">
           <strong>暂无历史战斗简报</strong>
-          <span>完成任意一局「无尽守护 / 极速十波 / Boss 连战」后，将自动收录最近 ${MAX_BATTLE_HISTORY} 局完整战报。</span>
+          <span>完成任意一局「无尽守护 / 极速十波 / Boss 连战 / 每日挑战」后，将自动收录最近 ${MAX_BATTLE_HISTORY} 局完整战报。</span>
         </div>
       `;
     }
@@ -1364,13 +1399,23 @@ export class UiOverlay {
               : '无限波次 · 三大Boss';
 
       const dailyBiasNames = dc.favoredUpgrades.map((uid) => UPGRADE_DEFS[uid].name).join(' / ');
+      const dailyEffStreak = getEffectiveDailyStreak(dr, dc.dateKey);
+      const dailyExpiring = isDailyStreakExpiring(dr, dc.dateKey);
+      const dailyStreakLabel = dailyExpiring
+        ? `连签 ${dailyEffStreak} 天 · 待续签`
+        : dailyEffStreak > 0
+          ? `连签 ${dailyEffStreak} 天 · 最高 ${dr.bestStreak}`
+          : dr.bestStreak > 0
+            ? `最高连签 ${dr.bestStreak} 天`
+            : `偏置 ${dr.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}`;
       const dailyInfoStrip =
         state.selectedStartMode === 'daily'
           ? `
-            <div class="daily-info-strip" title="${dc.biasDesc}（加权词条：${dailyBiasNames}）">
+            <div class="daily-info-strip" title="${dc.biasDesc}（加权词条：${dailyBiasNames}；累计每日通关 ${dr.totalDailyClears} 次）">
               <span class="daily-seed-tag">${dc.dateKey} · <strong>${dc.seedCode}</strong></span>
               <span class="daily-bias-pill" style="border-color:${dc.biasAccentColor};color:${dc.biasAccentColor}">偏置：${dc.biasName}</span>
               <span class="daily-boss-tag">场景 ${ARENA_THEMES[dc.startTheme].shortName} · Boss ${getBossShortCode(dc.bossW5)}→${getBossShortCode(dc.bossW10)}</span>
+              <span class="daily-streak-pill ${dailyExpiring ? 'expiring' : dailyEffStreak > 0 ? 'active' : ''}">${dailyStreakLabel}</span>
             </div>
           `
           : '';
@@ -1405,7 +1450,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.20</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.21</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1567,8 +1612,9 @@ export class UiOverlay {
             ? '每日种子挑战凯旋!'
             : '十波守护大胜利!'
         : '双猫歇业中';
+      const endEffStreak = getEffectiveDailyStreak(state.dailyRecord, state.dailyConfig.dateKey);
       const dailyBannerNote = report.dailySeedCode
-        ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · 偏置：${report.dailyBiasName ?? ''}（${report.dailyDateKey ?? ''}）</div>`
+        ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · ${report.dailyBiasName ?? ''} · 连签 <strong>${endEffStreak}</strong> 天（最高 ${state.dailyRecord.bestStreak}）· 偏置 ${state.dailyRecord.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}</div>`
         : '';
       const exportStatusHtml = this.exportNotice
         ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`

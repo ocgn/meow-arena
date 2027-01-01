@@ -169,7 +169,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
   },
 };
 
-/** 成就徽章静态定义（16 枚，iconIndex 对应 achievements_sheet.png） */
+/** 成就徽章静态定义（19 枚，iconIndex 对应 achievements_sheet.png） */
 export interface AchievementDef {
   id: AchievementId;
   name: string;
@@ -197,6 +197,9 @@ export const ACHIEVEMENT_ORDER: readonly AchievementId[] = [
   'boss_rush_clear',
   'balanced_duo_mvp',
   'flawless_clear',
+  'daily_dawn',
+  'daily_streak_3',
+  'daily_seed_hunter',
 ] as const;
 
 export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
@@ -342,6 +345,33 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
     rewardCans: 60,
     iconIndex: 15,
     accentColor: '#98F2DB',
+    rarity: 'gold',
+  },
+  daily_dawn: {
+    id: 'daily_dawn',
+    name: '每日破晓者',
+    desc: '首次通关「每日挑战」固定种子',
+    rewardCans: 30,
+    iconIndex: 16,
+    accentColor: '#FFD27A',
+    rarity: 'rare',
+  },
+  daily_streak_3: {
+    id: 'daily_streak_3',
+    name: '连续三日守护',
+    desc: '连续 3 天通关每日随机种子挑战',
+    rewardCans: 55,
+    iconIndex: 17,
+    accentColor: '#FF9852',
+    rarity: 'gold',
+  },
+  daily_seed_hunter: {
+    id: 'daily_seed_hunter',
+    name: '种子猎人',
+    desc: '通关 3 种不同词条偏置的每日种子',
+    rewardCans: 65,
+    iconIndex: 18,
+    accentColor: '#6CEEFF',
     rarity: 'gold',
   },
 };
@@ -672,7 +702,7 @@ export function isCatSkinUnlocked(meta: MetaProgressData, catId: CatId, skinId: 
   return meta.unlockedChuyiSkins.includes(skinId as ChuyiSkinId);
 }
 
-/** 评估全部 16 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
+/** 评估全部 19 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
 export function evaluateAchievements(
   meta: MetaProgressData,
   snapshot: {
@@ -682,6 +712,9 @@ export function evaluateAchievements(
     bestCombo: number;
     sprint10Clears?: number;
     bossRushClears?: number;
+    dailyClears?: number;
+    dailyBestStreak?: number;
+    dailyUniqueBiases?: number;
   },
 ): AchievementId[] {
   const s = meta.stats;
@@ -706,6 +739,9 @@ export function evaluateAchievements(
     boss_rush_clear: (snapshot.bossRushClears ?? 0) >= 1,
     balanced_duo_mvp: s.totalBalancedDuoRuns >= 1,
     flawless_clear: s.totalFlawlessClears >= 1,
+    daily_dawn: (snapshot.dailyClears ?? 0) >= 1,
+    daily_streak_3: (snapshot.dailyBestStreak ?? 0) >= 3,
+    daily_seed_hunter: (snapshot.dailyUniqueBiases ?? 0) >= 3,
   };
 
   const newlyUnlocked: AchievementId[] = [];

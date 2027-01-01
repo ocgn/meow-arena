@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyDailyClearStreak,
   buildDailyWaveQueue,
   computeDailySeed,
   DAILY_MAX_WAVES,
@@ -7,8 +8,11 @@ import {
   getBossShortCode,
   getDailyChallengeConfig,
   getDailyRecordSignature,
+  getEffectiveDailyStreak,
+  isDailyStreakExpiring,
   normalizeDailyRecord,
 } from '../src/game/daily';
+import { ACHIEVEMENT_DEFS } from '../src/game/meta';
 import {
   buildBattleReport,
   createBattleHistoryEntry,
@@ -117,6 +121,12 @@ describe('每日随机种子挑战与战报卡片导出元数据', () => {
     expect(state.meta.cans - cansBefore).toBeGreaterThanOrEqual(5 + GAME_MODE_DEFS.daily.clearCanBonus);
     expect(state.dailyRecord.todayCleared).toBe(true);
     expect(state.dailyRecord.totalDailyClears).toBe(1);
+    expect(state.dailyRecord.currentStreak).toBe(1);
+    expect(state.dailyRecord.bestStreak).toBe(1);
+    expect(state.dailyRecord.lastClearedDate).toBe('2027-02-14');
+    expect(state.dailyRecord.clearedBiases).toContain(cfg.biasId);
+    expect(state.meta.achievements.daily_dawn).toBe(true);
+    expect(state.newAchievements).toContain('daily_dawn');
     expect(state.dailyRecord.todayBestScore).toBe(state.score);
     expect(state.dailyRecord.todayBestTime).toBeGreaterThan(0);
     expect(state.newModeRecord).toBe(true);
@@ -151,7 +161,10 @@ describe('每日随机种子挑战与战报卡片导出元数据', () => {
     expect(nextDay.todayBestTime).toBe(0);
     expect(nextDay.totalDailyClears).toBe(4);
     expect(nextDay.allTimeBestScore).toBe(6800);
-    expect(getDailyRecordSignature(nextDay)).toContain('4|2027-01-01|2027-01-02|0|0|0|6800');
+    expect(nextDay.lastClearedDate).toBe('2027-01-01');
+    expect(nextDay.currentStreak).toBe(1);
+    expect(nextDay.bestStreak).toBe(1);
+    expect(getDailyRecordSignature(nextDay)).toContain('4|2027-01-01|2027-01-01|1|1||2027-01-02|0|0|0|6800');
 
     // 验证 setDailyChallenge 实时刷新标题页场景预览
     const state = createGameState();
@@ -175,5 +188,74 @@ describe('每日随机种子挑战与战报卡片导出元数据', () => {
     const restored = normalizeBattleHistory([entry]);
     expect(restored[0].dailySeedCode).toBe(otherCfg.seedCode);
     expect(restored[0].dailyBiasName).toBe(otherCfg.biasName);
+  });
+
+  it('每日连签统计：连续 3 天幂等累加、断签归零、旧档兼容与三枚专属成就解锁', () => {
+    const legacy = normalizeDailyRecord(
+      {
+        totalDailyClears: 2,
+        lastPlayedDate: '2027-03-01',
+        todayDateKey: '2027-03-01',
+        todayCleared: true,
+        todayBestScore: 3100,
+        todayBestTime: 165.2,
+        allTimeBestScore: 4200,
+      },
+      '2027-03-01',
+    );
+    // v0.20 旧档今日已通自动补齐首日连签
+    expect(legacy.lastClearedDate).toBe('2027-03-01');
+    expect(legacy.currentStreak).toBe(1);
+    expect(legacy.bestStreak).toBe(1);
+
+    // 同日重复通关保持连签幂等不虚增
+    applyDailyClearStreak(legacy, '2027-03-01', 'frost_ember_feast');
+    expect(legacy.currentStreak).toBe(1);
+    expect(legacy.bestStreak).toBe(1);
+    expect(legacy.clearedBiases).toEqual(['frost_ember_feast']);
+
+    // 次日待续签检测与续签 -> 连签 2
+    const day2View = normalizeDailyRecord(legacy, '2027-03-02');
+    expect(getEffectiveDailyStreak(day2View, '2027-03-02')).toBe(1);
+    expect(isDailyStreakExpiring(day2View, '2027-03-02')).toBe(true);
+    applyDailyClearStreak(day2View, '2027-03-02', 'static_zoomies');
+    expect(day2View.currentStreak).toBe(2);
+    expect(day2View.bestStreak).toBe(2);
+    expect(isDailyStreakExpiring(day2View, '2027-03-02')).toBe(false);
+
+    // 第 3 天通过模拟层通关结算，应同时解锁 daily_dawn、daily_streak_3 与 daily_seed_hunter
+    const cfg3 = {
+      ...getDailyChallengeConfig('2027-03-03'),
+      biasId: 'lucky_jackpot' as const,
+      biasName: '金罐狂欢',
+      biasShortTag: '金罐',
+    };
+    const state = createGameState(undefined, 888, null, null, null, null, cfg3, day2View);
+    selectStartMode(state, 'daily');
+    startNewGame(state, 'haru');
+    state.wave = DAILY_MAX_WAVES;
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.enemies = [];
+    const cansBefore = state.meta.cans;
+    advance(state, 1.5);
+
+    expect(state.dailyRecord.currentStreak).toBe(3);
+    expect(state.dailyRecord.bestStreak).toBe(3);
+    expect(state.dailyRecord.clearedBiases).toHaveLength(3);
+    expect(state.meta.achievements.daily_dawn).toBe(true);
+    expect(state.meta.achievements.daily_streak_3).toBe(true);
+    expect(state.meta.achievements.daily_seed_hunter).toBe(true);
+    expect(state.meta.cans - cansBefore).toBeGreaterThanOrEqual(
+      ACHIEVEMENT_DEFS.daily_dawn.rewardCans +
+        ACHIEVEMENT_DEFS.daily_streak_3.rewardCans +
+        ACHIEVEMENT_DEFS.daily_seed_hunter.rewardCans,
+    );
+
+    // 断签两天后归零 currentStreak 但保留 bestStreak 与 clearedBiases
+    const broken = normalizeDailyRecord(state.dailyRecord, '2027-03-06');
+    expect(broken.currentStreak).toBe(0);
+    expect(broken.bestStreak).toBe(3);
+    expect(broken.clearedBiases).toHaveLength(3);
   });
 });

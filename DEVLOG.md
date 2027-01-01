@@ -2,6 +2,29 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 13:46（北京时间）· v0.21.0 每日挑战专属成就徽章（19 枚）与累计连签统计展示
+
+- **本次目标**：正式开启阶段七第一项——新增 **3 枚每日挑战专属成就徽章**（每日破晓者、连续三日守护、种子猎人，成就池扩充至 **19 枚**），并在标题页每日情报条、成就页签 **4×5 满版荣誉墙第 20 格** 及结算战报中落地 **累计连签与偏置收集进度展示**。
+- **像素美术与 UI 亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/achievements_sheet.png` 至 `304×16`（19 枚 `16×16` 像素徽章），新增并经两轮 12× 放大目检精雕 3 枚新徽章，同步修正 `make_preview` 缩排防重叠：
+    - **16 `daily_dawn`（每日破晓者）**：对称晚霞紫粉桃渐变圆徽、皎白双星、破晓光芒、洁净饱满半轮金橙旭日与蔚蓝海面金色倒影（首版修正了 `y=9` 横杠与光芒折角造成的“小鸟脸”既视感）；
+    - **17 `daily_streak_3`（连续三日守护）**：对称三簇炽烈圣火与古铜火盆底座，嵌入红/金/青三颗连续日宝石；
+    - **18 `daily_seed_hunter`（种子猎人）**：翡翠鎏金四向指针罗盘内嵌上下对称锐利发光青金菱晶种子。
+  - 在 [`src/styles.css`](src/styles.css) 将 `.ach-sprite` `background-size` 同步升至 **`608px 32px`**，新增 `.ach-streak-card` 与 `.daily-streak-pill` 样式。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 升级三处高感知入口：
+    - **标题页每日情报条**：实时显示有效连签天数、昨日已通待续签提醒（`待续签`）或偏置收集 `Z/6`；
+    - **喵星档案 → 成就徽章页签**：顶部 `.stats-strip` 新增 `每日通关` / `最高连签`，并在 4×5 网格第 20 格嵌入等高对齐的 **「每日守护档案」连签与偏置进度卡**（20 格满版零空缺）；
+    - **结算战报面板**：`daily-seed-banner` 追加 `连签 X 天（最高 Y）· 偏置 Z/6`；历史空态文案补齐 `每日挑战`。
+- **核心逻辑与存档兼容性亮点**：
+  - 在 [`src/game/types.ts`](src/game/types.ts) 扩展 `DailyRecord`（`lastClearedDate` / `currentStreak` / `bestStreak` / `clearedBiases`）与 `AchievementId`（新增 `daily_dawn` / `daily_streak_3` / `daily_seed_hunter`）。
+  - 在 [`src/game/daily.ts`](src/game/daily.ts) 新增纯函数 `getEffectiveDailyStreak`、`isDailyStreakExpiring` 与 `applyDailyClearStreak`（同日重复通关保持连签幂等不虚增，昨日已通今日待续签，断签超 1 天自动归零 `currentStreak` 并保留 `bestStreak` / `clearedBiases`），并将上述字段并入 `getDailyRecordSignature` 确保变更触发持久化；**修复 v0.20 旧档跨天升级边界**：在 `normalizeDailyRecord` 中直接依据旧档 `raw.todayCleared` 与 `raw.todayDateKey` 补齐 `lastClearedDate` 与首日连签，避免跨天升级丢失昨日通关状态。
+  - 在 [`src/game/meta.ts`](src/game/meta.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts) 新增 3 枚成就：`daily_dawn`（`+30` 罐）、`daily_streak_3`（`+55` 罐）、`daily_seed_hunter`（通关 3 种不同词条偏置种子，`+65` 罐），并在每日通关时写入连签与偏置、统一传入 `evaluateAchievements`。
+- **实机校验**：通过 Headless Chrome CDP 对 `1280×720` 下每日挑战标题页（`v0.21`，`panelH === scrollH === 530`、情报条单行 `22px` 零换行）与成就徽章 4×5 满版荣誉墙（`tabsH: 34`，`bodyClientH === bodyScrollH === 305` 零滚动溢出，`gridItems: 20`，`spriteBgSize: 608px 32px`，解锁态 3 枚新彩色徽章与第 20 格连签卡清晰锐利）逐帧截图目检，控制台 **0 报错**。
+- **测试覆盖**：在 [`tests/daily-and-share.test.ts`](tests/daily-and-share.test.ts) 新增连签幂等累加/昨日待续签/断签归零/v0.20 旧档跨天兼容/三枚每日专属成就齐解锁测试；同步更新 [`tests/meta.test.ts`](tests/meta.test.ts) 与 [`tests/achievements-and-history.test.ts`](tests/achievements-and-history.test.ts) 至 19 枚成就断言。全套 **21 文件 / 107 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.21.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.21`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段七第一项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段七第二项——新增双猫招式训练木桩房（自由练习三段连招、蓄力重击、完美闪避子弹时间与双猫合体连携）。
+
 ## 2027-01-01 12:48（北京时间）· v0.20.0 每日随机种子挑战与 960×540 像素分享战报卡片 PNG 导出
 
 - **本次目标**：完成阶段六收官闭环——上线 **「每日随机种子挑战」**（北京时间 UTC+8 零点同步轮换固定种子、预设场景、W5/W10 双 Boss 组合与 3× 词条偏置）与 **「960×540 精细像素分享战报卡片 PNG 导出」**，并规划阶段七路线图。

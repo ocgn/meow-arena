@@ -74,6 +74,7 @@ import {
 } from './collision';
 import { nextRand, randRange } from './rng';
 import {
+  applyDailyClearStreak,
   buildDailyWaveQueue,
   createEmptyDailyRecord,
   getDailyChallengeConfig,
@@ -370,6 +371,9 @@ function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
     bestCombo: state.highScore.bestCombo,
     sprint10Clears: state.modeRecords.sprint10Clears,
     bossRushClears: state.modeRecords.bossRushClears,
+    dailyClears: state.dailyRecord.totalDailyClears,
+    dailyBestStreak: state.dailyRecord.bestStreak,
+    dailyUniqueBiases: state.dailyRecord.clearedBiases.length,
   });
   if (newly.length === 0) return;
 
@@ -587,6 +591,8 @@ function updateChallengeRecordOnEnd(state: GameState, cleared: boolean): void {
     if (cleared) {
       dr.totalDailyClears += 1;
       dr.todayCleared = true;
+      // 更新每日连续通关天数与已攻略偏置集合（同日重复通关保持连签幂等）
+      applyDailyClearStreak(dr, todayKey, state.dailyConfig.biasId);
       const runSec = Math.round(state.runDuration * 100) / 100;
       if (dr.todayBestTime <= 0 || runSec < dr.todayBestTime) {
         dr.todayBestTime = runSec;
