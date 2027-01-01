@@ -2769,7 +2769,7 @@ body[data-touch-active='true'] .audio-dock {
 
 .report-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -2783,6 +2783,18 @@ body[data-touch-active='true'] .audio-dock {
   border-color: #fff3b8;
   background: #48391f;
   color: #fffbe6;
+}
+
+.polaroid-export-btn {
+  border-color: #f4d9b5;
+  color: #fff7e6;
+  background: #402e28;
+}
+
+.polaroid-export-btn:hover {
+  border-color: #fff1d8;
+  background: #573d34;
+  color: #ffffff;
 }
 
 .export-status-pill {
@@ -2816,6 +2828,21 @@ body[data-touch-active='true'] .audio-dock {
   border-color: #ffe885;
 }
 
+.history-polaroid-btn {
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff6e6;
+  background: #462f2c;
+  border: 1px solid #d9a79c;
+  cursor: pointer;
+}
+
+.history-polaroid-btn:hover {
+  background: #5e3e39;
+  border-color: #ffd3c8;
+}
+
 .history-seed-pill {
   padding: 0 5px;
   font-size: 9px;
@@ -2838,7 +2865,7 @@ body[data-touch-active='true'] .audio-dock {
     flex-direction: row-reverse;
   }
   .report-actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -3553,6 +3580,32 @@ body[data-touch-active='true'] .dojo-bar {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.wardrobe-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wardrobe-polaroid-btn {
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  background: linear-gradient(180deg, #fff1d6 0%, #e7caa0 100%);
+  color: #2b1d16;
+  border: 1px solid #fff8eb;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wardrobe-polaroid-btn:hover {
+  filter: brightness(1.06);
+}
+
+.wardrobe-export-notice {
+  margin-bottom: 5px;
 }
 
 .mini-clear-btn {

@@ -9,6 +9,7 @@ import { DAILY_MAX_WAVES } from './daily';
 import {
   CHUYI_SKIN_ORDER,
   HARU_SKIN_ORDER,
+  NEST_DECOR_ORDER,
   normalizeEquippedAccessories,
   TITLE_ORDER,
 } from './meta';
@@ -24,6 +25,7 @@ import type {
   GameState,
   HaruSkinId,
   ModeRecords,
+  NestDecorId,
   RunStats,
   SynergyId,
   TitleId,
@@ -456,6 +458,7 @@ export function createBattleHistoryEntry(
     equippedTitle: state.meta.equippedTitle,
     haruAccessories: { ...state.meta.equippedHaruAccessories },
     chuyiAccessories: { ...state.meta.equippedChuyiAccessories },
+    nestDecor: state.meta.equippedNest,
   };
 }
 
@@ -603,6 +606,9 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
         : {}),
       ...(rec.chuyiAccessories
         ? { chuyiAccessories: normalizeEquippedAccessories(rec.chuyiAccessories) }
+        : {}),
+      ...(rec.nestDecor && NEST_DECOR_ORDER.includes(rec.nestDecor as NestDecorId)
+        ? { nestDecor: rec.nestDecor as NestDecorId }
         : {}),
     });
     if (out.length >= limit) break;

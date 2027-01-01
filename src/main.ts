@@ -129,7 +129,9 @@ import {
 import { loadSpriteAssets } from './render/assets';
 import { GameRenderer } from './render/renderer';
 import { downloadComparisonChartPng } from './render/compare-chart';
+import { downloadPolaroidPng } from './render/polaroid-card';
 import { downloadShareCardPng } from './render/share-card';
+import type { PolaroidSnapshot } from './game/polaroid';
 import { UiOverlay } from './ui/overlay';
 import { TouchControls } from './ui/touch-controls';
 
@@ -632,6 +634,10 @@ async function bootstrap(): Promise<void> {
       onExportCompareChart: async (history: readonly BattleHistoryEntry[]) => {
         const chartCanvas = renderer.createComparisonChartCanvas(history);
         return downloadComparisonChartPng(chartCanvas, history.length, getBeijingDateKey(Date.now()));
+      },
+      onExportPolaroid: async (snapshot: PolaroidSnapshot) => {
+        const polaroidCanvas = renderer.createPolaroidCanvas(snapshot);
+        return downloadPolaroidPng(polaroidCanvas, snapshot);
       },
       getPortraitPreviewUrl: (
         catId: CatId,

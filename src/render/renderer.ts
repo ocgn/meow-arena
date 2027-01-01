@@ -60,6 +60,7 @@ import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
 import { renderShareCardCanvas } from './share-card';
 import { renderComparisonChartCanvas } from './compare-chart';
+import { renderPolaroidCanvas } from './polaroid-card';
 import { SkinPaletteCache } from './skin-palette';
 
 /** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
@@ -397,7 +398,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.31',
+      versionLabel: 'v0.32',
     });
   }
 
@@ -408,7 +409,17 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.31',
+      versionLabel: 'v0.32',
+    });
+  }
+
+  /** 生成 800×960 双猫凯旋/日常像素拍立得合照 Canvas（同步皮肤、三槽配饰、小窝装扮与胜场称号） */
+  public createPolaroidCanvas(snapshot: import('../game/polaroid').PolaroidSnapshot): HTMLCanvasElement {
+    return renderPolaroidCanvas(snapshot, {
+      assets: this.assets,
+      skinCache: this.skinCache,
+      getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
+      versionLabel: 'v0.32',
     });
   }
 

@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 00:47（北京时间）· v0.32.0 双猫凯旋像素拍立得合照 PNG 导出（阶段九收官）
+
+- **本次目标**：完成阶段九第四项（收官项）——上线 **`800×960` 竖版复古双猫凯旋像素拍立得合照 PNG 导出**，同步渲染当前主题场景、实时皮肤、三槽叠戴配饰、双猫小窝装扮与胜场称号，接入结算页、战绩回顾与衣橱三大导出入口，并规划阶段十路线图。
+- **像素美术与构图亮点**：
+  - 新增零平滑像素拍立得绘制器 [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts)（严格 `imageSmoothingEnabled = false`）：
+    - 外衬随场景主题切换的复古像素格纹桌布与顶部斜纹和纸胶带，象牙白正立拍立得相纸零锯齿配双层投影；
+    - 取景窗 `640×480` 取自竞技场背景核心舞台（`sx=80, sy=4, 320×240`）精确 **2×** 最近邻放大，中央摆放装备的双猫小窝装扮（`48×40` 精确 **3×** → `144×120`，带贴地椭圆投影与主题光晕）；
+    - 两侧由 `composeCatFrame48` 在 `48×48` 局部坐标系上完成实时换肤与 `neck → face → head` 三槽整数像素配饰叠层后精确 **4×** 放大至 `192×192`（凯旋与衣橱合照展示 Row 5 col 3/4 踩奶撒娇pose，歇业留念展示乖巧待机pose）；
+    - 点缀滚球毛线球、金枪鱼罐头、小鱼干、猫薄荷、像素爱心/音符/闪光星、胶片橙红日期戳（`'YY MM DD`）及双线复古印章（`VICTORY / S+`、`MEMO / A`、`STUDIO / PHOTO`）；
+    - 底部宽白相纸区呈现胜场称号丝带铭牌、双猫穿搭并排卡（`64×64` 换肤+配饰合成头像、皮肤名与完整三槽配饰摘要）、小窝装扮缩略徽章、战绩或累计胜场纪念及在线试玩水印。
+- **核心逻辑与三大入口亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/polaroid.ts`](src/game/polaroid.ts)：提供 `POLAROID_WIDTH`/`POLAROID_HEIGHT`、`buildPolaroidFromState`、`buildPolaroidFromHistory`、`formatFilmDateStamp`、`formatPolaroidDate`、`formatAccessorySummary`、`getPolaroidStamp`、`formatPolaroidFilename`。
+  - 扩展 [`src/game/types.ts`](src/game/types.ts) 与 [`src/game/modes.ts`](src/game/modes.ts)：`BattleHistoryEntry` 兼容新增可选字段 `nestDecor?: NestDecorId`（旧档缺失时安全回退当前装备小窝与默认称号）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts)、[`src/main.ts`](src/main.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 接入三处导出入口（结算页 `凯旋拍立得` / `拍立得合照`、历史战报卡 `合照`、配饰称号页 `拍立得合照`），顺手修复结算页双猫头像未传入三槽配饰的一致性问题，并在切换档案标签时自动清空上一页导出提示条；全端版本标签统一对齐至 **`v0.32`**。
+- **实机校验与两轮精雕**：通过 Headless Chrome CDP 抓取 `1280×720` 下标题页（`v0.32`，`534 === 534`）、配饰称号页（`614 === 614`、`448 === 448`、`headH: 19` 单行）、战绩回顾页（`369 === 369`、`203 === 203`）及 3 张真实导出的 `800×960` 拍立得 PNG（衣橱暖阳温室+蓝霜/赤狮+黄金鱼干宝座、Boss 连战午后客厅凯旋 S++星月小夜灯、极速十波暮光阳台留念），控制台 **0 报错**；依据首轮目检完成 5 项精雕：将配饰摘要改为 `/` 分隔并调 `11px` 消除三槽截断、拉开双猫站位至 `168`/`472` 并令小窝贴地（`floorBaseY - 94`）彻底避开星月台灯与鱼干旗杆、微缩右上印章至 `94×48`、增强四角闪光星晶体层次、切换档案页签自动清理 `exportNotice`。
+- **测试覆盖与校验**：新增 [`tests/polaroid.test.ts`](tests/polaroid.test.ts)（3 项测试，覆盖尺寸/日期戳/配饰摘要、衣橱实时快照与文件命名、战报 `nestDecor` 持久化及旧档安全回退）；全套 **30 文件 / 151 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.32.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（**阶段九全部完成**，新增 **阶段十：双猫剧情小剧场、收集图鉴拓展与长线玩法** 规划）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段十第一项——新增开场/Boss 击败/凯旋像素双猫对话气泡小剧场（可跳过，展现 Haru 严肃冷幽默与 Chuyi 蓬松元气狮吼反差人设）。
+
 ## 2027-01-01 23:49（北京时间）· v0.31.0 季节限定像素配饰与可选实时 DPS 小浮窗
 
 - **本次目标**：推进阶段九第三项——上线 **3 款季节限定像素配饰（圣诞小鹿角 / 端午粽子铃铛 / 新春红灯笼挂饰）** 与 **默认关闭的可选实时 DPS 小浮窗**，扩展双猫三槽衣橱为整齐 `3×3` 九格矩阵，并补齐局内零重叠秒伤/双猫分项/峰值实时监控。

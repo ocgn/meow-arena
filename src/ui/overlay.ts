@@ -58,6 +58,11 @@ import {
   MAX_BATTLE_HISTORY,
 } from '../game/modes';
 import {
+  buildPolaroidFromHistory,
+  buildPolaroidFromState,
+  type PolaroidSnapshot,
+} from '../game/polaroid';
+import {
   COMPANION_COMMAND_DEFS,
   COMPANION_COMMAND_ORDER,
 } from '../game/companion-ai';
@@ -153,6 +158,7 @@ export interface OverlayCallbacks {
   onOpenSettingsAutoPause: () => void;
   onExportShareCard: (entry: BattleHistoryEntry) => Promise<{ ok: boolean; filename: string }>;
   onExportCompareChart: (history: readonly BattleHistoryEntry[]) => Promise<{ ok: boolean; filename: string }>;
+  onExportPolaroid: (snapshot: PolaroidSnapshot) => Promise<{ ok: boolean; filename: string }>;
   getPortraitPreviewUrl: (
     catId: CatId,
     skinId: string,
@@ -299,6 +305,7 @@ export class UiOverlay {
   private exportNoticeKind: 'ok' | 'warn' | '' = '';
   private latestHistoryRef: readonly BattleHistoryEntry[] = [];
   private latestReportEntry: BattleHistoryEntry | null = null;
+  private latestStateRef: GameState | null = null;
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -515,6 +522,8 @@ export class UiOverlay {
         const tab = tabBtn.dataset.archiveTab as ArchiveTab;
         if (tab !== this.archiveTab) {
           this.archiveTab = tab;
+          this.exportNotice = '';
+          this.exportNoticeKind = '';
           this.lastKey = '';
         }
         return;
@@ -569,6 +578,25 @@ export class UiOverlay {
         const found = this.latestHistoryRef.find((item) => item.id === targetId);
         if (found) {
           this.triggerShareExport(found);
+        }
+        return;
+      }
+
+      const polaroidHistoryBtn = target.closest<HTMLElement>('[data-polaroid-history]');
+      if (polaroidHistoryBtn) {
+        const targetId = Number(polaroidHistoryBtn.dataset.polaroidHistory);
+        const found = this.latestHistoryRef.find((item) => item.id === targetId);
+        if (found && this.latestStateRef) {
+          const snap = buildPolaroidFromHistory(
+            found,
+            {
+              nestDecor: this.latestStateRef.meta.equippedNest,
+              equippedTitle: this.latestStateRef.meta.equippedTitle,
+              totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
+            },
+            Date.now(),
+          );
+          this.triggerPolaroidExport(snap);
         }
         return;
       }
@@ -639,6 +667,20 @@ export class UiOverlay {
         this.triggerShareExport(this.latestReportEntry);
       } else if (action === 'export-compare' && this.latestHistoryRef.length > 0) {
         this.triggerCompareExport(this.latestHistoryRef);
+      } else if (action === 'export-polaroid-report' && this.latestReportEntry && this.latestStateRef) {
+        const snap = buildPolaroidFromHistory(
+          this.latestReportEntry,
+          {
+            nestDecor: this.latestStateRef.meta.equippedNest,
+            equippedTitle: this.latestStateRef.meta.equippedTitle,
+            totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
+          },
+          Date.now(),
+        );
+        this.triggerPolaroidExport(snap);
+      } else if (action === 'export-polaroid-studio' && this.latestStateRef) {
+        const snap = buildPolaroidFromState(this.latestStateRef, Date.now());
+        this.triggerPolaroidExport(snap);
       }
     });
   }
@@ -671,6 +713,23 @@ export class UiOverlay {
         this.exportNoticeKind = 'ok';
       } else {
         this.exportNotice = '导出对比曲线失败，请重试或更换现代浏览器';
+        this.exportNoticeKind = 'warn';
+      }
+      this.lastKey = '';
+    });
+  }
+
+  /** 执行双猫凯旋/日常像素拍立得合照 PNG 导出并显示非阻塞反馈 */
+  private triggerPolaroidExport(snapshot: PolaroidSnapshot): void {
+    this.exportNotice = '正在冲洗 800×960 像素拍立得合照...';
+    this.exportNoticeKind = 'ok';
+    this.lastKey = '';
+    void this.callbacks.onExportPolaroid(snapshot).then((res) => {
+      if (res.ok) {
+        this.exportNotice = `已导出拍立得合照：${res.filename}`;
+        this.exportNoticeKind = 'ok';
+      } else {
+        this.exportNotice = '导出拍立得合照失败，请重试或更换现代浏览器';
         this.exportNoticeKind = 'warn';
       }
       this.lastKey = '';
@@ -1364,6 +1423,12 @@ export class UiOverlay {
                     data-export-history="${entry.id}"
                     title="导出 960×540 像素战报卡片 PNG"
                   >导出PNG</button>
+                  <button
+                    type="button"
+                    class="history-polaroid-btn"
+                    data-polaroid-history="${entry.id}"
+                    title="导出 800×960 双猫像素拍立得合照 PNG（含皮肤、配饰、小窝与称号）"
+                  >合照</button>
                 </div>
               </div>
               <div class="history-share-row">
@@ -1621,11 +1686,18 @@ export class UiOverlay {
     }).join('');
 
     const activeHasAcc = countEquippedAccessories(activeAcc) > 0;
+    const noticeHtml = this.exportNotice
+      ? `<div class="export-status-pill wardrobe-export-notice kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`
+      : '';
     return `
       <div class="wardrobe-preview-row">${previewCards}</div>
+      ${noticeHtml}
       <div class="section-label wardrobe-sec-head">
         <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 3 款季节限定配饰）</span>
-        <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
+        <span class="wardrobe-head-actions">
+          <button type="button" class="wardrobe-polaroid-btn" data-action="export-polaroid-studio" title="导出 800×960 像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">拍立得合照</button>
+          <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
+        </span>
       </div>
       <div class="acc-grid">${accCards}</div>
       <div class="section-label wardrobe-sec-head">
@@ -1638,6 +1710,7 @@ export class UiOverlay {
 
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
+    this.latestStateRef = state;
     this.latestHistoryRef = state.battleHistory;
     this.companionEnabled = state.companion.enabled;
     this.companionCommand = state.companion.command;
@@ -1915,7 +1988,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.31</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.32</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2073,8 +2146,16 @@ export class UiOverlay {
       const report = buildBattleReport(state);
       const modeDef = GAME_MODE_DEFS[state.mode];
       const upgradesUrl = getUpgradesSheetUrl();
-      const haruPortUrl = this.callbacks.getPortraitPreviewUrl('haru', state.meta.equippedHaruSkin);
-      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl('chuyi', state.meta.equippedChuyiSkin);
+      const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
+        'haru',
+        state.meta.equippedHaruSkin,
+        state.meta.equippedHaruAccessories,
+      );
+      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl(
+        'chuyi',
+        state.meta.equippedChuyiSkin,
+        state.meta.equippedChuyiAccessories,
+      );
       // 复用历史列表最新条目（若时间戳已填充）或实时构造一份完整快照用于一键导出 PNG
       this.latestReportEntry =
         state.battleHistory.length > 0 &&
@@ -2228,6 +2309,7 @@ export class UiOverlay {
           <div class="report-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
             <button type="button" class="secondary-btn share-export-btn" data-action="export-report">导出战报 PNG</button>
+            <button type="button" class="secondary-btn polaroid-export-btn" data-action="export-polaroid-report" title="导出 800×960 双猫像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">${report.victory ? '凯旋拍立得' : '拍立得合照'}</button>
             <button type="button" class="secondary-btn" data-action="title">返回选角 / 模式</button>
           </div>
         </div>

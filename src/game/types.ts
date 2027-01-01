@@ -915,10 +915,11 @@ export interface BattleHistoryEntry {
   dailyBiasName?: string;
   /** 可选：本局激活的进阶 Boss 挑战词缀快照 */
   affixes?: BossAffixId[];
-  /** 可选：结算时刻佩戴的胜场称号与双猫配饰快照（供战绩卡与分享 PNG 复原） */
+  /** 可选：结算时刻佩戴的胜场称号、双猫配饰与小窝装扮快照（供战绩卡与拍立得合照 PNG 复原） */
   equippedTitle?: TitleId;
   haruAccessories?: EquippedAccessories;
   chuyiAccessories?: EquippedAccessories;
+  nestDecor?: NestDecorId;
 }
 
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
