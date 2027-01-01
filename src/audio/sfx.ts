@@ -726,6 +726,32 @@ export class RetroAudio {
         this.tone('square', 1046, 1568, 0.11, 0.05 * g, 0.03);
         this.tone('sine', 1568, 2093, 0.14, 0.05 * g, 0.06);
         break;
+      case 'event_airdrop':
+        // 「罐头空投雨」轻快高空降落伞三连铃音 + 暖金叮咚
+        this.tone('triangle', 587, 880, 0.11, 0.06 * g);
+        this.tone('triangle', 784, 1174, 0.12, 0.06 * g, 0.07);
+        this.tone('square', 1046, 1568, 0.16, 0.05 * g, 0.14);
+        break;
+      case 'event_catnip':
+        // 「黄金猫薄荷狂欢」俏皮快速翡翠琶音
+        this.tone('triangle', 523, 784, 0.07, 0.065 * g);
+        this.tone('triangle', 659, 988, 0.08, 0.065 * g, 0.06);
+        this.tone('triangle', 784, 1174, 0.09, 0.065 * g, 0.12);
+        this.tone('sine', 1046, 1568, 0.18, 0.07 * g, 0.18);
+        break;
+      case 'event_patrol':
+        // 「突袭发条巡逻队」急促发条警报双短鸣
+        this.tone('square', 820, 560, 0.07, 0.055 * g);
+        this.tone('square', 820, 560, 0.07, 0.055 * g, 0.09);
+        this.tone('sawtooth', 420, 680, 0.12, 0.05 * g, 0.18);
+        break;
+      case 'event_clear':
+        // 截击巡逻队圆满达成欢快四连凯旋叮咚
+        this.tone('square', 523, 659, 0.07, 0.06 * g);
+        this.tone('triangle', 659, 784, 0.08, 0.065 * g, 0.06);
+        this.tone('triangle', 784, 1046, 0.1, 0.07 * g, 0.12);
+        this.tone('sine', 1046, 1568, 0.22, 0.075 * g, 0.18);
+        break;
     }
   }
 }

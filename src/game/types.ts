@@ -30,6 +30,57 @@ export type GameMode = 'endless' | 'sprint10' | 'boss_rush' | 'daily';
 /** 进阶 Boss 挑战词缀标识（狂暴加速 / 弹幕风暴 / 双倍精英，可自由叠选） */
 export type BossAffixId = 'frenzy' | 'bullet_storm' | 'double_elite';
 
+/** 竞技场随机小事件标识（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队） */
+export type ArenaEventId = 'can_airdrop' | 'golden_catnip' | 'clockwork_patrol';
+
+/** 空中降落伞空投补给实体（纯数据，由模拟层推进下落并在落地后转为 Pickup） */
+export interface EventAirdrop {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  /** 地面最终落点 Y 坐标（用于地面靶心预警与 Y-sort） */
+  y: number;
+  /** 当前距离地面的垂直高度（像素，降到 0 时落地生成真实 Pickup） */
+  altitude: number;
+  maxAltitude: number;
+  fallSpeed: number;
+  swayPhase: number;
+}
+
+/** 竞技场随机小事件运行时状态 */
+export interface ArenaEventState {
+  /** 当前激活的事件 ID（null 表示当前无事件） */
+  activeId: ArenaEventId | null;
+  /** 当前事件剩余持续秒数 */
+  timer: number;
+  /** 当前事件总持续秒数（用于渲染底部倒计时进度条） */
+  duration: number;
+  /** 当前波次已滚动尝试触发过事件（防止单波重复触发） */
+  rolledThisWave: boolean;
+  /** 本波开始进入 fighting 后等待触发事件的倒计时 */
+  rollDelayTimer: number;
+  /** 若上一波未触发事件则下一波保底触发（提升事件体感密度） */
+  pityReady: boolean;
+  /** 本局累计触发事件次数 */
+  triggeredCount: number;
+  /** 本局圆满完成（如提前歼灭巡逻队）次数 */
+  completedCount: number;
+  /** 上一次触发的事件 ID（尽量避免连续两波抽到同一事件） */
+  lastEventId: ArenaEventId | null;
+  /** 罐头空投雨：距离下次投放的倒计时 */
+  airdropTimer: number;
+  /** 罐头空投雨：剩余待投放个数 */
+  airdropsRemaining: number;
+  /** 罐头空投雨：当前正在空中飘落的空投实体 */
+  airdrops: EventAirdrop[];
+  /** 黄金猫薄荷狂欢：地面/人物星尘粒子节流计时 */
+  sparkleTimer: number;
+  /** 突袭发条巡逻队：本波生成的巡逻敌方实体 ID 列表 */
+  patrolEnemyIds: number[];
+  /** 突袭发条巡逻队：初始总人数（用于 HUD 进度显示 x/y） */
+  patrolTotal: number;
+}
+
 /** 每日随机种子词条偏置标识 */
 export type DailyBiasId =
   | 'frost_ember_feast'
@@ -757,7 +808,11 @@ export type AudioEventType =
   | 'planter_break'
   | 'pot_shatter'
   | 'command_switch'
-  | 'tandem_strike';
+  | 'tandem_strike'
+  | 'event_airdrop'
+  | 'event_catnip'
+  | 'event_patrol'
+  | 'event_clear';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -1059,6 +1114,8 @@ export interface GameState {
   coop: CoopState;
   /** 双人合作模式下 P2（Chuyi）的独立角色状态（未开启双人时为 null） */
   p2: PlayerState | null;
+  /** 竞技场随机小事件运行时状态（道场与 W1 严禁触发，走伪随机流兼容每日种子） */
+  arenaEvent: ArenaEventState;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

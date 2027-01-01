@@ -8,6 +8,7 @@
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
 import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
+import { ARENA_EVENT_DEFS, isGoldenCatnipActive } from '../game/events';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
 import {
   BULLET_TIME_DURATION,
@@ -34,6 +35,7 @@ import {
   type CatId,
   type Enemy,
   type EquippedAccessories,
+  type EventAirdrop,
   type GameState,
   type Obstacle,
   type Pickup,
@@ -518,6 +520,13 @@ export class GameRenderer {
       }
     }
 
+    // 3.6 随机事件「罐头空投雨」地面靶心落点预警圈
+    if (state.arenaEvent.airdrops.length > 0) {
+      for (const drop of state.arenaEvent.airdrops) {
+        this.drawAirdropTargetRing(drop, state.time);
+      }
+    }
+
     // 4. 地面震波粒子先画
     for (const pt of state.particles) {
       if (
@@ -579,8 +588,21 @@ export class GameRenderer {
     for (const item of state.pickups) {
       drawList.push({ sortY: item.y, draw: () => this.drawPickup(item) });
     }
+    for (const drop of state.arenaEvent.airdrops) {
+      drawList.push({ sortY: drop.y + 1, draw: () => this.drawAirdrop(drop) });
+    }
+    const patrolIds = state.arenaEvent.patrolEnemyIds;
     for (const enemy of state.enemies) {
-      drawList.push({ sortY: enemy.y, draw: () => this.drawEnemy(enemy, state.time) });
+      const isPatrol = patrolIds.length > 0 && patrolIds.includes(enemy.id);
+      drawList.push({
+        sortY: enemy.y,
+        draw: () => {
+          this.drawEnemy(enemy, state.time);
+          if (isPatrol) {
+            this.drawPatrolMarker(enemy, state.time);
+          }
+        },
+      });
     }
     if (state.training.active) {
       for (const dummy of state.trainingDummies) {
@@ -698,7 +720,7 @@ export class GameRenderer {
             if (blinkSkip) return;
             const playerAlpha = isCoopDowned ? 0.56 : reduceFlash && invulnActive ? 0.62 : 1;
 
-            // 猫薄荷狂暴脚下光环
+            // 猫薄荷狂暴脚下光环（黄金猫薄荷狂欢期间额外叠绘耀金外环）
             if (!isCoopDowned && p.catnipTimer > 0) {
               ctx.save();
               ctx.strokeStyle = 'rgba(130, 245, 130, 0.72)';
@@ -706,6 +728,16 @@ export class GameRenderer {
               ctx.beginPath();
               ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 13, 6, 0, 0, Math.PI * 2);
               ctx.stroke();
+              if (isGoldenCatnipActive(state.arenaEvent)) {
+                ctx.strokeStyle =
+                  this.accessibility.reduceFlash || Math.floor(state.time * 10) % 2 === 0
+                    ? 'rgba(255, 228, 102, 0.9)'
+                    : 'rgba(127, 245, 143, 0.85)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 16, 8, 0, 0, Math.PI * 2);
+                ctx.stroke();
+              }
               ctx.restore();
             }
 
@@ -1826,6 +1858,144 @@ export class GameRenderer {
       r.w,
       r.h,
     );
+    ctx.restore();
+  }
+
+  /** 绘制「罐头空投雨」地面落点预警靶心椭圆（随高度逼近收紧变清晰） */
+  private drawAirdropTargetRing(drop: EventAirdrop, time: number): void {
+    const ctx = this.ctx;
+    const progress = 1 - Math.max(0, Math.min(1, drop.altitude / Math.max(1, drop.maxAltitude)));
+    const x = Math.round(drop.x);
+    const y = Math.round(drop.y + 3);
+    const rx = Math.round(14 - progress * 5);
+    const ry = Math.round(rx * 0.48);
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 12) % 2 === 0;
+    const isCan = drop.kind === 'can';
+    ctx.save();
+    ctx.fillStyle = isCan
+      ? `rgba(255, 213, 107, ${(0.14 + progress * 0.2).toFixed(2)})`
+      : `rgba(127, 245, 143, ${(0.12 + progress * 0.16).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (this.accessibility.highContrastTelegraph) {
+      ctx.strokeStyle = '#09060C';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = isCan
+      ? flash
+        ? '#FFE57F'
+        : '#FF9E44'
+      : flash
+        ? '#B8FFBE'
+        : '#5CE08A';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 中心落点小十字
+    ctx.fillStyle = isCan ? '#FFF5C2' : '#FFFFFF';
+    ctx.fillRect(x - 1, y, 3, 1);
+    ctx.fillRect(x, y - 1, 1, 3);
+    ctx.restore();
+  }
+
+  /** 绘制空中飘落的降落伞空投补给（红白条纹伞罩 + 悬吊真实像素道具） */
+  private drawAirdrop(drop: EventAirdrop): void {
+    const ctx = this.ctx;
+    const sway = Math.round(Math.sin(drop.swayPhase) * (drop.altitude > 14 ? 2 : 0));
+    const drawX = Math.round(drop.x + sway);
+    const itemY = Math.round(drop.y - drop.altitude - 12);
+    const r = ITEM_RECTS[drop.kind];
+    ctx.save();
+    // 下挂真实补给道具（紧扣黄铜挂扣下方）
+    ctx.drawImage(
+      this.assets.itemsSheet,
+      r.x,
+      r.y,
+      r.w,
+      r.h,
+      drawX - 8,
+      itemY,
+      r.w,
+      r.h,
+    );
+    // 上方红白条纹降落伞顶罩（events_sheet.png 第 3 帧 x=48）
+    ctx.drawImage(
+      this.assets.eventsSheet,
+      48,
+      0,
+      16,
+      16,
+      drawX - 8,
+      itemY - 12,
+      16,
+      16,
+    );
+    ctx.restore();
+  }
+
+  /** 绘制「突袭发条巡逻队」成员头顶紧凑闪烁黄铜警报菱标 */
+  private drawPatrolMarker(enemy: Enemy, time: number): void {
+    const ctx = this.ctx;
+    const x = Math.round(enemy.x);
+    const y = Math.round(enemy.y - (enemy.isElite ? 46 : 29) + Math.sin(time * 9 + enemy.id) * 1.5);
+    const blink = this.accessibility.reduceFlash || Math.floor(time * 10 + enemy.id) % 2 === 0;
+    ctx.save();
+    ctx.fillStyle = '#240E12';
+    ctx.fillRect(x - 3, y - 3, 7, 7);
+    ctx.fillStyle = blink ? '#FF7043' : '#FFE066';
+    ctx.fillRect(x - 2, y - 2, 5, 5);
+    ctx.fillStyle = '#FFFDE0';
+    ctx.fillRect(x, y - 2, 1, 3);
+    ctx.fillRect(x, y + 2, 1, 1);
+    ctx.restore();
+  }
+
+  /** 在右下角绘制零重叠竞技场随机小事件倒计时胶囊（134×20） */
+  private drawArenaEventPill(state: GameState): void {
+    const ev = state.arenaEvent;
+    if (!ev.activeId || ev.duration <= 0) return;
+    const def = ARENA_EVENT_DEFS[ev.activeId];
+    const ctx = this.ctx;
+    const w = 134;
+    const h = 20;
+    const x = CANVAS_WIDTH - w - 10;
+    const y = 230;
+
+    const progress =
+      ev.activeId === 'clockwork_patrol' && ev.patrolTotal > 0
+        ? Math.max(0, Math.min(1, (ev.patrolTotal - ev.patrolEnemyIds.length) / ev.patrolTotal))
+        : Math.max(0, Math.min(1, ev.timer / ev.duration));
+    const rightText =
+      ev.activeId === 'clockwork_patrol' && ev.patrolTotal > 0
+        ? `${ev.patrolTotal - ev.patrolEnemyIds.length}/${ev.patrolTotal} · ${Math.ceil(ev.timer)}s`
+        : `${Math.ceil(ev.timer)}s`;
+
+    ctx.save();
+    ctx.fillStyle = def.bgColor;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle =
+      this.accessibility.reduceFlash || Math.floor(state.time * 6) % 2 === 0
+        ? def.borderColor
+        : def.accentColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    // 原生 16×16 锐利像素事件徽章（上下严格居中留白 2px）
+    ctx.drawImage(this.assets.eventsSheet, def.iconIndex * 16, 0, 16, 16, x + 2, y + 2, 16, 16);
+
+    // 文案 + 右侧倒计时/截击进度
+    drawOutlinedText(ctx, def.shortName, x + 21, y + 3, def.borderColor, 7, 'left');
+    drawOutlinedText(ctx, rightText, x + w - 5, y + 4, '#FFFFFF', 6, 'right');
+
+    // 底部 3px 像素进度条
+    const barX = x + 21;
+    const barY = y + 14;
+    const barW = w - 26;
+    ctx.fillStyle = 'rgba(10, 8, 14, 0.85)';
+    ctx.fillRect(barX, barY, barW, 3);
+    ctx.fillStyle = def.accentColor;
+    ctx.fillRect(barX, barY, Math.round(barW * progress), 3);
     ctx.restore();
   }
 
@@ -2963,6 +3133,7 @@ export class GameRenderer {
       ctx.fillRect(6, 253, 468, 13);
       drawOutlinedText(ctx, COOP_HUD_CONTROLS_LINE, 240, 256, '#E8DCCB', 5.5, 'center');
     }
+    this.drawArenaEventPill(state);
   }
 
   /** 在 Boss 血条右侧绘制当前激活的进阶挑战词缀像素小徽章 */
@@ -3418,5 +3589,6 @@ export class GameRenderer {
       ctx.fillRect(8, 253, hintW, 13);
       drawOutlinedText(ctx, hintLine, 8 + hintW / 2, 256, '#E2D6C5', 6, 'center');
     }
+    this.drawArenaEventPill(state);
   }
 }

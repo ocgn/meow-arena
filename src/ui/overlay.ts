@@ -1891,7 +1891,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.28</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.29</div>
               <button
                 type="button"
                 class="title-rank-pill"

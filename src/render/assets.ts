@@ -33,6 +33,7 @@ export interface SpriteAssets {
   accessoriesSheet: HTMLImageElement;
   accessoriesPortraitSheet: HTMLImageElement;
   affixesSheet: HTMLImageElement;
+  eventsSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -99,6 +100,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     accessoriesSheet,
     accessoriesPortraitSheet,
     affixesSheet,
+    eventsSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -129,6 +131,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}accessories_sheet.png`),
     loadImage(`${base}accessories_portrait_sheet.png`),
     loadImage(`${base}affixes_sheet.png`),
+    loadImage(`${base}events_sheet.png`),
   ]);
 
   return {
@@ -161,6 +164,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     accessoriesSheet,
     accessoriesPortraitSheet,
     affixesSheet,
+    eventsSheet,
   };
 }
 

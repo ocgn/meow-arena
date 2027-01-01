@@ -5122,6 +5122,11 @@ def build_affixes_sheet() -> Image.Image:
     """
     sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
 
+    def rect(cv: PixelCanvas, rx: int, ry: int, rw: int, rh: int, col: RGBA) -> None:
+        for yy in range(ry, ry + rh):
+            for xx in range(rx, rx + rw):
+                cv.set(xx, yy, col)
+
     def draw_badge_bg(cv: PixelCanvas, fill: str, rim_hi: str, rim_md: str, outline: str) -> None:
         fc = hex_rgba(fill)
         rh = hex_rgba(rim_hi)
@@ -5261,6 +5266,240 @@ def build_affixes_sheet() -> Image.Image:
     return sheet
 
 
+def build_events_sheet() -> Image.Image:
+    """
+    竞技场随机小事件像素徽章与降落伞空投精灵表（64×16，4 枚 16×16）：
+    0: can_airdrop（罐头空投雨）— 深蔚蓝底框 + 红白降落伞 + 下悬金光小罐头
+    1: golden_catnip（黄金猫薄荷狂欢）— 深翡翠底框 + 闪耀黄金猫薄荷双叶 + 四角微星
+    2: clockwork_patrol（突袭发条巡逻队）— 深绯紫底框 + 黄铜发条钥匙 + 炽橙警示灯芒
+    3: airdrop_chute（实景空投降落伞顶罩）— 透明底红白条纹圆顶伞罩 + 对称细伞绳
+    """
+    sheet = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
+
+    def rect(cv: PixelCanvas, rx: int, ry: int, rw: int, rh: int, col: RGBA) -> None:
+        for yy in range(ry, ry + rh):
+            for xx in range(rx, rx + rw):
+                cv.set(xx, yy, col)
+
+    def draw_badge_bg(cv: PixelCanvas, fill: str, rim_hi: str, rim_md: str, outline: str) -> None:
+        fc = hex_rgba(fill)
+        rh = hex_rgba(rim_hi)
+        rm = hex_rgba(rim_md)
+        ol = hex_rgba(outline)
+        for y in range(1, 15):
+            for x in range(1, 15):
+                if x in (1, 14) and y in (1, 14):
+                    continue
+                is_ol = (
+                    y == 1 or y == 14 or x == 1 or x == 14
+                    or (x in (2, 13) and y in (2, 13))
+                )
+                if is_ol:
+                    cv.set(x, y, ol)
+                elif y == 2 or x == 2:
+                    cv.set(x, y, rh if (x + y <= 13) else rm)
+                elif y == 13 or x == 13:
+                    cv.set(x, y, rm)
+                else:
+                    cv.set(x, y, fc)
+
+    # --- 0: 罐头空投雨（can_airdrop） ---
+    cv0 = PixelCanvas(16, 16)
+    draw_badge_bg(cv0, "#142D4C", "#3970A8", "#234973", "#091524")
+    # 红白条纹拱形小降落伞（切圆顶角更有圆润蓬松感）
+    red_hi = hex_rgba("#FF7A66")
+    red_md = hex_rgba("#E04238")
+    red_dk = hex_rgba("#9E2524")
+    crm_hi = hex_rgba("#FFFDF4")
+    crm_md = hex_rgba("#EFE2CC")
+    crm_dk = hex_rgba("#C8B49A")
+    ol_ch = hex_rgba("#2B1618")
+    # 伞顶拱弧
+    for x in range(6, 10):
+        cv0.set(x, 3, ol_ch)
+    for x in range(4, 12):
+        if x in (4, 11):
+            cv0.set(x, 4, ol_ch)
+        else:
+            cv0.set(x, 4, red_hi if x in (5, 7, 8) else crm_hi)
+            if x in (5, 6):
+                cv0.set(x, 4, red_hi)
+            elif x in (7, 8):
+                cv0.set(x, 4, crm_hi)
+            else:
+                cv0.set(x, 4, red_hi)
+    for x in range(4, 12):
+        stripe_red = x in (4, 5, 7, 8, 10, 11) and x not in (6, 9)
+        if x in (4, 5, 10, 11):
+            cv0.set(x, 5, red_md)
+        elif x in (7, 8):
+            cv0.set(x, 5, red_hi)
+        else:
+            cv0.set(x, 5, crm_md)
+    for x in range(4, 12):
+        cv0.set(x, 6, red_dk if x in (4, 5, 7, 8, 10, 11) else crm_dk)
+    # 两条洁净对称伞绳汇向罐头
+    rope = hex_rgba("#EAF4FF")
+    cv0.set(5, 7, rope)
+    cv0.set(6, 8, rope)
+    cv0.set(10, 7, rope)
+    cv0.set(9, 8, rope)
+    # 下悬真实配色金枪鱼小罐头（海蓝罐身 + 粉红鱼肉 + 银边高光）
+    rect(cv0, 5, 9, 6, 4, hex_rgba("#162330"))
+    rect(cv0, 6, 9, 4, 1, hex_rgba("#FF9BB0"))
+    cv0.set(7, 9, hex_rgba("#FFDCE4"))
+    rect(cv0, 6, 10, 4, 2, hex_rgba("#2D86AE"))
+    cv0.set(6, 10, hex_rgba("#6CD4F5"))
+    cv0.set(7, 11, hex_rgba("#FFE57F"))
+    cv0.set(8, 11, hex_rgba("#F2B83B"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # --- 1: 黄金猫薄荷狂欢（golden_catnip） ---
+    cv1 = PixelCanvas(16, 16)
+    draw_badge_bg(cv1, "#123426", "#3BA874", "#216A49", "#081C13")
+    ol_lf = hex_rgba("#18210E")
+    lf_dk = hex_rgba("#469B3A")
+    lf_md = hex_rgba("#8AE668")
+    lf_gd = hex_rgba("#FFE05A")
+    lf_hi = hex_rgba("#FFFCE2")
+    # 优雅修长的斜向双瓣黄金猫薄荷叶（留足四周呼吸留白）
+    cv1.set(7, 12, hex_rgba("#7A9E44"))
+    cv1.set(7, 11, hex_rgba("#5A8233"))
+    leaf_rows = [
+        (4, 7, 8),
+        (5, 6, 9),
+        (6, 5, 10),
+        (7, 5, 10),
+        (8, 5, 10),
+        (9, 6, 9),
+        (10, 7, 8),
+    ]
+    cv1.set(7, 3, ol_lf)
+    cv1.set(8, 3, ol_lf)
+    for y, x0, x1 in leaf_rows:
+        cv1.set(x0 - 1, y, ol_lf)
+        cv1.set(x1 + 1, y, ol_lf)
+        for x in range(x0, x1 + 1):
+            if y <= 5 or (x <= 6 and y <= 8):
+                cv1.set(x, y, lf_gd if (x + y) % 2 == 0 else lf_md)
+            else:
+                cv1.set(x, y, lf_md if x <= 9 else lf_dk)
+    # 底部嫩叶双尖芽点缀
+    cv1.set(5, 11, lf_md)
+    cv1.set(4, 10, lf_dk)
+    cv1.set(10, 11, lf_dk)
+    cv1.set(11, 10, lf_md)
+    # 中心亮金叶脉与斜高光
+    for y in range(4, 11):
+        cv1.set(7, y, lf_hi if y <= 6 else lf_gd)
+    cv1.set(6, 7, lf_hi)
+    cv1.set(9, 7, lf_gd)
+    # 三颗清晰分离的黄金微星
+    cv1.set(3, 5, hex_rgba("#FFFCE0"))
+    cv1.set(12, 4, hex_rgba("#FFE566"))
+    cv1.set(12, 8, hex_rgba("#B4FFCE"))
+    sheet.alpha_composite(cv1.img, (16, 0))
+
+    # --- 2: 突袭发条巡逻队（clockwork_patrol） ---
+    cv2 = PixelCanvas(16, 16)
+    draw_badge_bg(cv2, "#381822", "#913345", "#5C212E", "#19080D")
+    # 顶部辐射警示光芒（对称 3 道清晰光点）
+    cv2.set(7, 3, hex_rgba("#FFF5B8"))
+    cv2.set(8, 3, hex_rgba("#FFF5B8"))
+    cv2.set(4, 4, hex_rgba("#FFB142"))
+    cv2.set(11, 4, hex_rgba("#FFB142"))
+    cv2.set(3, 7, hex_rgba("#FF6238"))
+    cv2.set(12, 7, hex_rgba("#FF6238"))
+    # 圆润闪烁警示灯罩（x=5..10, y=5..8）
+    ol_bd = hex_rgba("#240E12")
+    cv2.set(6, 5, hex_rgba("#FF9E5A"))
+    cv2.set(7, 5, hex_rgba("#FFF6C4"))
+    cv2.set(8, 5, hex_rgba("#FF8242"))
+    cv2.set(9, 5, hex_rgba("#E0342F"))
+    cv2.set(5, 5, ol_bd)
+    cv2.set(10, 5, ol_bd)
+    rect(cv2, 5, 6, 6, 3, hex_rgba("#E0342F"))
+    rect(cv2, 6, 6, 4, 2, hex_rgba("#FF773D"))
+    cv2.set(6, 6, hex_rgba("#FFF8D4"))
+    cv2.set(9, 8, hex_rgba("#A11B22"))
+    # 精钢深银窄底座（拉开与下方黄铜发条的层次！）
+    rect(cv2, 4, 9, 8, 1, hex_rgba("#6E788A"))
+    cv2.set(5, 9, hex_rgba("#B6C2D4"))
+    cv2.set(10, 9, hex_rgba("#3D4554"))
+    # 底部清晰镂空的对称黄铜蝴蝶发条钥匙
+    brass_hi = hex_rgba("#FFF0A0")
+    brass_md = hex_rgba("#E6B03C")
+    brass_dk = hex_rgba("#9E681A")
+    # 中央竖轴
+    cv2.set(7, 10, brass_hi)
+    cv2.set(8, 10, brass_md)
+    cv2.set(7, 11, brass_md)
+    cv2.set(8, 11, brass_dk)
+    # 左右对称空心发条耳环
+    for (ox, hi_x) in ((4, 4), (10, 10)):
+        cv2.set(ox, 10, brass_hi if ox == hi_x else brass_md)
+        cv2.set(ox + 1, 10, brass_md)
+        cv2.set(ox, 11, brass_md)
+        cv2.set(ox + 1, 11, brass_dk)
+        cv2.set(ox, 12, brass_dk)
+        cv2.set(ox + 1, 12, brass_dk)
+    # 镂空暗孔防实心粘连感
+    cv2.set(5, 11, hex_rgba("#381822"))
+    cv2.set(10, 11, hex_rgba("#381822"))
+    sheet.alpha_composite(cv2.img, (32, 0))
+
+    # --- 3: 实景空投降落伞顶罩（airdrop_chute，透明底，下接真实道具） ---
+    cv3 = PixelCanvas(16, 16)
+    ol_p = hex_rgba("#2E1718")
+    p_r_hi = hex_rgba("#FF826C")
+    p_r_md = hex_rgba("#E04538")
+    p_r_dk = hex_rgba("#A62626")
+    p_c_hi = hex_rgba("#FFFDF6")
+    p_c_md = hex_rgba("#F0E1C6")
+    p_c_dk = hex_rgba("#CBB494")
+    # 伞面弧顶轮廓
+    for x in range(5, 11):
+        cv3.set(x, 0, ol_p)
+    for x in range(3, 13):
+        if x in (3, 12):
+            cv3.set(x, 1, ol_p)
+        else:
+            cv3.set(x, 1, p_r_hi if x in (4, 5, 8, 9) else p_c_hi)
+    for x in range(2, 14):
+        if x in (2, 13):
+            cv3.set(x, 2, ol_p)
+        else:
+            cv3.set(x, 2, p_r_hi if x in (3, 4, 7, 8, 11, 12) else p_c_hi)
+    for y in (3, 4, 5):
+        for x in range(1, 15):
+            if x in (1, 14):
+                cv3.set(x, y, ol_p)
+            else:
+                if x in (2, 3, 4) or x in (7, 8) or x in (11, 12, 13):
+                    c = p_r_hi if y == 3 and x <= 8 else p_r_md if y <= 4 else p_r_dk
+                else:
+                    c = p_c_hi if y == 3 else p_c_md if y == 4 else p_c_dk
+                cv3.set(x, y, c)
+    # 伞檐深色扇贝描边
+    for x in range(2, 14):
+        cv3.set(x, 6, ol_p if x in (2, 5, 6, 9, 10, 13) else (p_r_dk if x in (3, 4, 7, 8, 11, 12) else p_c_dk))
+    # 四条清晰连贯的米白伞绳（全部从伞檐连至底部挂钩，零碎悬浮点）
+    cord_hi = hex_rgba("#FAF3E6")
+    cord_dk = hex_rgba("#C8B49A")
+    for (x, y) in [(3, 7), (4, 8), (4, 9), (5, 10), (6, 11), (7, 12)]:
+        cv3.set(x, y, cord_hi)
+    for (x, y) in [(12, 7), (11, 8), (11, 9), (10, 10), (9, 11), (8, 12)]:
+        cv3.set(x, y, cord_hi)
+    for (x, y) in [(6, 7), (6, 8), (7, 9), (7, 10), (7, 11), (9, 7), (9, 8), (8, 9), (8, 10), (8, 11)]:
+        cv3.set(x, y, cord_dk)
+    # 底部小金属挂扣
+    cv3.set(7, 12, hex_rgba("#E6B84D"))
+    cv3.set(8, 12, hex_rgba("#B58024"))
+    sheet.alpha_composite(cv3.img, (48, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -5295,6 +5534,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     accessories = Image.open(os.path.join(assets_dir, "accessories_sheet.png"))
     acc_portraits = Image.open(os.path.join(assets_dir, "accessories_portrait_sheet.png"))
     affixes = Image.open(os.path.join(assets_dir, "affixes_sheet.png"))
+    events = Image.open(os.path.join(assets_dir, "events_sheet.png"))
 
     canvas = Image.new("RGBA", (1920, 2940), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -5330,6 +5570,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(accessories, 16, 2600, 4)
     paste_s(acc_portraits, 440, 2580, 3)
     paste_s(affixes, 16, 2760, 4)
+    paste_s(events, 260, 2760, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -5370,6 +5611,7 @@ def main() -> None:
         "accessories_sheet.png": build_accessories_sheet(),
         "accessories_portrait_sheet.png": build_accessories_portrait_sheet(),
         "affixes_sheet.png": build_affixes_sheet(),
+        "events_sheet.png": build_events_sheet(),
     }
 
     for name, img in assets.items():

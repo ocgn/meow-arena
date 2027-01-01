@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 21:48（北京时间）· v0.29.0 竞技场随机小事件（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队）
+
+- **本次目标**：正式开启阶段九第一项——上线 **三大竞技场随机小事件（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队）**，补齐局内波次变化惊喜感、专属降落伞空投像素资产、芯片风音效与右下角零重叠事件倒计时胶囊，并严格维持 W1 / 道场 / Boss 连战静默与每日种子确定性。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_events_sheet()` 并输出 `public/assets/sprites/events_sheet.png`（`64×16`，4 枚 `16×16`），经两轮 `12×` 放大拼图目检精雕：
+    - `0` `can_airdrop`（罐头空投雨）：深蔚蓝圆角底框 + 拱形红白条纹降落伞 + 对称白伞绳 + 海蓝罐身粉红鱼肉金枪鱼小罐头；
+    - `1` `golden_catnip`（黄金猫薄荷狂欢）：深翡翠圆角底框 + 翠金修长双瓣猫薄荷叶（留足呼吸留白与黄金叶脉）+ 分离嫩芽与微星；
+    - `2` `clockwork_patrol`（突袭发条巡逻队）：深绯紫警示底框 + 闪烁赤橙警灯罩 + 精钢银窄座 + 镂空黄铜双耳发条钥匙（消除首版“眉毛脸”既视感）；
+    - `3` `airdrop_chute`（实景空投降落伞顶罩）：透明底对称五瓣红白条纹伞罩、四条连贯米白伞绳与黄铜小挂扣，实景无缝悬吊 `items_sheet.png` 真实道具。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增 `drawAirdropTargetRing`（随高度收紧的椭圆十字靶心，兼容 `highContrastTelegraph`）、`drawAirdrop`（轻摆飘落降落伞）、`golden_catnip` 翠金双层脚环、`drawPatrolMarker`（红黄交替闪烁 `7×7` 像素 `!` 警报菱标，抬高至 `y-29` / 精英 `y-46` 避开发条柄）以及右下角零重叠 **`134×20` 像素倒计时胶囊 `drawArenaEventPill`**（`x=336..470, y=230..250`，兼容单人/双人/Boss 12 词条满格）。
+- **核心逻辑、音效与平衡性亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/events.ts`](src/game/events.ts)：提供 `ARENA_EVENT_ORDER` / `ARENA_EVENT_DEFS`、`createInitialArenaEventState`、`resetArenaEventForWave`、`canRollArenaEvent`、`rollArenaEventId`（常规 W2+ 基础 `55%` / 保底 `100%` 且尽量不连重，Boss 波 `45%` 仅抽支援型事件）、`pickSafeAirdropPosition`（`minY = top + 42` 避开顶栏遮挡与障碍框）、`buildAirdropKinds`、`buildPatrolSpawnList` 与增益倍率函数。
+  - 接入 [`src/game/types.ts`](src/game/types.ts)（新增 `ArenaEventId`、`EventAirdrop`、`ArenaEventState`、`GameState.arenaEvent` 及 4 个音效事件）与 [`src/game/simulation.ts`](src/game/simulation.ts)（导出 `triggerArenaEvent`，实现 `updateArenaEvent` 空投平稳落地、狂欢期间全猫狂暴加速 `+18%` / 得分 `+25%` / 星尘飘升、巡逻队左右双侧进场与限时全歼截击大奖 `+260` 分/`+8` 罐/必掉罐头/`+16` 协同槽，全流程走 `nextRand(state)` 确保每日种子一致，道场严禁触发）。
+  - 在 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 4 个 16-bit 芯片风音效：`event_airdrop`、`event_catnip`、`event_patrol` 与 `event_clear`。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.29`，`534 === 534` 零溢出）与三大随机事件实景截图（罐头空投雨、黄金猫薄荷狂欢、突袭发条巡逻队 `1/4 · 12s`）逐帧目检，控制台 **0 报错**；依据首轮截图完成 3 项精雕：将空投起始高度自 `140px` 收紧至 `96px`（下落速度 `74px/s`）并抬高安全 `minY` 至 `top + 42` 避免顶栏遮挡、将右下角胶囊升至 `134×20` 实现 `16×16` 徽章上下 `2px` 严格居中、将巡逻队 `!` 菱标上移避开发条钥匙柄。
+- **测试覆盖**：新增 [`tests/arena-events.test.ts`](tests/arena-events.test.ts)（6 项测试，覆盖波次/道场/Boss 连战护栏、保底与防连重、空投安全坐标、W1 静默、空投落地至少 2 罐、黄金薄荷 `+25%` 得分倍率与加速、巡逻队限时截击大奖以及每日种子确定性一致）；全套 **27 文件 / 141 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.29.0`，标题徽章、分享战报卡与战绩对比图默认版本统一对齐至 `v0.29`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段九第一项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段九第二项——新增第四位大体型多阶段 Boss「星辉夜鹰无人机 O-IV」与独立 `384×64` 像素精灵表/图鉴徽章奖励。
+
 ## 2027-01-01 20:51（北京时间）· v0.28.0 进阶 Boss 挑战词缀（狂暴加速 / 弹幕风暴 / 双倍精英）与战绩对比曲线图导出
 
 - **本次目标**：完成阶段八收官项——上线 **三大可自由叠选的进阶 Boss 挑战词缀（狂暴加速 / 弹幕风暴 / 双倍精英）** 与 **`960×540` 精细像素战绩对比曲线图 PNG 导出**，并同步规划阶段九路线图。
