@@ -3527,6 +3527,141 @@ def build_touch_icons_sheet() -> Image.Image:
     return sheet
 
 
+def build_mode_icons_sheet() -> Image.Image:
+    """
+    绘制 48×16（3 枚 16×16）游戏模式徽章精细像素图标：
+    - 0 endless（无尽守护）：银蓝×暖金对称手绘双环无限符号（∞）
+    - 1 sprint10（极速十波）：琥珀金像素秒表配炽白青光闪电指针
+    - 2 boss_rush（Boss 连战）：深绯红金属战盾 + 悬浮鎏金三尖王冠 + 银刃V纹
+    """
+    sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+    outline = hex_rgba("#1E1414")
+
+    # 0. 无尽守护（手工对称精排银蓝×琥珀金双环 ∞）
+    c0 = PixelCanvas(16, 16)
+    s_hi = hex_rgba("#F2F7FF")
+    s_md = hex_rgba("#A6BDD6")
+    s_dk = hex_rgba("#5B7394")
+    g_hi = hex_rgba("#FFF3B8")
+    g_md = hex_rgba("#F0B44A")
+    g_dk = hex_rgba("#A86624")
+    # 左侧银环（Haru）与右侧金环（Chuyi），手工 pixel-art 矩阵确保 16×16 完美对称圆润
+    rows_inf = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "..###......###..",
+        ".##.##....##.##.",
+        ".#...##..##...#.",
+        ".#....####....#.",
+        ".#....####....#.",
+        ".#...##..##...#.",
+        ".##.##....##.##.",
+        "..###......###..",
+        "................",
+        "................",
+        "................",
+        "................",
+    ]
+    for y, row in enumerate(rows_inf):
+        for x, ch in enumerate(row):
+            if ch != '#':
+                continue
+            is_left = x <= 7
+            # 中心交叉点营造上下编织感
+            if (x, y) in ((7, 7), (8, 8)):
+                c0.set(x, y, hex_rgba("#FFFFFF") if x == 7 else g_hi)
+            elif is_left:
+                c0.set(x, y, s_hi if y <= 5 else (s_md if y <= 9 else s_dk))
+            else:
+                c0.set(x, y, g_hi if y <= 5 else (g_md if y <= 9 else g_dk))
+    c0.apply_outline(outline)
+    sheet.alpha_composite(c0.img, (0, 0))
+
+    # 1. 极速十波（琥珀金复古秒表 + 中心炽亮青白闪电，四周完整留出深轮廓边）
+    c1 = PixelCanvas(16, 16)
+    rim_hi = hex_rgba("#FFEFA6")
+    rim = hex_rgba("#E8A43C")
+    rim_dk = hex_rgba("#995820")
+    face = hex_rgba("#1E283B")
+    face_hi = hex_rgba("#304363")
+    bolt_hi = hex_rgba("#FFFFFF")
+    bolt = hex_rgba("#6CEEFF")
+    # 表冠与右上斜按钮
+    c1.fill_rect(6, 1, 4, 2, rim_hi)
+    c1.set(6, 2, rim_dk)
+    c1.set(9, 2, rim_dk)
+    c1.set(12, 3, rim)
+    c1.set(11, 4, rim_dk)
+    # 圆表壳与表盘（半径控制在 5.2 内保证底部留出轮廓像素）
+    for y in range(3, 15):
+        for x in range(2, 14):
+            d = math.hypot(x - 7.5, y - 8.5)
+            if 3.9 <= d <= 5.2:
+                c1.set(x, y, rim_hi if y <= 6 else (rim if y <= 10 else rim_dk))
+            elif d < 3.9:
+                c1.set(x, y, face_hi if (x + y < 15) else face)
+    # 12/3/6/9 点刻度
+    for tx, ty in ((7, 5), (8, 5), (11, 8), (4, 8), (7, 11), (8, 11)):
+        c1.set(tx, ty, rim_hi)
+    # 中心亮青高速闪电
+    for lx, ly, col in (
+        (8, 5, bolt_hi),
+        (7, 6, bolt_hi),
+        (7, 7, bolt),
+        (6, 8, bolt_hi),
+        (7, 8, bolt_hi),
+        (8, 8, bolt),
+        (9, 8, bolt),
+        (8, 9, bolt_hi),
+        (7, 10, bolt),
+        (7, 11, bolt_hi),
+    ):
+        c1.set(lx, ly, col)
+    c1.apply_outline(outline)
+    sheet.alpha_composite(c1.img, (16, 0))
+
+    # 2. Boss 连战（手工精排深绯红战盾 + 悬浮鎏金三尖王冠）
+    c2 = PixelCanvas(16, 16)
+    palette_c2 = {
+        'R': hex_rgba("#D63847"),
+        'r': hex_rgba("#8E1A2B"),
+        'd': hex_rgba("#4D0F1B"),
+        'G': hex_rgba("#FFF5B8"),
+        'g': hex_rgba("#F5B83D"),
+        'b': hex_rgba("#9E5E1E"),
+        'S': hex_rgba("#F2F7FF"),
+        's': hex_rgba("#9AA8BA"),
+    }
+    rows_shield = [
+        "................",
+        "................",
+        "..GGggggggggbb..",
+        "..GRRRRRRRRRrb..",
+        "..GRRrrGrrRrrb..",
+        "..GRgRrggrRgRb..",
+        "..GRggRggRggRb..",
+        "..GRggggggggRb..",
+        "..gRbbbbbbbbRb..",
+        "...gRRRRRRRRb...",
+        "...grrrSSrrrb...",
+        "....grSrrSrb....",
+        ".....gddddb.....",
+        "......gbb.......",
+        "................",
+        "................",
+    ]
+    for y, row in enumerate(rows_shield):
+        for x, ch in enumerate(row):
+            if ch in palette_c2:
+                c2.set(x, y, palette_c2[ch])
+    c2.apply_outline(outline)
+    sheet.alpha_composite(c2.img, (32, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -3555,6 +3690,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     ach = Image.open(os.path.join(assets_dir, "achievements_sheet.png"))
     nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
     touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
+    modes = Image.open(os.path.join(assets_dir, "mode_icons_sheet.png"))
 
     canvas = Image.new("RGBA", (1920, 2560), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -3584,6 +3720,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(ach, 16, 2300, 4)
     paste_s(nests, 840, 2300, 4)
     paste_s(touch, 16, 2420, 4)
+    paste_s(modes, 380, 2420, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -3618,6 +3755,7 @@ def main() -> None:
         "achievements_sheet.png": build_achievements_sheet(),
         "nest_decor_sheet.png": build_nest_decor_sheet(),
         "touch_icons_sheet.png": build_touch_icons_sheet(),
+        "mode_icons_sheet.png": build_mode_icons_sheet(),
     }
 
     for name, img in assets.items():

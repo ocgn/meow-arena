@@ -687,6 +687,14 @@ export class RetroAudio {
         this.tone('triangle', 1174, 1568, 0.09, 0.06 * g, 0.05);
         this.tone('sine', 1568, 2093, 0.12, 0.055 * g, 0.1);
         break;
+      case 'run_victory':
+        // 挑战模式通关凯旋五连明亮大三和弦号角
+        this.tone('square', 523, 523, 0.09, 0.065 * g);
+        this.tone('square', 659, 659, 0.09, 0.065 * g, 0.08);
+        this.tone('square', 784, 784, 0.11, 0.07 * g, 0.16);
+        this.tone('triangle', 1046, 1046, 0.22, 0.09 * g, 0.26);
+        this.tone('triangle', 1318, 1568, 0.36, 0.08 * g, 0.34);
+        break;
     }
   }
 }

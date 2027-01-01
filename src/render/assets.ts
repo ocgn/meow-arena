@@ -27,6 +27,7 @@ export interface SpriteAssets {
   achievementsSheet: HTMLImageElement;
   nestDecorSheet: HTMLImageElement;
   touchIconsSheet: HTMLImageElement;
+  modeIconsSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -81,6 +82,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     achievementsSheet,
     nestDecorSheet,
     touchIconsSheet,
+    modeIconsSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -105,6 +107,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}achievements_sheet.png`),
     loadImage(`${base}nest_decor_sheet.png`),
     loadImage(`${base}touch_icons_sheet.png`),
+    loadImage(`${base}mode_icons_sheet.png`),
   ]);
 
   return {
@@ -131,6 +134,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     achievementsSheet,
     nestDecorSheet,
     touchIconsSheet,
+    modeIconsSheet,
   };
 }
 
@@ -167,4 +171,9 @@ export function getNestDecorSheetUrl(): string {
 /** 获取移动端触控按钮像素图标表 URL（80×16，5 枚 16×16） */
 export function getTouchIconsSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/touch_icons_sheet.png`;
+}
+
+/** 获取三大游戏模式徽章像素图标表 URL（48×16，3 枚 16×16） */
+export function getModeIconsSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/mode_icons_sheet.png`;
 }

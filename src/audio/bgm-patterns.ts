@@ -371,12 +371,16 @@ export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = ['title', 'living', 'b
  * 根据游戏状态纯函数解析当前应播放的曲目、倍率、音量让位与滤波频率
  */
 export function resolveBgmTrack(
-  state: Pick<GameState, 'phase' | 'arenaTheme' | 'enemies' | 'bulletTimeTimer'>,
+  state: Pick<GameState, 'phase' | 'arenaTheme' | 'enemies' | 'bulletTimeTimer'> & { victory?: boolean },
 ): BgmDirective {
   if (state.phase === 'title') {
     return { track: 'title', playbackRate: 1, duckFactor: 1, filterCutoff: 6500 };
   }
   if (state.phase === 'gameover') {
+    if (state.victory) {
+      // 通关凯旋保持明亮欢快的上扬序曲
+      return { track: 'title', playbackRate: 1.06, duckFactor: 0.65, filterCutoff: 5800 };
+    }
     return { track: 'title', playbackRate: 0.86, duckFactor: 0.42, filterCutoff: 2400 };
   }
 

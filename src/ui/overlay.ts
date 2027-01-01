@@ -30,10 +30,24 @@ import {
   NEST_DECOR_ORDER,
   NEST_DECORS,
 } from '../game/meta';
-import type { ArenaThemeId, CatId, GamePhase, GameState, NestDecorId, UpgradeId } from '../game/types';
+import {
+  buildBattleReport,
+  formatDuration,
+  GAME_MODE_DEFS,
+  GAME_MODE_ORDER,
+  getModeRecordsSignature,
+} from '../game/modes';
+import type {
+  ArenaThemeId,
+  CatId,
+  GameMode,
+  GamePhase,
+  GameState,
+  NestDecorId,
+  UpgradeId,
+} from '../game/types';
 import type { TouchControlMode } from '../game/touch';
 import {
-  getActiveSynergies,
   getCandidateSynergyTriggers,
   SYNERGY_LIST,
   UPGRADE_DEFS,
@@ -41,6 +55,7 @@ import {
 import {
   getAchievementsSheetUrl,
   getBossIconUrl,
+  getModeIconsSheetUrl,
   getNestDecorSheetUrl,
   getSpriteUrl,
   getUpgradesSheetUrl,
@@ -51,6 +66,7 @@ export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'nest';
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
   onSelectTheme: (themeId: ArenaThemeId) => void;
+  onSelectMode: (mode: GameMode) => void;
   onStart: (catId: CatId) => void;
   onChooseUpgrade: (upgradeId: UpgradeId) => void;
   onResume: () => void;
@@ -329,6 +345,13 @@ export class UiOverlay {
       if (themeBtn) {
         const themeId = themeBtn.dataset.selectTheme as ArenaThemeId;
         this.callbacks.onSelectTheme(themeId);
+        return;
+      }
+
+      const modeBtn = target.closest<HTMLElement>('[data-select-mode]');
+      if (modeBtn) {
+        const modeId = modeBtn.dataset.selectMode as GameMode;
+        this.callbacks.onSelectMode(modeId);
         return;
       }
 
@@ -694,6 +717,7 @@ export class UiOverlay {
       return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
     }).join(',');
     const metaSig = getMetaSignature(state.meta);
+    const modeSig = getModeRecordsSignature(state.modeRecords);
     const key =
       state.phase === 'playing'
         ? 'playing'
@@ -701,19 +725,26 @@ export class UiOverlay {
             state.phase,
             state.selectedStartCat,
             state.selectedStartTheme,
+            state.selectedStartMode,
+            state.mode,
+            state.victory ? 1 : 0,
+            state.pendingUpgradePicks,
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
             this.touchMode,
             codexSig,
             metaSig,
+            modeSig,
             state.newBossUnlocks.join(','),
             state.newAchievements.join(','),
+            state.newModeRecord ? 1 : 0,
             state.runCansEarned,
             state.score,
             state.wave,
             state.kills,
             state.perfectDodges,
+            state.runStats.dodgeAttempts,
             state.maxCombo,
             state.highScore.bestScore,
             state.highScore.bestWave,
@@ -784,6 +815,36 @@ export class UiOverlay {
       const haruSkinName = HARU_SKINS[state.meta.equippedHaruSkin].name;
       const chuyiSkinName = CHUYI_SKINS[state.meta.equippedChuyiSkin].name;
 
+      const modeIconsUrl = getModeIconsSheetUrl();
+      const modePills = GAME_MODE_ORDER.map((id) => {
+        const def = GAME_MODE_DEFS[id];
+        const active = state.selectedStartMode === id;
+        const offsetX = -def.iconIndex * 16;
+        return `
+          <button
+            type="button"
+            class="mode-pill mode-${id} ${active ? 'selected' : ''}"
+            data-select-mode="${id}"
+            aria-pressed="${active ? 'true' : 'false'}"
+            title="${def.desc}"
+          >
+            <span class="mode-icon-sprite" style="background-image:url('${modeIconsUrl}');background-position:${offsetX}px 0;" aria-hidden="true"></span>
+            ${def.name}
+          </button>
+        `;
+      }).join('');
+      const selectedModeDef = GAME_MODE_DEFS[state.selectedStartMode];
+      const modeRecordText =
+        state.selectedStartMode === 'sprint10'
+          ? state.modeRecords.bestSprintTime > 0
+            ? `最佳通关 ${formatDuration(state.modeRecords.bestSprintTime)} · 通关 ${state.modeRecords.sprint10Clears} 次`
+            : '10 波通关竞速 · 含 MK-V / G-IX (+30罐)'
+          : state.selectedStartMode === 'boss_rush'
+            ? state.modeRecords.bestBossRushTime > 0
+              ? `最佳通关 ${formatDuration(state.modeRecords.bestBossRushTime)} · 制霸 ${state.modeRecords.bossRushClears} 次`
+              : '三连决战 MK-V→G-IX→K-9 · 每胜双连选 (+40罐)'
+            : '无限波次生存 · 每 5 波交替迎战三大 Boss';
+
       const themePills = ARENA_THEME_ORDER.map((id) => {
         const t = ARENA_THEMES[id];
         const active = state.selectedStartTheme === id;
@@ -794,6 +855,7 @@ export class UiOverlay {
             data-select-theme="${id}"
             aria-pressed="${active ? 'true' : 'false'}"
             title="${t.desc}"
+            ${state.selectedStartMode === 'boss_rush' ? 'disabled' : ''}
           >
             <span class="theme-dot" style="background: ${t.accentColor};"></span>
             ${t.name}
@@ -807,13 +869,18 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.15</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.16</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
           <div class="cat-select-grid">
             ${renderCatCard('haru', state.selectedStartCat === 'haru', haruPortUrl, haruSkinName)}
             ${renderCatCard('chuyi', state.selectedStartCat === 'chuyi', chuyiPortUrl, chuyiSkinName)}
+          </div>
+          <div class="mode-select-bar" role="group" aria-label="选择游戏挑战模式">
+            <span class="theme-bar-label">模式</span>
+            <div class="mode-pills">${modePills}</div>
+            <span class="mode-record-note" style="color:${selectedModeDef.accentColor}">${modeRecordText}</span>
           </div>
           <div class="theme-select-bar" role="group" aria-label="选择开局场景与档案入口">
             <span class="theme-bar-label">场景</span>
@@ -845,12 +912,24 @@ export class UiOverlay {
     if (state.phase === 'upgrade') {
       this.root.dataset.phase = 'upgrade';
       const sheetUrl = getUpgradesSheetUrl();
+      const picksLeft = Math.max(1, state.pendingUpgradePicks);
+      const isRushDouble = state.mode === 'boss_rush' && picksLeft > 1;
+      const badgeLabel = isRushDouble
+        ? `BOSS ${state.wave} CLEAR · 连战双连强化 (余 ${picksLeft} 项)`
+        : state.mode === 'boss_rush'
+          ? `BOSS ${state.wave} CLEAR · 战利品三选一`
+          : `WAVE ${state.wave} CLEAR · 战利品三选一`;
+      const nextWaveDesc = isRushDouble
+        ? `先选 1 项，之后再选 1 项迎接第 ${state.wave + 1} 场 Boss`
+        : state.mode === 'boss_rush'
+          ? `点击卡片或按数字键 1 / 2 / 3 迎接第 ${state.wave + 1}/3 场 Boss`
+          : `点击卡片或按数字键 1 / 2 / 3 立即前往第 ${state.wave + 1} 波`;
       this.phaseSlot.innerHTML = `
         <div class="panel upgrade-panel">
           <div class="title-header">
-            <div class="title-badge">WAVE ${state.wave} CLEAR · 战利品三选一</div>
-            <h2 class="modal-title">选择一项猫猫强化</h2>
-            <p class="modal-desc">点击卡片或按数字键 1 / 2 / 3 立即前往第 ${state.wave + 1} 波</p>
+            <div class="title-badge">${badgeLabel}</div>
+            <h2 class="modal-title">${isRushDouble ? '挑选双连强化词条' : '选择一项猫猫强化'}</h2>
+            <p class="modal-desc">${nextWaveDesc}</p>
           </div>
           <div class="upgrade-grid">
             ${state.upgradeChoices
@@ -882,6 +961,12 @@ export class UiOverlay {
 
     if (state.phase === 'gameover') {
       this.root.dataset.phase = 'gameover';
+      const report = buildBattleReport(state);
+      const modeDef = GAME_MODE_DEFS[state.mode];
+      const upgradesUrl = getUpgradesSheetUrl();
+      const haruPortUrl = this.callbacks.getPortraitPreviewUrl('haru', state.meta.equippedHaruSkin);
+      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl('chuyi', state.meta.equippedChuyiSkin);
+
       const unlockNote =
         state.newBossUnlocks.length > 0
           ? `<div class="unlock-banner">★ 新解锁 Boss 图鉴：${state.newBossUnlocks
@@ -894,32 +979,110 @@ export class UiOverlay {
               .map((id) => `${ACHIEVEMENT_DEFS[id].name} (+${ACHIEVEMENT_DEFS[id].rewardCans}罐)`)
               .join('、')}</div>`
           : '';
-      const activeSyns = getActiveSynergies(state.upgrades);
+      const recordNote = state.newModeRecord
+        ? `<div class="unlock-banner mode-record-banner">★ 刷新「${modeDef.name}」最佳纪录${report.victory ? ` · 用时 ${report.formattedDuration}` : ''}</div>`
+        : '';
+
+      const waveProgress =
+        modeDef.maxWaves > 0 ? `${Math.min(state.wave, modeDef.maxWaves)}/${modeDef.maxWaves}` : `W${state.wave}`;
+      const haruBarW = report.totalDamage > 0 ? report.haruSharePct : 50;
+      const chuyiBarW = report.totalDamage > 0 ? report.chuyiSharePct : 50;
+
+      const topUpgradeHtml =
+        report.topUpgrades.length > 0
+          ? report.topUpgrades
+              .map(
+                (u) => `
+                  <div class="report-upg-chip rarity-${u.rarity}" title="${u.name} ×${u.stacks}">
+                    <span class="report-upg-sprite" style="background-image:url('${upgradesUrl}');background-position:-${u.iconIndex * 24}px 0;" aria-hidden="true"></span>
+                    <span style="color:${u.accentColor}">${u.name}</span>
+                    <strong>×${u.stacks}</strong>
+                  </div>
+                `,
+              )
+              .join('')
+          : '<span class="report-empty-tip">本局尚未习得强化词条</span>';
+
       const synSummary =
-        activeSyns.length > 0
-          ? `<div class="summary-synergy-row">达成羁绊：${activeSyns
+        report.activeSynergies.length > 0
+          ? `<div class="summary-synergy-row">羁绊：${report.activeSynergies
               .map((s) => `<span class="summary-syn-pill" style="border-color:${s.accentColor};color:${s.accentColor}">${s.name}</span>`)
               .join('')}</div>`
           : '';
+
+      const headBadge = report.victory
+        ? `★ VICTORY · ${modeDef.name}通关 ★`
+        : state.newBestScore
+          ? `★ 新纪录诞生 · ${modeDef.name} ★`
+          : `BATTLE OVER · ${modeDef.name}`;
+      const headTitle = report.victory
+        ? state.mode === 'boss_rush'
+          ? '三冠制霸大凯旋!'
+          : '十波守护大胜利!'
+        : '双猫歇业中';
+
       this.phaseSlot.innerHTML = `
-        <div class="panel modal-panel">
-          <div class="title-badge">${state.newBestScore ? '★ 新纪录诞生 ★' : 'BATTLE OVER'}</div>
-          <h2 class="modal-title">双猫歇业中</h2>
+        <div class="panel report-panel ${report.victory ? 'victory-panel' : ''}">
+          <div class="report-header">
+            <div class="report-head-left">
+              <div class="title-badge ${report.victory ? 'victory-badge' : ''}">${headBadge}</div>
+              <h2 class="modal-title report-title">${headTitle}</h2>
+            </div>
+            <div class="report-rank-box" style="border-color:${report.rankColor}" title="综合战斗评级">
+              <span>评级</span>
+              <strong style="color:${report.rankColor}">${report.rank}</strong>
+            </div>
+          </div>
+          ${recordNote}
           ${unlockNote}
           ${achNote}
-          ${synSummary}
-          <div class="summary-grid">
+          <div class="summary-grid report-kpi-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
-            <div class="summary-item"><span>抵达波次</span><strong>${state.wave}</strong></div>
-            <div class="summary-item"><span>击退敌人</span><strong>${state.kills}</strong></div>
+            <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>
+            <div class="summary-item"><span>战斗用时</span><strong>${report.formattedDuration}</strong></div>
             <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
           </div>
-          <div class="modal-desc summary-cans-row">
-            ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· 完美闪避 ${state.perfectDodges} 次 · ${ARENA_THEMES[state.arenaTheme].name}
+          <div class="report-share-card">
+            <div class="report-cat-side left">
+              <img src="${haruPortUrl}" width="64" height="64" alt="Haru" class="report-mini-port" />
+              <div class="report-cat-meta">
+                <strong>Haru ${report.mvpCat === 'haru' ? '<em class="mvp-tag">MVP</em>' : ''}</strong>
+                <span>${report.haruDamage} · ${report.haruSharePct}%</span>
+              </div>
+            </div>
+            <div class="report-share-bar-wrap">
+              <div class="report-share-bar" aria-label="双猫伤害占比">
+                <span class="share-haru" style="width:${haruBarW}%"></span>
+                <span class="share-chuyi" style="width:${chuyiBarW}%"></span>
+              </div>
+              <small>总输出 ${report.totalDamage}</small>
+            </div>
+            <div class="report-cat-side right">
+              <div class="report-cat-meta">
+                <strong>${report.mvpCat === 'chuyi' ? '<em class="mvp-tag">MVP</em> ' : ''}Chuyi</strong>
+                <span>${report.chuyiSharePct}% · ${report.chuyiDamage}</span>
+              </div>
+              <img src="${chuyiPortUrl}" width="64" height="64" alt="Chuyi" class="report-mini-port" />
+            </div>
           </div>
-          <div class="modal-actions">
+          <div class="report-metrics-strip">
+            <span>击退 <strong>${state.kills}</strong></span>
+            <span>完美闪避率 <strong>${report.perfectDodges}/${report.dodgeAttempts} (${report.perfectDodgeRatePct}%)</strong></span>
+            <span>暴击 <strong>${report.crits}</strong></span>
+            <span>最高单击 <strong>${report.maxSingleHit}</strong></span>
+            <span>护盾挡伤 <strong>${report.shieldBlocks}</strong></span>
+            <span>承伤 <strong>${report.damageTaken}</strong></span>
+          </div>
+          <div class="report-build-section">
+            <div class="report-upg-row">${topUpgradeHtml}</div>
+            ${synSummary}
+          </div>
+          <div class="modal-desc summary-cans-row">
+            ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}
+          </div>
+          <div class="report-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
-            <button type="button" class="secondary-btn" data-action="title">切换主角 / 小窝</button>
+            <button type="button" class="secondary-btn" data-action="title">返回选角 / 模式</button>
           </div>
         </div>
       `;

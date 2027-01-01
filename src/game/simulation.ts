@@ -73,6 +73,14 @@ import {
 } from './collision';
 import { nextRand, randRange } from './rng';
 import {
+  buildBossRushQueue,
+  createEmptyModeRecords,
+  createEmptyRunStats,
+  GAME_MODE_DEFS,
+  getBossRushEffectiveWave,
+  normalizeModeRecords,
+} from './modes';
+import {
   ARENA_BOUNDS,
   type ArenaThemeId,
   type AudioEventType,
@@ -84,11 +92,13 @@ import {
   type DuoUltState,
   type Enemy,
   type EnemyKind,
+  type GameMode,
   type GameState,
   type HaruSkinId,
   type HighScoreData,
   type InputState,
   type MetaProgressData,
+  type ModeRecords,
   type NestDecorId,
   type Obstacle,
   type PickupKind,
@@ -233,16 +243,23 @@ export function createGameState(
   seed = 20261231,
   bossCodex?: Partial<BossCodexData> | null,
   meta?: Partial<MetaProgressData> | null,
+  modeRecords?: Partial<ModeRecords> | null,
 ): GameState {
   let idCounter = 1;
   const normalizedBoss = bossCodex ? normalizeBossCodex(bossCodex) : createEmptyBossCodex();
   const normalizedMeta = meta
     ? normalizeMetaProgress(meta, normalizedBoss, highScore)
     : normalizeMetaProgress(null, normalizedBoss, highScore);
+  const normalizedModes = modeRecords ? normalizeModeRecords(modeRecords) : createEmptyModeRecords();
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
     selectedStartTheme: 'living',
+    selectedStartMode: 'endless',
+    mode: 'endless',
+    victory: false,
+    runDuration: 0,
+    pendingUpgradePicks: 0,
     arenaTheme: 'living',
     themeTransitionTimer: 0,
     time: 0,
@@ -287,6 +304,9 @@ export function createGameState(
     meta: normalizedMeta,
     newAchievements: [],
     runCansEarned: 0,
+    runStats: createEmptyRunStats('haru'),
+    modeRecords: normalizedModes,
+    newModeRecord: false,
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -449,6 +469,120 @@ export function selectStartCat(state: GameState, catId: CatId): void {
   emitAudio(state, 'select', 0.85);
 }
 
+/** 记录单次对敌人实际伤害（支持双猫合体终结共鸣均分与单次最高伤害统计） */
+function recordCatDamage(state: GameState, dmg: number, sourceCat: CatId, sharedDuo = false): void {
+  const safe = Math.max(0, Math.round(dmg));
+  if (safe <= 0) return;
+  const rs = state.runStats;
+  if (sharedDuo) {
+    const half = Math.round(safe * 0.5);
+    rs.damageByCat.haru += half;
+    rs.damageByCat.chuyi += safe - half;
+  } else {
+    rs.damageByCat[sourceCat] += safe;
+  }
+  if (safe > rs.maxSingleHit) {
+    rs.maxSingleHit = safe;
+    rs.maxSingleHitCat = sourceCat;
+  }
+}
+
+/** 计算当前模式下敌方数值缩放对应的标准波次（Boss 连战按 W5/W10/W15 阶梯） */
+function getEffectiveStatsWave(state: GameState): number {
+  return state.mode === 'boss_rush' ? getBossRushEffectiveWave(state.wave) : state.wave;
+}
+
+/** 在对局结束（胜利或战败）时更新挑战模式最佳纪录 */
+function updateChallengeRecordOnEnd(state: GameState, cleared: boolean): void {
+  if (state.mode === 'sprint10') {
+    let improved = false;
+    if (state.score > state.modeRecords.bestSprintScore) {
+      state.modeRecords.bestSprintScore = state.score;
+      improved = true;
+    }
+    if (cleared) {
+      state.modeRecords.sprint10Clears += 1;
+      const runSec = Math.round(state.runDuration * 100) / 100;
+      if (state.modeRecords.bestSprintTime <= 0 || runSec < state.modeRecords.bestSprintTime) {
+        state.modeRecords.bestSprintTime = runSec;
+        improved = true;
+      }
+    }
+    if (improved) state.newModeRecord = true;
+  } else if (state.mode === 'boss_rush') {
+    let improved = false;
+    if (state.score > state.modeRecords.bestBossRushScore) {
+      state.modeRecords.bestBossRushScore = state.score;
+      improved = true;
+    }
+    if (cleared) {
+      state.modeRecords.bossRushClears += 1;
+      const runSec = Math.round(state.runDuration * 100) / 100;
+      if (state.modeRecords.bestBossRushTime <= 0 || runSec < state.modeRecords.bestBossRushTime) {
+        state.modeRecords.bestBossRushTime = runSec;
+        improved = true;
+      }
+    }
+    if (improved) state.newModeRecord = true;
+  }
+}
+
+/** 挑战模式（极速十波 / Boss 连战）通关凯旋结算 */
+function finishRunVictory(state: GameState): void {
+  state.phase = 'gameover';
+  state.victory = true;
+  state.pendingUpgradePicks = 0;
+  state.bannerText = '';
+  state.player.anim = 'victory';
+  state.player.animTime = 0;
+  const clearBonus = GAME_MODE_DEFS[state.mode].clearCanBonus;
+  if (clearBonus > 0) {
+    awardMetaCans(state, clearBonus);
+  }
+  state.score += state.mode === 'boss_rush' ? 1200 : 800;
+  if (state.score > state.highScore.bestScore) {
+    state.highScore.bestScore = state.score;
+    state.newBestScore = true;
+  }
+  if (state.wave > state.highScore.bestWave) {
+    state.highScore.bestWave = state.wave;
+  }
+  if (state.maxCombo > state.highScore.bestCombo) {
+    state.highScore.bestCombo = state.maxCombo;
+  }
+  updateChallengeRecordOnEnd(state, true);
+  emitAudio(state, 'run_victory', 1.15);
+  spawnBurst(state, 'fur_silver', state.player.x - 10, state.player.y - 12, 12, '#F2F4F7', '#8EA6C2', 35, 115);
+  spawnBurst(state, 'fur_gold', state.player.x + 10, state.player.y - 12, 12, '#FAF5EC', '#FFE066', 35, 115);
+  state.particles.push({
+    kind: 'heart',
+    x: state.player.x + 8,
+    y: state.player.y - 34,
+    vx: 6,
+    vy: -20,
+    size: 7,
+    color: '#FF7D9E',
+    colorAlt: '#FFD4DF',
+    angle: 0,
+    life: 1.1,
+    maxLife: 1.1,
+  });
+  state.particles.push({
+    kind: 'note',
+    x: state.player.x - 10,
+    y: state.player.y - 32,
+    vx: -6,
+    vy: -18,
+    size: 7,
+    color: '#FFD56B',
+    colorAlt: '#FFF6C8',
+    angle: 0,
+    life: 1.1,
+    maxLife: 1.1,
+  });
+  checkAndUnlockAchievements(state, false);
+}
+
 /** 选择初始开局场景主题（标题界面实时预览背景） */
 export function selectStartTheme(state: GameState, themeId: ArenaThemeId): void {
   state.selectedStartTheme = themeId;
@@ -457,16 +591,43 @@ export function selectStartTheme(state: GameState, themeId: ArenaThemeId): void 
   emitAudio(state, 'select', 0.78);
 }
 
+/** 选择开局挑战模式（无尽守护 / 极速十波 / Boss 连战） */
+export function selectStartMode(state: GameState, mode: GameMode): void {
+  state.selectedStartMode = mode;
+  state.mode = mode;
+  if (mode === 'boss_rush') {
+    state.arenaTheme = 'living';
+  } else {
+    state.arenaTheme = state.selectedStartTheme;
+  }
+  state.themeTransitionTimer = 0;
+  emitAudio(state, 'select', 0.8);
+}
+
 /** 正式开始一局新游戏 */
 export function startNewGame(state: GameState, catId?: CatId): void {
   const chosen = catId ?? state.selectedStartCat;
+  const mode = state.selectedStartMode;
+  const isBossRush = mode === 'boss_rush';
   state.selectedStartCat = chosen;
-  state.arenaTheme = state.selectedStartTheme;
+  state.mode = mode;
+  state.victory = false;
+  state.runDuration = 0;
+  state.pendingUpgradePicks = 0;
+  state.newModeRecord = false;
+  state.runStats = createEmptyRunStats(chosen);
+  state.arenaTheme = isBossRush ? 'living' : state.selectedStartTheme;
   state.themeTransitionTimer = 0;
   state.phase = 'playing';
   state.time = 0;
   state.nextEntityId = 1;
   state.player = createInitialPlayer(chosen);
+  if (isBossRush) {
+    // Boss 连战开局即直入强敌对决，赋予充足起始能量与协同槽提升爽感
+    state.player.synergy = 60;
+    state.player.roster.haru.energy = 65;
+    state.player.roster.chuyi.energy = 65;
+  }
   state.enemies = [];
   state.enemyOrbs = [];
   state.projectiles = [];
@@ -476,8 +637,8 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.floatingTexts = [];
   state.wave = 1;
   state.waveState = 'intro';
-  state.waveTimer = 1.05;
-  state.pendingSpawns = buildWaveQueue(1);
+  state.waveTimer = isBossRush ? 0.95 : mode === 'sprint10' ? 0.85 : 1.05;
+  state.pendingSpawns = isBossRush ? buildBossRushQueue(1) : buildWaveQueue(1);
   state.spawnTimer = 0.25;
   state.score = 0;
   state.kills = 0;
@@ -491,7 +652,11 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
-  state.bannerText = `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
+  state.bannerText = isBossRush
+    ? 'BOSS 连战 1/3 · MK-V'
+    : mode === 'sprint10'
+      ? `极速十波 1/10 · ${ARENA_THEMES[state.arenaTheme].name}`
+      : `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
   state.bannerTimer = 1.15;
   state.eliteBannerShownWave = 0;
   state.upgrades = createEmptyUpgrades();
@@ -546,7 +711,13 @@ export function togglePause(state: GameState): void {
 /** 回到标题/选角画面 */
 export function returnToTitle(state: GameState): void {
   state.phase = 'title';
-  state.arenaTheme = state.selectedStartTheme;
+  state.mode = state.selectedStartMode;
+  state.victory = false;
+  state.runDuration = 0;
+  state.pendingUpgradePicks = 0;
+  state.newModeRecord = false;
+  state.runStats = createEmptyRunStats(state.selectedStartCat);
+  state.arenaTheme = state.selectedStartMode === 'boss_rush' ? 'living' : state.selectedStartTheme;
   state.themeTransitionTimer = 0;
   state.enemies = [];
   state.enemyOrbs = [];
@@ -854,6 +1025,7 @@ function triggerStaticChain(
   originX: number,
   originY: number,
   excludeEnemyId?: number,
+  sourceCat: CatId = state.player.activeCat,
 ): void {
   const mods = computeUpgradeMods(state.upgrades);
   const candidates = state.enemies
@@ -883,6 +1055,8 @@ function triggerStaticChain(
       });
       const soloDmg = Math.max(1, Math.round(8 * mods.damageMult));
       self.hp -= soloDmg;
+      self.lastHitBy = sourceCat;
+      recordCatDamage(state, soloDmg, sourceCat, false);
       self.flashTimer = 0.08;
       addFloatingText(state, `电弧 ${soloDmg}`, self.x, self.y - 26, '#76EEFF', 0.95, 0.58);
       if (self.hp <= 0) {
@@ -927,7 +1101,7 @@ function triggerStaticChain(
       maxLife: 0.2,
     });
     const ang = Math.atan2(enemy.y - prevY, enemy.x - prevX);
-    damageEnemy(state, enemy, 16, Math.cos(ang) * 75, Math.sin(ang) * 75, 0.16, false, false, false);
+    damageEnemy(state, enemy, 16, Math.cos(ang) * 75, Math.sin(ang) * 75, 0.16, false, false, false, sourceCat);
     prevX = enemy.x;
     prevY = enemy.y - 8;
   }
@@ -944,13 +1118,19 @@ function damageEnemy(
   isHeavy = false,
   allowCrit = true,
   allowElemental = true,
+  sourceCat?: CatId,
+  sharedDuo = false,
 ): void {
   if (enemy.hp <= 0) return;
+  const hitCat: CatId = sourceCat ?? state.player.activeCat;
   const mods = computeUpgradeMods(state.upgrades);
   const isCrit = allowCrit && mods.critChance > 0 && nextRand(state) < mods.critChance;
   const scaledDmg = damage * mods.damageMult * (isCrit ? mods.critMult : 1);
   const finalDmg = Math.max(1, Math.round(scaledDmg));
   enemy.hp -= finalDmg;
+  enemy.lastHitBy = hitCat;
+  recordCatDamage(state, finalDmg, hitCat, sharedDuo);
+  if (isCrit) state.runStats.crits += 1;
   enemy.flashTimer = 0.1;
   enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration * mods.stunMult * (enemy.isBoss ? 0.25 : 1));
   // 扫地机器人或精英怪在重击或暴击下会打断蓄力并清空连续冲刺；Boss 仅重击可打断冲刺/电弧/锁链/咆哮蓄力
@@ -1038,6 +1218,7 @@ function damageEnemy(
       enemy.meltCooldown = 1.8;
       const meltDmg = Math.max(1, Math.round(34 * mods.damageMult));
       enemy.hp -= meltDmg;
+      recordCatDamage(state, meltDmg, hitCat, sharedDuo);
       emitAudio(state, 'synergy_melt', 1.05);
       addShake(state, 3.8, 0.15);
       state.hitstopTimer = Math.max(state.hitstopTimer, 0.03);
@@ -1090,7 +1271,7 @@ function damageEnemy(
   // 「静电连环」暴击弹射（独立内部冷却避免高频群攻刷屏）
   if (allowElemental && isCrit && mods.hasStaticChain && state.chainZapCooldown <= 0) {
     state.chainZapCooldown = 1.2;
-    triggerStaticChain(state, enemy.x, enemy.y, enemy.id);
+    triggerStaticChain(state, enemy.x, enemy.y, enemy.id, hitCat);
   }
 
   if (enemy.hp <= 0) {
@@ -1220,7 +1401,7 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     }
   }
   const baseAng = Math.atan2(p.y - boss.y, p.x - boss.x);
-  const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, state.wave).orbDamage + 1);
+  const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, getEffectiveStatsWave(state)).orbDamage + 1);
   if (isGolem) {
     spawnBossStaticRing(state, boss.x, boss.y, 8, baseAng, 92, orbDmg);
   } else if (isHound) {
@@ -1233,7 +1414,7 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
 /** 生成一只指定类型敌人（沿竞技场边缘安全入场） */
 export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: number; y: number }): Enemy {
   const tpl = ENEMY_TEMPLATES[kind];
-  const waveStats = computeEnemyWaveStats(kind, state.wave);
+  const waveStats = computeEnemyWaveStats(kind, getEffectiveStatsWave(state));
 
   let x = customPos?.x ?? ARENA_BOUNDS.left + 20;
   let y = customPos?.y ?? 150;
@@ -1555,6 +1736,7 @@ function spawnProjectile(
   pierceLeft: number,
   radius: number,
   fromPos?: { x: number; y: number },
+  sharedDuo = false,
 ): void {
   const p = state.player;
   const sx = fromPos?.x ?? p.x;
@@ -1576,6 +1758,7 @@ function spawnProjectile(
     pierceLeft,
     hitEnemyIds: [],
     hitObstacleIds: [],
+    sharedDuo: sharedDuo || undefined,
   });
 }
 
@@ -1602,6 +1785,7 @@ function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: bool
   p.chargeAttackCounter = isCounter;
   p.chargeAttackHitDone = false;
   state.meta.stats.totalChargeAttacks += 1;
+  state.runStats.chargeAttacks += 1;
   p.chargeAttackDuration = (p.activeCat === 'haru' ? (tier === 2 ? 0.42 : 0.36) : tier === 2 ? 0.38 : 0.32) * haste;
   p.chargeAttackTimer = p.chargeAttackDuration;
   p.anim = 'charge';
@@ -1966,6 +2150,7 @@ export function castDuoUlt(state: GameState): boolean {
   spawnBurst(state, 'fur_silver', haruX, cy - 8, 12, '#F2F4F7', '#8EA6C2', 30, 105);
   spawnBurst(state, 'fur_gold', chuyiX, cy - 8, 12, '#FAF5EC', '#E6B873', 30, 105);
   state.meta.stats.totalDuoUlts += 1;
+  state.runStats.duoUlts += 1;
   checkAndUnlockAchievements(state, false);
   return true;
 }
@@ -2056,7 +2241,7 @@ function updateDuoUlt(state: GameState, dt: number): void {
         const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
         if (d <= 104 + enemy.radius) {
           const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
-          damageEnemy(state, enemy, 52 * dmgScale, Math.cos(ang) * 78, Math.sin(ang) * 78, 0.65, true);
+          damageEnemy(state, enemy, 52 * dmgScale, Math.cos(ang) * 78, Math.sin(ang) * 78, 0.65, true, true, true, 'haru');
         }
       }
       for (const obs of state.obstacles) {
@@ -2169,6 +2354,7 @@ function updateDuoUlt(state: GameState, dt: number): void {
           12,
           14,
           { x: duo.centerX, y: duo.centerY },
+          true,
         );
       }
 
@@ -2288,6 +2474,7 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   if (p.shieldCharges > 0) {
     p.shieldCharges -= 1;
+    state.runStats.shieldBlocks += 1;
     p.invulnTimer = 0.72;
     p.flashTimer = 0.16;
     emitAudio(state, 'shield_block', 1);
@@ -2323,7 +2510,9 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
+  const prevHp = vital.hp;
   vital.hp = Math.max(0, vital.hp - damage);
+  state.runStats.damageTaken += Math.max(0, prevHp - vital.hp);
   p.invulnTimer = 0.62;
   p.hurtTimer = 0.3;
   p.flashTimer = 0.16;
@@ -2399,6 +2588,7 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
     if (state.maxCombo > state.highScore.bestCombo) {
       state.highScore.bestCombo = state.maxCombo;
     }
+    updateChallengeRecordOnEnd(state, false);
     checkAndUnlockAchievements(state, false);
   }
 }
@@ -2528,6 +2718,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.dodgeCooldown = cfg.dodgeCooldown * mods.dodgeCooldownMult;
     p.dodgeHitIds = [];
     p.perfectDodgeUsed = false;
+    state.runStats.dodgeAttempts += 1;
     p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames + mods.dodgeIFrameBonus);
     p.attackTimer = 0;
     resetChargeState(p);
@@ -3599,6 +3790,7 @@ function updateEnemies(state: GameState, dt: number): void {
         const dotMods = computeUpgradeMods(state.upgrades);
         const dotDmg = Math.max(1, Math.round(e.burnDamage * dotMods.damageMult));
         e.hp -= dotDmg;
+        recordCatDamage(state, dotDmg, e.lastHitBy ?? state.player.activeCat, false);
         e.flashTimer = Math.max(e.flashTimer, 0.06);
         addFloatingText(state, `${dotDmg}`, e.x + randRange(state, -4, 4), e.y - 20, '#FF924C', 0.85, 0.48);
         spawnBurst(state, 'spark', e.x, e.y - 8, 3, '#FF8A4C', '#FFE066', 14, 42);
@@ -3810,7 +4002,7 @@ function updateEnemies(state: GameState, dt: number): void {
           if (isChargingBoss) {
             e.bossPattern = 'none';
             e.bossChainCount = 0;
-            const bounceOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+            const bounceOrbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
             spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, bounceOrbDmg);
           }
           e.vx *= -0.25;
@@ -3841,7 +4033,7 @@ function updateEnemies(state: GameState, dt: number): void {
       if (isWallChargingBoss) {
         e.bossPattern = 'none';
         e.bossChainCount = 0;
-        const wallOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        const wallOrbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
         spawnBossPlasmaRing(state, e.x, e.y, e.bossPhase === 2 ? 6 : 4, e.telegraphAngle + Math.PI, 82, wallOrbDmg);
       }
       e.vx *= -0.25;
@@ -3950,6 +4142,10 @@ function updateProjectiles(state: GameState, dt: number): void {
           ky,
           proj.kind === 'duo_wave' ? 0.38 : proj.kind === 'comet' ? 0.42 : proj.kind === 'roarwave' ? 0.34 : 0.14,
           proj.kind !== 'spark',
+          true,
+          true,
+          proj.ownerCat,
+          Boolean(proj.sharedDuo),
         );
         proj.pierceLeft -= 1;
         if (proj.pierceLeft <= 0) {
@@ -4277,15 +4473,22 @@ function updateDecorBall(state: GameState, dt: number): void {
 /** 正式开始下一波并自动补充护盾、纸箱与检测场景主题切换 */
 function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.wave += 1;
-  if (state.wave % 2 === 1) {
+  if (state.wave % 2 === 1 || state.mode === 'boss_rush') {
     replenishBoxes(state);
   }
   // 每波自动补满「静电蓬毛护盾」
   const mods = computeUpgradeMods(state.upgrades);
   state.player.shieldCharges = mods.maxShields;
 
-  // 每 5 波自动切换场景主题（午后客厅 → 暮光阳台 → 深夜书房 循环）
-  const nextTheme = getThemeForWave(state.wave, state.selectedStartTheme);
+  // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9
+  const nextTheme: ArenaThemeId =
+    state.mode === 'boss_rush'
+      ? state.wave === 2
+        ? 'balcony'
+        : state.wave >= 3
+          ? 'study'
+          : 'living'
+      : getThemeForWave(state.wave, state.selectedStartTheme);
   const themeChanged = nextTheme !== state.arenaTheme;
   if (themeChanged) {
     state.arenaTheme = nextTheme;
@@ -4294,17 +4497,27 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   }
   recordVisitedTheme(state.meta, nextTheme);
 
-  state.pendingSpawns = buildWaveQueue(state.wave);
+  state.pendingSpawns =
+    state.mode === 'boss_rush' ? buildBossRushQueue(state.wave) : buildWaveQueue(state.wave);
   state.waveState = 'intro';
-  state.waveTimer = 1.05;
+  state.waveTimer = state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' ? 0.85 : 1.05;
   const themeName = ARENA_THEMES[nextTheme].name;
+  const rushLabel = state.wave === 2 ? 'G-IX' : 'K-9';
   state.bannerText = activatedSynergy
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
-    : state.wave % 5 === 0
-      ? `BOSS WAVE ${state.wave}!`
-      : themeChanged
-        ? `${themeName} · WAVE ${state.wave}`
-        : `WAVE ${state.wave}`;
+    : state.mode === 'boss_rush'
+      ? `BOSS 连战 ${state.wave}/3 · ${rushLabel}`
+      : state.mode === 'sprint10'
+        ? state.wave % 5 === 0
+          ? `极速十波 ${state.wave}/10 · BOSS!`
+          : themeChanged
+            ? `${themeName} · ${state.wave}/10`
+            : `极速十波 ${state.wave}/10`
+        : state.wave % 5 === 0
+          ? `BOSS WAVE ${state.wave}!`
+          : themeChanged
+            ? `${themeName} · WAVE ${state.wave}`
+            : `WAVE ${state.wave}`;
   state.bannerTimer = activatedSynergy ? 2.1 : themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
   checkAndUnlockAchievements(state, false);
@@ -4375,6 +4588,18 @@ export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
     });
   }
 
+  // 若处于 Boss 连战双连选卡中且仍有剩余次数，继续弹出下一组强化三选一
+  if (state.pendingUpgradePicks > 1) {
+    state.pendingUpgradePicks -= 1;
+    const nextChoices = rollUpgradeChoices(state, 3);
+    if (nextChoices.length > 0) {
+      state.upgradeChoices = nextChoices;
+      emitAudio(state, 'upgrade_open', 0.92);
+      return true;
+    }
+  }
+
+  state.pendingUpgradePicks = 0;
   state.phase = 'playing';
   beginNextWave(state, newlyActivated[0]);
   return true;
@@ -4401,14 +4626,34 @@ function updateWaves(state: GameState, dt: number): void {
         state.spawnTimer = pacing.spawnInterval;
       }
     } else if (state.enemies.length === 0) {
+      const modeDef = GAME_MODE_DEFS[state.mode];
+      const isFinalWave = modeDef.maxWaves > 0 && state.wave >= modeDef.maxWaves;
       state.waveState = 'clear';
-      state.waveTimer = 1.35;
+      state.waveTimer = isFinalWave ? 1.05 : state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' ? 0.9 : 1.35;
       state.score += state.wave * 150;
       awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
-      vital.hp = Math.min(vital.maxHp, vital.hp + 15);
-      addSynergy(state, 12);
-      if (state.bannerTimer > 0 && state.bannerText.includes('图鉴解锁')) {
+      if (state.mode === 'boss_rush' && !isFinalWave) {
+        // Boss 连战过关自动大幅整备并唤醒阵亡伙伴，保障三场强敌决战节奏畅快
+        for (const id of ['haru', 'chuyi'] as const) {
+          const v = state.player.roster[id];
+          if (v.fainted) {
+            v.fainted = false;
+            v.hp = Math.max(1, Math.round(v.maxHp * 0.55));
+          } else {
+            v.hp = Math.min(v.maxHp, v.hp + 45);
+          }
+          v.energy = Math.min(v.maxEnergy, v.energy + 30);
+        }
+        addSynergy(state, 20);
+      } else {
+        vital.hp = Math.min(vital.maxHp, vital.hp + 15);
+        addSynergy(state, 12);
+      }
+      if (isFinalWave) {
+        state.bannerText = state.mode === 'boss_rush' ? '三冠制霸! 准备凯旋!' : '十波通关! 准备凯旋!';
+        state.bannerTimer = 1.25;
+      } else if (state.bannerTimer > 0 && state.bannerText.includes('图鉴解锁')) {
         state.bannerText = `W${state.wave} 通关 · ${state.bannerText}`;
         state.bannerTimer = Math.max(state.bannerTimer, 2.0);
       } else {
@@ -4423,9 +4668,15 @@ function updateWaves(state: GameState, dt: number): void {
   if (state.waveState === 'clear') {
     state.waveTimer -= dt;
     if (state.waveTimer <= 0) {
+      const modeDef = GAME_MODE_DEFS[state.mode];
+      if (modeDef.maxWaves > 0 && state.wave >= modeDef.maxWaves) {
+        finishRunVictory(state);
+        return;
+      }
       const choices = rollUpgradeChoices(state, 3);
       if (choices.length > 0) {
         state.upgradeChoices = choices;
+        state.pendingUpgradePicks = modeDef.upgradePicksPerClear;
         state.phase = 'upgrade';
         state.bannerTimer = 0;
         emitAudio(state, 'upgrade_open', 1);
@@ -4480,9 +4731,17 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
   if (state.phase === 'paused' || state.phase === 'gameover') {
+    if (state.phase === 'gameover' && state.victory) {
+      // 胜利结算画面保留主角踩奶撒娇动画循环
+      state.player.anim = 'victory';
+      state.player.animTime += dt;
+    }
     updateEffects(state, dt * 0.5);
     return;
   }
+
+  // 仅在活跃战斗阶段累加纯战斗竞速用时（排除暂停/强化选卡/结算停留）
+  state.runDuration += dt;
 
   state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   if (state.shakeTimer <= 0) state.shakeMagnitude = 0;

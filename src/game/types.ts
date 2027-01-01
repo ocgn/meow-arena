@@ -24,6 +24,9 @@ export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
 /** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房） */
 export type ArenaThemeId = 'living' | 'balcony' | 'study';
 
+/** 游戏挑战模式标识（无尽守护 / 极速十波 / Boss 连战） */
+export type GameMode = 'endless' | 'sprint10' | 'boss_rush';
+
 /** 肉鸽强化词条标识（12 张） */
 export type UpgradeId =
   | 'sharp_claws'
@@ -395,6 +398,8 @@ export interface Enemy {
   burnDamage: number;
   /** 冰火双爪融爆冷却（防止同一目标连帧高频触发） */
   meltCooldown: number;
+  /** 最近一次命中的猫咪来源（用于灼烧/融爆等持续伤害精确归属至战斗简报） */
+  lastHitBy?: CatId;
 }
 
 /** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
@@ -429,6 +434,8 @@ export interface Projectile {
   pierceLeft: number;
   hitEnemyIds: number[];
   hitObstacleIds: number[];
+  /** 是否为双猫合体终结共鸣波（伤害按 Haru / Chuyi 50%/50% 均分归属简报） */
+  sharedDuo?: boolean;
 }
 
 /** 竞技场障碍物（纸箱可破坏、猫爬架不可破坏） */
@@ -576,7 +583,8 @@ export type AudioEventType =
   | 'synergy_unlock'
   | 'synergy_melt'
   | 'synergy_zap'
-  | 'synergy_lucky';
+  | 'synergy_lucky'
+  | 'run_victory';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -611,12 +619,47 @@ export interface HighScoreData {
   bestCombo: number;
 }
 
+/** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
+export interface ModeRecords {
+  sprint10Clears: number;
+  /** 极速十波最佳通关秒数（0 表示尚未通关） */
+  bestSprintTime: number;
+  bestSprintScore: number;
+  bossRushClears: number;
+  /** Boss 连战最佳通关秒数（0 表示尚未通关） */
+  bestBossRushTime: number;
+  bestBossRushScore: number;
+}
+
+/** 单局实时战斗简报统计（供结算界面展示输出占比、完美闪避率等） */
+export interface RunStats {
+  damageByCat: Record<CatId, number>;
+  damageTaken: number;
+  shieldBlocks: number;
+  dodgeAttempts: number;
+  chargeAttacks: number;
+  duoUlts: number;
+  crits: number;
+  maxSingleHit: number;
+  maxSingleHitCat: CatId;
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
   selectedStartCat: CatId;
   /** 玩家在选角界面预选的开局场景主题 */
   selectedStartTheme: ArenaThemeId;
+  /** 玩家在选角界面预选的挑战模式 */
+  selectedStartMode: GameMode;
+  /** 当前对局激活的游戏模式 */
+  mode: GameMode;
+  /** 本局是否已达成模式通关胜利（true 时复用 gameover 阶段呈现凯旋简报） */
+  victory: boolean;
+  /** 本局纯战斗有效用时（秒，排除暂停/选卡/结算停留时间） */
+  runDuration: number;
+  /** 连续强化选卡剩余次数（Boss 连战每场击败 Boss 后可连续挑选 2 张强化词条） */
+  pendingUpgradePicks: number;
   /** 当前战斗激活的场景主题 */
   arenaTheme: ArenaThemeId;
   /** 场景主题切换幕布过渡计时器（秒） */
@@ -680,6 +723,12 @@ export interface GameState {
   newAchievements: AchievementId[];
   /** 本局累计获得的局外猫罐头 */
   runCansEarned: number;
+  /** 本局精细战斗简报统计 */
+  runStats: RunStats;
+  /** 挑战模式通关纪录 */
+  modeRecords: ModeRecords;
+  /** 本局是否刷新了当前挑战模式的最佳通关/得分纪录 */
+  newModeRecord: boolean;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

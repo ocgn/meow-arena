@@ -6,6 +6,7 @@
  */
 
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
+import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
 import {
   BULLET_TIME_DURATION,
   CAT_CONFIGS,
@@ -1933,15 +1934,18 @@ export class GameRenderer {
       'center',
     );
 
-    // --- 顶部中央偏左：波次、场景标签与剩余敌人 ---
+    // --- 顶部中央偏左：波次、模式/场景标签与剩余敌人 ---
     const remain = state.enemies.length + state.pendingSpawns.length;
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
+    const waveLabel = getModeWaveLabel(state.mode, state.wave, themeShort);
+    const isChallenge = state.mode !== 'endless';
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(180, 6, 74, 24);
-    ctx.strokeStyle = ARENA_THEMES[state.arenaTheme].accentColor;
+    ctx.strokeStyle = isChallenge ? GAME_MODE_DEFS[state.mode].accentColor : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(180.5, 6.5, 73, 23);
-    drawOutlinedText(ctx, `${themeShort} · W${state.wave}`, 217, 8, '#FFE59B', 7, 'center');
-    drawOutlinedText(ctx, `剩余 ${remain}`, 217, 19, '#DCE2EA', 6, 'center');
+    drawOutlinedText(ctx, waveLabel, 217, 8, '#FFE59B', 7, 'center');
+    const subLabel = isChallenge ? `剩${remain} · ${formatDuration(state.runDuration)}` : `剩余 ${remain}`;
+    drawOutlinedText(ctx, subLabel, 217, 19, isChallenge ? '#A8F0FF' : '#DCE2EA', 6, 'center');
 
     // 猫薄荷增益倒计时条（或子弹时间倒计时条）
     if (state.bulletTimeTimer > 0) {

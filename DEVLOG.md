@@ -2,6 +2,28 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 08:47（北京时间）· v0.16.0 三大挑战模式（极速十波 / Boss 连战）与局内战斗简报
+
+- **本次目标**：完成阶段五收官闭环——新增 **「极速十波」** 与 **「Boss 连战」** 两大挑战模式、独立 `localStorage` 通关时间/得分纪录及 **「局内战斗简报」**（双猫输出占比、MVP、完美闪避率、最优词条摘要与综合评级），并规划阶段六路线图。
+- **像素美术与 UI 亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增并经两轮 10× 放大目检精排 `public/assets/sprites/mode_icons_sheet.png`（`48×16`，3 枚 `16×16` 像素徽章）：银蓝×暖金对称双环无限 `∞`（无尽守护）、琥珀金闪电复古秒表（极速十波）、深绯红战盾鎏金三尖王冠（Boss 连战）；同步补充至 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) 与 [`src/render/assets.ts`](src/render/assets.ts)。
+  - 升级标题页新增紧凑 **模式选择栏**（含挑战纪录摘要与 Boss 连战锁定场景提示），确保 `1280×720` 下整面板高 `~500px` 零遮挡零溢出。
+  - 升级 [`src/render/renderer.ts`](src/render/renderer.ts) 顶部中央波次 HUD，挑战模式自动显示 `十波 · X/10` / `连战 · X/3` 与纯战斗竞速秒表 `剩N · MM:SS`。
+  - 重构 [`src/ui/overlay.ts`](src/ui/overlay.ts) 结算/凯旋界面为 **「战斗简报」面板**：含 `S+`–`C` 综合评级框、核心四格（得分/进度/用时/连击）、**Haru vs Chuyi 输出占比条**（配实时换肤头像与金色 `MVP` 徽章）、击退/完美闪避率/暴击/最高单击/护盾挡伤/承伤统计条、最优 4 项强化词条像素芯片与已激活羁绊徽章。
+  - 音频层 [`src/audio/bgm-patterns.ts`](src/audio/bgm-patterns.ts) 与 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增通关凯旋五连大三和弦音效 `run_victory` 及明亮上扬版凯旋 BGM 路由（`playbackRate: 1.06`）。
+- **玩法与系统亮点**：
+  - 新增纯逻辑模块 [`src/game/modes.ts`](src/game/modes.ts)（零 DOM/Canvas 依赖），沉淀 `GAME_MODE_DEFS`、`normalizeModeRecords`、`buildBossRushQueue`、`getBossRushEffectiveWave` 与 `buildBattleReport`（双猫输出百分比之和严格 100%）。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 落地三大模式与全链路伤害归属追踪：
+    - **极速十波（`sprint10`）**：节奏紧凑的 10 波通关竞速（W5 MK-V、W10 G-IX），通关额外奖励 **`+30` 罐头**并刷新最佳时间；
+    - **Boss 连战（`boss_rush`）**：连续决战 **客厅 MK-V（W5 阶梯）→ 阳台 G-IX（W10 阶梯）→ 书房 K-9（W15 阶梯）**，开局即享充足能量与 `60%` 协同槽，每胜一场自动整备双猫/唤醒倒下伙伴并触发 **双连强化三选一**（`pendingUpgradePicks = 2`），三冠制霸额外奖励 **`+40` 罐头**；
+    - **精确伤害归属**：记录 `damageByCat`、`dodgeAttempts`、`damageTaken`、`shieldBlocks`、`crits`、`maxSingleHit` 等；灼烧 DoT / 融爆归来源猫（`enemy.lastHitBy`），双猫合体终结八向共鸣波按 `50%/50%` 均分归属；`runDuration` 严格仅在活跃战斗帧累加（排除暂停/选卡/结算）；胜利时主角持续播放 Row 5 踩奶撒娇循环动画并轻飘爱心与音符。
+  - [`src/main.ts`](src/main.ts) 新增独立 `localStorage` 键 `meow-arena-modes-v1` 持久化挑战纪录，完全向下兼容旧版 `highScore` / `bossCodex` / `meta` 存档。
+- **实机校验**：通过 Headless Chrome CDP 对 `1280×720` 下无尽/Boss 连战标题页、Boss 连战实机战斗 HUD（`连战 · 1/3`、`剩3 · 00:02`）及凯旋战斗简报面板逐帧截图目检，零控制台报错与零溢出错位。
+- **测试覆盖**：新增 [`tests/modes-and-report.test.ts`](tests/modes-and-report.test.ts)（4 项测试，覆盖模式元数据/秒表/纪录归一化、极速十波通关与纯战斗计时/凯旋 BGM/罐头与成就叠加、Boss 连战三位 Boss 阶梯与双连选卡/伙伴唤醒/通关、双猫输出占比与合体均分/完美闪避率/评级校验）。
+- **版本与路线图**：`package.json` 升至 `0.16.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.16`；[`ROADMAP.md`](ROADMAP.md) 收官阶段五并规划阶段六（模式专属成就与历史战绩、无障碍选项、场景微互动与每日种子挑战）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段六——优先新增模式专属成就徽章（极速十波通关者、三冠连战制霸者等）与「最近 5 局战斗简报历史」回顾页签，随后推进无障碍设置（屏震强度/减少闪烁/高对比预警）。
+
 ## 2027-01-01 07:45（北京时间）· v0.15.0 肉鸽强化词条池扩至 12 张与三大协同羁绊系统
 
 - **本次目标**：完成阶段五第三项闭环迭代——将肉鸽三选一强化词条池由 9 张扩充至 **12 张**，并落地 **「冰火双爪」「静电连环」「罐头幸运星」** 三大词条协同羁绊及专属像素视觉/芯片风音效反馈。

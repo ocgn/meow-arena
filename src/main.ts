@@ -20,6 +20,12 @@ import {
   normalizeMetaProgress,
 } from './game/meta';
 import {
+  createEmptyModeRecords,
+  getModeRecordsSignature,
+  MODE_STORAGE_KEY,
+  normalizeModeRecords,
+} from './game/modes';
+import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
@@ -29,6 +35,7 @@ import {
   purchaseNestDecor,
   returnToTitle,
   selectStartCat,
+  selectStartMode,
   selectStartTheme,
   startNewGame,
   tickGame,
@@ -48,9 +55,11 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatId,
+  type GameMode,
   type HighScoreData,
   type InputState,
   type MetaProgressData,
+  type ModeRecords,
   type NestDecorId,
   type UpgradeId,
 } from './game/types';
@@ -133,6 +142,26 @@ function saveMetaProgress(meta: MetaProgressData): void {
   }
 }
 
+/** 读取本地挑战模式通关纪录 */
+function loadModeRecords(): ModeRecords {
+  try {
+    const raw = window.localStorage.getItem(MODE_STORAGE_KEY);
+    if (!raw) return createEmptyModeRecords();
+    return normalizeModeRecords(JSON.parse(raw) as Partial<ModeRecords>);
+  } catch {
+    return createEmptyModeRecords();
+  }
+}
+
+/** 写入本地挑战模式通关纪录 */
+function saveModeRecords(records: ModeRecords): void {
+  try {
+    window.localStorage.setItem(MODE_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 读取本地触控手柄显示偏好 */
 function loadTouchMode(): TouchControlMode {
   try {
@@ -176,7 +205,14 @@ async function bootstrap(): Promise<void> {
   const initialHigh = loadHighScore();
   const initialCodex = loadBossCodex();
   const initialMeta = loadMetaProgress(initialCodex, initialHigh);
-  const state = createGameState(initialHigh, (Date.now() & 0xffffffff) | 1, initialCodex, initialMeta);
+  const initialModes = loadModeRecords();
+  const state = createGameState(
+    initialHigh,
+    (Date.now() & 0xffffffff) | 1,
+    initialCodex,
+    initialMeta,
+    initialModes,
+  );
 
   let touchMode: TouchControlMode = loadTouchMode();
   let touchDeviceHint = probeTouchDevice();
@@ -196,6 +232,7 @@ async function bootstrap(): Promise<void> {
   let lastSavedCombo = state.highScore.bestCombo;
   let lastSavedCodexKills = getCodexTotalKills(state.bossCodex);
   let lastSavedMetaSig = getMetaSignature(state.meta);
+  let lastSavedModeSig = getModeRecordsSignature(state.modeRecords);
 
   const ui = new UiOverlay(
     overlayEl,
@@ -207,6 +244,10 @@ async function bootstrap(): Promise<void> {
       onSelectTheme: (themeId: ArenaThemeId) => {
         audio.unlock();
         selectStartTheme(state, themeId);
+      },
+      onSelectMode: (mode: GameMode) => {
+        audio.unlock();
+        selectStartMode(state, mode);
       },
       onStart: (catId: CatId) => {
         audio.unlock();
@@ -513,6 +554,13 @@ async function bootstrap(): Promise<void> {
     if (currentMetaSig !== lastSavedMetaSig) {
       lastSavedMetaSig = currentMetaSig;
       saveMetaProgress(state.meta);
+    }
+
+    // 若挑战模式通关/最佳时间/得分纪录发生变化则持久化
+    const currentModeSig = getModeRecordsSignature(state.modeRecords);
+    if (currentModeSig !== lastSavedModeSig) {
+      lastSavedModeSig = currentModeSig;
+      saveModeRecords(state.modeRecords);
     }
 
     audio.updateBgm(state);
