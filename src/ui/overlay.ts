@@ -146,6 +146,7 @@ export interface OverlayCallbacks {
   onSetShakeIntensity: (value: number) => AccessibilitySettings;
   onToggleReduceFlash: () => AccessibilitySettings;
   onToggleHighContrastTelegraph: () => AccessibilitySettings;
+  onToggleDpsOverlay: () => AccessibilitySettings;
   onBindKey: (action: BindableAction, code: string) => BindKeyResult & { settings: AccessibilitySettings };
   onResetAccessibility: () => AccessibilitySettings;
   onTestShake: () => void;
@@ -733,6 +734,14 @@ export class UiOverlay {
           : '已恢复标准预警描边';
         this.settingsNoticeKind = 'ok';
         this.renderSettingsModal();
+      } else if (action === 'toggle-dps') {
+        const next = this.callbacks.onToggleDpsOverlay();
+        this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+        this.settingsNotice = next.showDpsOverlay
+          ? '已开启「实时 DPS 小浮窗」：局内右下角将显示滚动秒伤与双猫分项'
+          : '已关闭「实时 DPS 小浮窗」';
+        this.settingsNoticeKind = 'ok';
+        this.renderSettingsModal();
       } else if (action === 'cycle-touch') {
         this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
@@ -977,6 +986,18 @@ export class UiOverlay {
               >${touchText}</button>
             </div>
             <div class="a11y-desc">支持自动识别触屏设备、强制常显或桌面完全关闭</div>
+          </div>
+
+          <div class="a11y-card full-span">
+            <div class="a11y-card-head">
+              <strong>实时 DPS 小浮窗 <span class="a11y-inline-desc">（局内右下角显示 3s 滚动总秒伤、Haru/Chuyi 分项与峰值单击，自动避让事件胶囊）</span></strong>
+              <button
+                type="button"
+                class="toggle-chip dps ${s.showDpsOverlay ? 'on' : ''}"
+                data-settings-action="toggle-dps"
+                aria-pressed="${s.showDpsOverlay ? 'true' : 'false'}"
+              >${s.showDpsOverlay ? '已开启' : '已关闭'}</button>
+            </div>
           </div>
         </div>
 
@@ -1566,7 +1587,10 @@ export class UiOverlay {
           <div class="acc-info">
             <div class="acc-head">
               <strong style="color:${def.accentColor}">${def.name}</strong>
-              <span class="acc-slot-tag">${ACCESSORY_SLOT_LABELS[def.slot]}</span>
+              <span class="acc-tags-inline">
+                ${def.seasonLabel ? `<span class="acc-season-tag" style="border-color:${def.seasonAccent ?? def.accentColor};color:${def.seasonAccent ?? def.accentColor}">${def.seasonLabel}</span>` : ''}
+                <span class="acc-slot-tag">${ACCESSORY_SLOT_LABELS[def.slot]}</span>
+              </span>
             </div>
             <div class="acc-desc">${def.desc}</div>
             <span class="shop-btn-pill">${pill}</span>
@@ -1600,7 +1624,7 @@ export class UiOverlay {
     return `
       <div class="wardrobe-preview-row">${previewCards}</div>
       <div class="section-label wardrobe-sec-head">
-        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 战斗精灵/头像/战报卡同步）</span>
+        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 3 款季节限定配饰）</span>
         <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
       </div>
       <div class="acc-grid">${accCards}</div>
@@ -1891,7 +1915,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.30</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.31</div>
               <button
                 type="button"
                 class="title-rank-pill"

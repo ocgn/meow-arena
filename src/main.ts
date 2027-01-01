@@ -602,6 +602,11 @@ async function bootstrap(): Promise<void> {
           ...accessibility,
           highContrastTelegraph: !accessibility.highContrastTelegraph,
         }),
+      onToggleDpsOverlay: () =>
+        applyAccessibility({
+          ...accessibility,
+          showDpsOverlay: !accessibility.showDpsOverlay,
+        }),
       onBindKey: (action: BindableAction, code: string) => {
         const res = bindActionKey(accessibility.keyBindings, action, code);
         if (res.changed) {

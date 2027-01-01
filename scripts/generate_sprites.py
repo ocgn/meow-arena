@@ -5057,12 +5057,13 @@ def _draw_pixel_flower(cv: PixelCanvas, cx: float, cy: float, r_petal: float, di
 
 def build_accessories_sheet() -> Image.Image:
     """
-    双猫可叠戴像素配饰贴图 96×16（6 枚 16×16）：
+    双猫可叠戴像素配饰贴图 144×16（9 枚 16×16）：
     0 red_bow 绯红蝴蝶结 | 1 mini_crown 迷你金皇冠 | 2 bell_collar 金铃铛领巾
     3 star_scarf 星月小围巾 | 4 round_glasses 学霸圆框镜 | 5 blush_flower 樱花腮边贴
+    6 reindeer_antlers 圣诞小鹿角 | 7 zongzi_bell 端午粽子铃铛 | 8 lantern_charm 新春红灯笼
     说明：除作为商城图标外，也按 1:1 整数像素精确锚定叠戴在 48×48 战斗精灵上。
     """
-    sheet = Image.new("RGBA", (96, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (144, 16), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（head）—— 收腰圆润双翼 + 顶部中心V形缺口 + 飘逸双尾
     cv = PixelCanvas(16, 16)
@@ -5242,15 +5243,162 @@ def build_accessories_sheet() -> Image.Image:
     cv.apply_outline(ol_pk)
     sheet.alpha_composite(cv.img, (80, 0))
 
+    # 6: 圣诞小鹿角（head，圣诞限定）—— 森林暗松发箍 + 对称分叉暖棕鹿角 + 翠绿冬青叶与鲜红浆果
+    cv = PixelCanvas(16, 16)
+    ol_ant = hex_rgba("#321A0E")
+    ant_dk = hex_rgba("#764322")
+    ant_mid = hex_rgba("#B57642")
+    ant_hi = hex_rgba("#EAB274")
+    band_dk = hex_rgba("#521922")
+    band_mid = hex_rgba("#8F2636")
+    holly_dk = hex_rgba("#1E6632")
+    holly_hi = hex_rgba("#62D470")
+    berry = hex_rgba("#FF3B52")
+    berry_hi = hex_rgba("#FFD0D8")
+    # 贴合额顶的酒红丝绒发箍带（压暗底色衬托亮红冬青果）
+    cv.fill_rect(4, 10, 8, 2, band_mid)
+    cv.fill_rect(4, 11, 8, 1, band_dk)
+    # 左侧分叉鹿角
+    cv.fill_rect(4, 8, 2, 2, ant_mid)
+    cv.set(4, 7, ant_mid)
+    cv.set(3, 6, ant_mid)
+    cv.set(2, 5, ant_hi)
+    cv.set(2, 4, ant_hi)
+    cv.set(1, 6, ant_dk)
+    cv.set(5, 6, ant_hi)
+    cv.set(5, 5, ant_hi)
+    cv.set(4, 9, ant_dk)
+    # 右侧分叉鹿角（镜像）
+    cv.fill_rect(10, 8, 2, 2, ant_mid)
+    cv.set(11, 7, ant_mid)
+    cv.set(12, 6, ant_mid)
+    cv.set(13, 5, ant_hi)
+    cv.set(13, 4, ant_hi)
+    cv.set(14, 6, ant_dk)
+    cv.set(10, 6, ant_hi)
+    cv.set(10, 5, ant_hi)
+    cv.set(11, 9, ant_dk)
+    # 正中翠绿冬青双叶与双颗饱满红莓（齐平居中无突兀尖角）
+    cv.set(5, 10, holly_hi)
+    cv.set(6, 10, holly_hi)
+    cv.set(6, 11, holly_dk)
+    cv.set(9, 10, holly_hi)
+    cv.set(10, 10, holly_hi)
+    cv.set(9, 11, holly_dk)
+    cv.set(7, 10, berry_hi)
+    cv.set(8, 10, berry)
+    cv.set(7, 11, berry)
+    cv.set(8, 11, band_mid)
+    cv.apply_outline(ol_ant)
+    sheet.alpha_composite(cv.img, (96, 0))
+
+    # 7: 端午粽子铃铛（neck，端午限定）—— 五彩丝线颈环 + 饱满宽三角箬叶粽 + 十字麻绳 + 迷你金铃
+    cv = PixelCanvas(16, 16)
+    ol_zg = hex_rgba("#162B18")
+    rope_colors = [
+        hex_rgba("#E04545"),
+        hex_rgba("#F2C641"),
+        hex_rgba("#46BA63"),
+        hex_rgba("#4EA8DE"),
+        hex_rgba("#F08AA8"),
+    ]
+    for rx in range(2, 14):
+        c = rope_colors[(rx - 2) % len(rope_colors)]
+        ry = 4 if rx in (2, 13) else 5
+        cv.set(rx, ry, c)
+    leaf_dk = hex_rgba("#215C2E")
+    leaf_mid = hex_rgba("#3CA34E")
+    leaf_hi = hex_rgba("#82DE7A")
+    rice = hex_rgba("#FAF6EC")
+    twine = hex_rgba("#F0DCAA")
+    twine_d = hex_rgba("#C29C58")
+    bell_dk = hex_rgba("#9E6418")
+    bell_mid = hex_rgba("#F2BC35")
+    bell_hi = hex_rgba("#FFF4B8")
+    # 饱满宽底三角箬叶粽主体（逐行精确塑形，拒绝细颈瓶状）
+    rows = [
+        (6, 7, 8),
+        (7, 6, 9),
+        (8, 5, 10),
+        (9, 4, 11),
+        (10, 3, 12),
+        (11, 3, 12),
+        (12, 4, 11),
+    ]
+    for ry, x0, x1 in rows:
+        for rx in range(x0, x1 + 1):
+            if ry == 12 or rx >= 10:
+                col = leaf_dk
+            elif rx <= 6 and ry <= 10:
+                col = leaf_hi
+            else:
+                col = leaf_mid
+            cv.set(rx, ry, col)
+    # 粽顶微露莹白糯米与十字麻绳
+    cv.set(7, 6, rice)
+    cv.set(8, 7, rice)
+    for rx in range(4, 12):
+        cv.set(rx, 10, twine if rx % 2 == 0 else twine_d)
+    cv.set(7, 8, twine)
+    cv.set(7, 9, twine)
+    cv.set(7, 11, twine_d)
+    # 右下侧迷你小金铃
+    cv.fill_rect(11, 9, 2, 2, bell_mid)
+    cv.set(11, 9, bell_hi)
+    cv.set(12, 10, bell_dk)
+    cv.apply_outline(ol_zg)
+    sheet.alpha_composite(cv.img, (112, 0))
+
+    # 8: 新春红灯笼挂饰（face，新春限定）—— 圆鼓朱红金骨宫灯 + 暖黄透光灯芯 + 金红短流苏
+    cv = PixelCanvas(16, 16)
+    ol_ln = hex_rgba("#3A1014")
+    ln_dk = hex_rgba("#851520")
+    ln_mid = hex_rgba("#D12A36")
+    ln_hi = hex_rgba("#FF6458")
+    glow_mid = hex_rgba("#FFCB52")
+    glow_hi = hex_rgba("#FFF5B8")
+    gold_c = hex_rgba("#E8AC2C")
+    gold_d = hex_rgba("#9E6414")
+    # 挂绳与平整鎏金顶盖
+    cv.set(7, 3, gold_c)
+    cv.fill_rect(5, 4, 5, 1, gold_c)
+    cv.set(6, 4, glow_hi)
+    # 饱满扁圆朱红宫灯腹（宽 7 高 5，透出暖黄芯光）
+    cv.fill_rect(5, 5, 5, 5, ln_mid)
+    cv.fill_rect(4, 6, 7, 3, ln_mid)
+    cv.set(4, 6, ln_hi)
+    cv.set(5, 5, ln_hi)
+    cv.set(9, 8, ln_dk)
+    cv.set(10, 8, ln_dk)
+    cv.set(6, 6, glow_mid)
+    cv.set(7, 6, glow_hi)
+    cv.set(8, 6, glow_mid)
+    cv.set(6, 7, glow_mid)
+    cv.set(7, 7, glow_hi)
+    cv.set(8, 7, glow_mid)
+    cv.set(7, 8, glow_mid)
+    cv.set(5, 7, ln_dk)
+    cv.set(9, 7, ln_dk)
+    # 鎏金底座与飘逸红金流苏
+    cv.fill_rect(5, 10, 5, 1, gold_c)
+    cv.set(8, 10, gold_d)
+    cv.set(7, 11, glow_mid)
+    cv.set(6, 12, ln_mid)
+    cv.set(7, 12, ln_hi)
+    cv.set(8, 12, ln_dk)
+    cv.set(7, 13, ln_dk)
+    cv.apply_outline(ol_ln)
+    sheet.alpha_composite(cv.img, (128, 0))
+
     return sheet
 
 
 def build_accessories_portrait_sheet() -> Image.Image:
     """
-    双猫 64×64 正脸头像专属配饰叠层表 384×64（6 枚 64×64）：
+    双猫 64×64 正脸头像专属配饰叠层表 576×64（9 枚 64×64）：
     严格对齐 haru_portrait.png 与 chuyi_portrait.png 的双耳、额头、双眼与颈胸坐标。
     """
-    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (576, 64), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（正脸头顶中央偏额，灵动可爱不遮耳尖）
     cv = PixelCanvas(64, 64)
@@ -5418,6 +5566,193 @@ def build_accessories_portrait_sheet() -> Image.Image:
     _draw_pixel_flower(cv, 15.8, 24.5, 2.9, 3.8, 1.8)
     cv.apply_outline(ol_pk)
     sheet.alpha_composite(cv.img, (320, 0))
+
+    # 6: 圣诞小鹿角（64×64 额顶对称立体分叉鹿角 + 绯红丝绒发箍 + 冬青叶双红莓）
+    cv = PixelCanvas(64, 64)
+    ol_ant = hex_rgba("#30180C")
+    ant_dk = hex_rgba("#6E3B1C")
+    ant_mid = hex_rgba("#AB6E3B")
+    ant_hi = hex_rgba("#E0A262")
+    ant_sheen = hex_rgba("#F7CB92")
+    band_dk = hex_rgba("#801826")
+    band_mid = hex_rgba("#CF3244")
+    band_hi = hex_rgba("#FF7280")
+    holly_dk = hex_rgba("#1E5E30")
+    holly_mid = hex_rgba("#369E4E")
+    holly_hi = hex_rgba("#7BE082")
+    berry_dk = hex_rgba("#9E1B2E")
+    berry_mid = hex_rgba("#EB3349")
+    berry_hi = hex_rgba("#FFC2CC")
+    # 贴合额头的弧形绯红发箍
+    for bx in range(21, 44):
+        arch_y = 17 + int(round(((bx - 32) / 11.0) ** 2 * 2.2))
+        cv.set(bx, arch_y, band_hi if 25 <= bx <= 39 else band_mid)
+        cv.set(bx, arch_y + 1, band_mid)
+        cv.set(bx, arch_y + 2, band_dk)
+    # 对称立体分叉鹿角（主干 + 内外侧叉枝 + 柔和像素明暗）
+    for side in (-1, 1):
+        def draw_tine(x0: float, y0: float, x1: float, y1: float, r0: float, r1: float, _s: int = side) -> None:
+            steps = 16
+            for i in range(steps + 1):
+                t = i / steps
+                px = x0 + (x1 - x0) * t
+                py = y0 + (y1 - y0) * t
+                rr = r0 + (r1 - r0) * t
+                cv.fill_ellipse(
+                    px,
+                    py,
+                    rr,
+                    rr,
+                    lambda x, y, nx, ny, __s=_s, _t=t: (
+                        ant_sheen if ny < -0.45 and _t > 0.65
+                        else (ant_hi if (ny < -0.15 or nx * __s < -0.2) else (ant_dk if ny > 0.35 else ant_mid))
+                    ),
+                )
+        # 主干
+        draw_tine(32 + side * 8.5, 17, 32 + side * 14.5, 5.5, 2.3, 1.3)
+        # 外侧短枝
+        draw_tine(32 + side * 12.2, 11.5, 32 + side * 17.5, 9.0, 1.5, 1.0)
+        # 内侧上枝
+        draw_tine(32 + side * 11.2, 13.0, 32 + side * 7.8, 7.2, 1.5, 1.0)
+    # 中央圣诞冬青双叶与三颗红浆果
+    for side in (-1, 1):
+        cv.fill_ellipse(
+            32 + side * 4.2,
+            17.5,
+            3.3,
+            1.7,
+            lambda x, y, nx, ny: holly_hi if ny < -0.2 else (holly_dk if ny > 0.4 else holly_mid),
+            rot=side * 0.35,
+        )
+    for bx, by in ((30.5, 16.5), (33.5, 16.5), (32.0, 18.5)):
+        cv.fill_ellipse(
+            bx,
+            by,
+            1.6,
+            1.5,
+            lambda x, y, nx, ny: berry_hi if nx < -0.25 and ny < -0.25 else (berry_dk if ny > 0.35 else berry_mid),
+        )
+    cv.apply_outline(ol_ant)
+    sheet.alpha_composite(cv.img, (384, 0))
+
+    # 7: 端午粽子铃铛（64×64 五彩长命缕编绳项圈 + 箬叶三角粽 + 十字麻绳 + 迷你金铃）
+    cv = PixelCanvas(64, 64)
+    ol_zg = hex_rgba("#162B18")
+    rope_pal = [
+        hex_rgba("#E03E48"),
+        hex_rgba("#F5CA42"),
+        hex_rgba("#46BA63"),
+        hex_rgba("#4EA8DE"),
+        hex_rgba("#F28AA8"),
+    ]
+    # 弧形五彩长命缕编绳颈环（贴合下巴胸口 y=46..50）
+    for bx in range(15, 50):
+        t = (bx - 32) / 17.0
+        ry = int(round(46.0 + (1.0 - t * t) * 2.6))
+        for dy in range(3):
+            col = rope_pal[((bx // 2) + dy) % len(rope_pal)]
+            if dy == 2:
+                # 底部轻微压暗增强圆柱体积感
+                col = (max(0, col[0] - 45), max(0, col[1] - 45), max(0, col[2] - 45), 255)
+            cv.set(bx, ry + dy, col)
+    # 左侧小竹叶饰片
+    cv.fill_ellipse(
+        24.0,
+        54.5,
+        3.6,
+        1.6,
+        lambda x, y, nx, ny: hex_rgba("#82DB79") if ny < -0.1 else hex_rgba("#2B783B"),
+        rot=-0.45,
+    )
+    # 正中立体饱满三角箬叶粽子
+    zg_dk = hex_rgba("#1F592C")
+    zg_mid = hex_rgba("#3B9E4D")
+    zg_hi = hex_rgba("#7BD975")
+    zg_vein = hex_rgba("#2E7F3E")
+    rice = hex_rgba("#FAF6EC")
+    twine_hi = hex_rgba("#F5E5B8")
+    twine_dk = hex_rgba("#C49F5E")
+    cv.fill_poly(
+        [(32, 47.5), (23.5, 59.5), (40.5, 59.5)],
+        lambda x, y: (
+            zg_hi if (x <= 30 and y <= 54)
+            else (zg_dk if (y >= 58 or x >= 37) else (zg_vein if (x + y) % 4 == 0 else zg_mid))
+        ),
+    )
+    # 粽顶微露莹白糯米角
+    cv.fill_rect(31, 49, 2, 2, rice)
+    # 十字麻绳捆绑（水平+垂直）
+    cv.draw_line(26, 55, 38, 55, twine_hi)
+    cv.draw_line(26, 56, 38, 56, twine_dk)
+    cv.draw_line(32, 49, 32, 59, twine_hi)
+    cv.draw_line(33, 50, 33, 59, twine_dk)
+    # 右下角垂吊迷你金铃铛
+    bell_dk = hex_rgba("#9E6414")
+    bell_mid = hex_rgba("#F2B830")
+    bell_hi = hex_rgba("#FFF2B0")
+    cv.fill_ellipse(
+        39.5,
+        55.0,
+        3.0,
+        2.9,
+        lambda x, y, nx, ny: bell_hi if nx < -0.15 and ny < -0.1 else (bell_dk if ny > 0.35 else bell_mid),
+    )
+    cv.draw_line(38, 56, 41, 56, hex_rgba("#382008"))
+    cv.set(38, 53, hex_rgba("#FFFFFF"))
+    cv.apply_outline(ol_zg)
+    sheet.alpha_composite(cv.img, (448, 0))
+
+    # 8: 新春红灯笼挂饰（64×64 左耳根外侧垂落立体朱红鎏金宫灯 + 暖黄灯芯 + 流苏）
+    cv = PixelCanvas(64, 64)
+    ol_ln = hex_rgba("#360E12")
+    ln_dk = hex_rgba("#82141E")
+    ln_mid = hex_rgba("#CF2935")
+    ln_hi = hex_rgba("#FF6458")
+    glow_mid = hex_rgba("#FFC84D")
+    glow_hi = hex_rgba("#FFF4B8")
+    gold_dk = hex_rgba("#995D14")
+    gold_mid = hex_rgba("#E3A72C")
+    gold_hi = hex_rgba("#FFE98A")
+    # 挂绳连接耳角（外移 2px 优雅垂落颊旁，避免贴近眉眼）
+    cv.draw_line(12, 19, 12, 22, gold_mid)
+    cv.set(11, 21, gold_hi)
+    cv.set(13, 21, gold_dk)
+    # 鎏金顶盖
+    cv.fill_rect(8, 22, 9, 2, gold_mid)
+    cv.fill_rect(9, 22, 6, 1, gold_hi)
+    cv.fill_rect(8, 23, 9, 1, gold_dk)
+    # 朱红椭球灯腹（透出暖黄芯光与金竖骨）
+    cv.fill_ellipse(
+        12.0,
+        29.0,
+        5.5,
+        4.9,
+        lambda x, y, nx, ny: (
+            glow_hi if (nx * nx + ny * ny) < 0.14
+            else (glow_mid if (nx * nx + ny * ny) < 0.36
+                  else (ln_hi if nx < -0.2 and ny < -0.1 else (ln_dk if ny > 0.45 or nx > 0.45 else ln_mid)))
+        ),
+    )
+    # 两侧弧形金灯骨
+    for side in (-1, 1):
+        for i in range(10):
+            t = (i - 4.5) / 4.5
+            rx = int(round(12.0 + side * math.sqrt(max(0.0, 1.0 - t * t)) * 3.3))
+            ry = 24 + i
+            cv.set(rx, ry, gold_hi if i <= 3 else gold_dk)
+    # 鎏金底座
+    cv.fill_rect(8, 34, 9, 2, gold_mid)
+    cv.fill_rect(9, 34, 6, 1, gold_hi)
+    cv.fill_rect(8, 35, 9, 1, gold_dk)
+    # 金扣与双股红金流苏
+    cv.fill_rect(11, 36, 3, 2, gold_mid)
+    cv.set(11, 36, gold_hi)
+    cv.draw_line(10, 38, 10, 42, ln_mid)
+    cv.draw_line(12, 38, 12, 43, ln_hi)
+    cv.draw_line(14, 38, 14, 42, ln_dk)
+    cv.set(12, 43, gold_hi)
+    cv.apply_outline(ol_ln)
+    sheet.alpha_composite(cv.img, (512, 0))
 
     return sheet
 

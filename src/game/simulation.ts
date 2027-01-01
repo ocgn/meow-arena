@@ -29,6 +29,11 @@ import {
   toggleBossAffix,
 } from './affixes';
 import {
+  createEmptyLiveDpsState,
+  recomputeLiveDps,
+  recordLiveDpsDamage,
+} from './dps';
+import {
   ARENA_EVENT_DEFS,
   buildAirdropKinds,
   buildPatrolSpawnList,
@@ -480,6 +485,7 @@ export function createGameState(
     coop: createInitialCoopState(false),
     p2: null,
     arenaEvent: createInitialArenaEventState(),
+    liveDps: createEmptyLiveDpsState(),
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -759,6 +765,8 @@ function recordCatDamage(state: GameState, dmg: number, sourceCat: CatId, shared
     rs.maxSingleHit = safe;
     rs.maxSingleHitCat = sourceCat;
   }
+  // 同步写入局内可选实时 DPS 滚动浮窗统计态（纯显示，不影响战报与随机流）
+  recordLiveDpsDamage(state.liveDps, safe, sourceCat, state.time, sharedDuo);
 }
 
 /** 计算当前模式下敌方数值缩放对应的标准波次（Boss 连战按 W5/W10/W15 阶梯） */
@@ -1061,6 +1069,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.newAchievements = [];
   state.newTitles = [];
   state.runCansEarned = 0;
+  state.liveDps = createEmptyLiveDpsState();
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
   state.meta.stats.totalRuns += 1;
@@ -1225,6 +1234,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   }
   state.training = createEmptyTrainingState();
   state.training.active = true;
+  state.liveDps = createEmptyLiveDpsState();
   state.arenaEvent = createInitialArenaEventState();
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
   state.bannerText = isCoop ? '双人招式道场 · 自由合练' : '招式道场 · 自由演练';
@@ -1269,6 +1279,7 @@ export function resetTrainingDojo(state: GameState): void {
   state.training.active = true;
   state.training.sparringEnabled = keepSparring;
   state.training.autoRefill = keepRefill;
+  state.liveDps = createEmptyLiveDpsState();
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
   state.enemyOrbs = [];
   state.projectiles = [];
@@ -1375,6 +1386,7 @@ function damageTrainingDummy(
   dummy.y = clamp(dummy.y, dummy.homeY - 10, dummy.homeY + 10);
 
   recordTrainingDamage(state.training, finalDmg, state.time);
+  recordLiveDpsDamage(state.liveDps, finalDmg, hitCat, state.time, false);
   if (tag) state.training.lastActionTag = tandemTriggered ? '默契连携' : tag;
   bumpCombo(state, 1);
   if (!state.training.autoRefill) {
@@ -1550,6 +1562,7 @@ export function returnToTitle(state: GameState): void {
   state.phase = 'title';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
+  state.liveDps = createEmptyLiveDpsState();
   state.activeAffixes = [];
   state.mode = state.selectedStartMode;
   state.victory = false;
@@ -7709,6 +7722,7 @@ export function tickGame(
     updatePickups(state, dt);
     updateDecorBall(state, dt);
     updateEffects(state, dt);
+    recomputeLiveDps(state.liveDps, state.time);
     if (state.training.active) {
       updateTrainingDojo(state, dt * 0.5);
     }
@@ -7732,6 +7746,7 @@ export function tickGame(
   updatePickups(state, dt);
   updateDecorBall(state, dt);
   updateEffects(state, dt * effectDtScale);
+  recomputeLiveDps(state.liveDps, state.time);
   if (state.training.active) {
     updateTrainingDojo(state, dt);
   } else {

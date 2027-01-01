@@ -83,18 +83,26 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     expect(state.meta.equippedHaruAccessories.head).toBeNull();
     expect(getMetaSignature(state.meta)).not.toBe(sig0);
 
-    // 充入猫罐头购买其余 5 款配饰并验证防重复扣款
+    // 充入猫罐头购买其余 8 款配饰（含 3 款季节限定）并验证防重复扣款
     const needCans = ACCESSORY_ORDER.reduce((sum, id) => sum + ACCESSORY_DEFS[id].cost, 0);
     state.meta.cans = needCans;
+    expect(ACCESSORY_ORDER).toHaveLength(9);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(false);
     expect(purchaseAccessory(state, 'star_scarf', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'round_glasses', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'bell_collar', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'blush_flower', 'chuyi')).toBe(true);
+    // 季节限定三款配饰应带有专属季节角标并支持购买与三槽叠戴
+    expect(ACCESSORY_DEFS.reindeer_antlers.seasonLabel).toBe('圣诞限定');
+    expect(ACCESSORY_DEFS.zongzi_bell.seasonLabel).toBe('端午限定');
+    expect(ACCESSORY_DEFS.lantern_charm.seasonLabel).toBe('新春限定');
+    expect(purchaseAccessory(state, 'reindeer_antlers', 'chuyi')).toBe(true);
+    expect(purchaseAccessory(state, 'zongzi_bell', 'chuyi')).toBe(true);
+    expect(purchaseAccessory(state, 'lantern_charm', 'chuyi')).toBe(true);
     expect(state.meta.cans).toBe(0);
 
-    // Haru 与 Chuyi 分别达成 3 槽满叠戴且互不覆盖
+    // Haru 保持 3 槽满叠戴，Chuyi 已换上全套 3 款季节限定配饰
     expect(countEquippedAccessories(state.meta.equippedHaruAccessories)).toBe(3);
     expect(state.meta.equippedHaruAccessories).toEqual({
       head: 'mini_crown',
@@ -103,9 +111,9 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     });
     expect(countEquippedAccessories(state.meta.equippedChuyiAccessories)).toBe(3);
     expect(state.meta.equippedChuyiAccessories).toEqual({
-      head: 'red_bow',
-      neck: 'bell_collar',
-      face: 'blush_flower',
+      head: 'reindeer_antlers',
+      neck: 'zongzi_bell',
+      face: 'lantern_charm',
     });
 
     // 同槽替换只改对应槽位，保留其余两槽
@@ -239,5 +247,40 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     });
     // head_oy 从 0 变为 -2 且加 roarDy=+4，因此总位移为 +2
     expect(chuyiRoar[0].dy - chuyiIdle[0].dy).toBe(2);
+
+    // 验证 3 款季节限定配饰在全 7 行动作帧下均为合法整数坐标，且端午粽子铃在狮吼帧同样避嘴下移
+    const seasonal = {
+      head: 'reindeer_antlers' as const,
+      neck: 'zongzi_bell' as const,
+      face: 'lantern_charm' as const,
+    };
+    for (const catId of ['haru', 'chuyi'] as const) {
+      for (let row = 0; row <= 6; row++) {
+        const cols = row === 0 || row === 3 || row === 4 || row === 6 ? 4 : 6;
+        for (let col = 0; col < cols; col++) {
+          const list = getSpriteAccessoryPlacements(catId, row, col, seasonal);
+          expect(list.map((a) => a.id)).toEqual(['zongzi_bell', 'lantern_charm', 'reindeer_antlers']);
+          for (const item of list) {
+            expect(Number.isInteger(item.dx)).toBe(true);
+            expect(Number.isInteger(item.dy)).toBe(true);
+            expect(item.dx).toBeGreaterThanOrEqual(-5);
+            expect(item.dx).toBeLessThanOrEqual(36);
+            expect(item.dy).toBeGreaterThanOrEqual(-13);
+            expect(item.dy).toBeLessThanOrEqual(34);
+          }
+        }
+      }
+    }
+    const zongziRoar = getSpriteAccessoryPlacements('chuyi', 4, 2, {
+      head: null,
+      neck: 'zongzi_bell',
+      face: null,
+    });
+    const zongziIdle = getSpriteAccessoryPlacements('chuyi', 0, 0, {
+      head: null,
+      neck: 'zongzi_bell',
+      face: null,
+    });
+    expect(zongziRoar[0].dy - zongziIdle[0].dy).toBe(2);
   });
 });

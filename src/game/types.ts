@@ -226,14 +226,17 @@ export type NestDecorId = 'default' | 'ribbon_cushion' | 'star_rug' | 'fish_crow
 /** 双猫像素外观配饰槽位（支持三槽同时叠戴） */
 export type AccessorySlot = 'head' | 'neck' | 'face';
 
-/** 双猫可解锁像素外观配饰标识（6 款，每槽 2 款） */
+/** 双猫可解锁像素外观配饰标识（9 款：常规 6 款 + 季节限定 3 款，每槽 3 款） */
 export type AccessoryId =
   | 'red_bow'
   | 'mini_crown'
   | 'bell_collar'
   | 'star_scarf'
   | 'round_glasses'
-  | 'blush_flower';
+  | 'blush_flower'
+  | 'reindeer_antlers'
+  | 'zongzi_bell'
+  | 'lantern_charm';
 
 /** 单只猫咪当前三槽叠戴配饰状态 */
 export interface EquippedAccessories {
@@ -1017,6 +1020,23 @@ export interface CoopState {
   reviveTarget: CatId | null;
 }
 
+/** 实时 DPS 浮窗单次伤害样本（用于 3 秒滚动总 DPS 与双猫分项统计） */
+export interface LiveDpsSample {
+  time: number;
+  haru: number;
+  chuyi: number;
+}
+
+/** 局内可选实时 DPS 小浮窗运行时状态（纯显示态，不写入榜单或存档） */
+export interface LiveDpsState {
+  samples: LiveDpsSample[];
+  totalDps: number;
+  haruDps: number;
+  chuyiDps: number;
+  peakDps: number;
+  peakHit: number;
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
@@ -1126,6 +1146,8 @@ export interface GameState {
   p2: PlayerState | null;
   /** 竞技场随机小事件运行时状态（道场与 W1 严禁触发，走伪随机流兼容每日种子） */
   arenaEvent: ArenaEventState;
+  /** 可选实时 DPS 小浮窗统计态（纯显示，不污染存档与随机流） */
+  liveDps: LiveDpsState;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

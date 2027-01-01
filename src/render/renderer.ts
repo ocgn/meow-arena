@@ -397,7 +397,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.28',
+      versionLabel: 'v0.31',
     });
   }
 
@@ -408,7 +408,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.28',
+      versionLabel: 'v0.31',
     });
   }
 
@@ -2004,6 +2004,68 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * 在画布右下角绘制可选实时 DPS 小浮窗（默认关闭，仅在设置开启时显示）。
+   * 尺寸 108×38，若当前有随机小事件倒计时胶囊则自动抬高 24px 避免任何重叠。
+   */
+  private drawLiveDpsWidget(state: GameState): void {
+    if (!this.accessibility.showDpsOverlay) return;
+    const dps = state.liveDps;
+    const ctx = this.ctx;
+    const w = 108;
+    const h = 38;
+    const x = CANVAS_WIDTH - w - 8;
+    const hasEventPill = Boolean(state.arenaEvent.activeId && state.arenaEvent.duration > 0);
+    // 避让底部桌面键位条（y=253）与右下角事件胶囊（y=230..250）
+    const y = hasEventPill ? 188 : 212;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 15, 18, 0.94)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = dps.totalDps > 0 ? '#E8B85C' : '#6B5542';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    // 顶行：实时总 DPS
+    drawOutlinedText(ctx, 'DPS', x + 5, y + 3, '#CFC0AD', 6, 'left');
+    drawOutlinedText(ctx, `${dps.totalDps}`, x + w - 5, y + 2, dps.totalDps > 0 ? '#FFE478' : '#A99C8E', 8, 'right');
+
+    // 中行：双猫分项占比微条 + 数值
+    const haruDps = dps.haruDps;
+    const chuyiDps = dps.chuyiDps;
+    const sum = haruDps + chuyiDps;
+    const barX = x + 5;
+    const barY = y + 14;
+    const barW = w - 10;
+    ctx.fillStyle = '#120E14';
+    ctx.fillRect(barX, barY, barW, 4);
+    if (sum > 0) {
+      const hW = Math.round((barW * haruDps) / sum);
+      if (hW > 0) {
+        ctx.fillStyle = '#82C8FF';
+        ctx.fillRect(barX, barY, hW, 4);
+      }
+      if (barW - hW > 0) {
+        ctx.fillStyle = '#F2B45C';
+        ctx.fillRect(barX + hW, barY, barW - hW, 4);
+      }
+    }
+    drawOutlinedText(ctx, `H:${haruDps}`, x + 5, y + 20, '#9FD4FF', 6, 'left');
+    drawOutlinedText(ctx, `C:${chuyiDps}`, x + w - 5, y + 20, '#FFD282', 6, 'right');
+
+    // 底行：本局峰值单击与峰值秒伤
+    drawOutlinedText(
+      ctx,
+      `峰伤 ${dps.peakHit} · 峰秒 ${dps.peakDps}`,
+      x + w / 2,
+      y + 29,
+      '#DFD3C2',
+      6,
+      'center',
+    );
+    ctx.restore();
+  }
+
   /** 绘制扫地机器人冲刺激光预警线 */
   private drawRobovacTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
@@ -3303,6 +3365,7 @@ export class GameRenderer {
       drawOutlinedText(ctx, COOP_HUD_CONTROLS_LINE, 240, 256, '#E8DCCB', 5.5, 'center');
     }
     this.drawArenaEventPill(state);
+    this.drawLiveDpsWidget(state);
   }
 
   /** 在 Boss 血条右侧绘制当前激活的进阶挑战词缀像素小徽章 */
@@ -3776,5 +3839,6 @@ export class GameRenderer {
       drawOutlinedText(ctx, hintLine, 8 + hintW / 2, 256, '#E2D6C5', 6, 'center');
     }
     this.drawArenaEventPill(state);
+    this.drawLiveDpsWidget(state);
   }
 }

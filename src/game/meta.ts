@@ -547,15 +547,22 @@ export interface AccessoryDef {
   iconIndex: number;
   accentColor: string;
   starter?: boolean;
+  /** 可选：季节限定短角标（如「圣诞限定」「端午限定」「新春限定」） */
+  seasonLabel?: string;
+  /** 可选：季节限定角标主题色 */
+  seasonAccent?: string;
 }
 
 export const ACCESSORY_ORDER: readonly AccessoryId[] = [
   'red_bow',
   'mini_crown',
+  'reindeer_antlers',
   'bell_collar',
   'star_scarf',
+  'zongzi_bell',
   'round_glasses',
   'blush_flower',
+  'lantern_charm',
 ] as const;
 
 export const ACCESSORY_DEFS: Record<AccessoryId, AccessoryDef> = {
@@ -613,6 +620,39 @@ export const ACCESSORY_DEFS: Record<AccessoryId, AccessoryDef> = {
     cost: 18,
     iconIndex: 5,
     accentColor: '#FFB8D2',
+  },
+  reindeer_antlers: {
+    id: 'reindeer_antlers',
+    slot: 'head',
+    name: '圣诞小鹿角',
+    desc: '暖棕分叉鹿角配冬青叶与双红莓',
+    cost: 38,
+    iconIndex: 6,
+    accentColor: '#E8AE70',
+    seasonLabel: '圣诞限定',
+    seasonAccent: '#FF7C8A',
+  },
+  zongzi_bell: {
+    id: 'zongzi_bell',
+    slot: 'neck',
+    name: '端午粽子铃',
+    desc: '五彩长命缕吊箬叶粽与小金铃',
+    cost: 30,
+    iconIndex: 7,
+    accentColor: '#7CE08A',
+    seasonLabel: '端午限定',
+    seasonAccent: '#6CE08A',
+  },
+  lantern_charm: {
+    id: 'lantern_charm',
+    slot: 'face',
+    name: '新春红灯笼',
+    desc: '朱红金骨小宫灯配暖黄灯芯流苏',
+    cost: 36,
+    iconIndex: 8,
+    accentColor: '#FF7B6B',
+    seasonLabel: '新春限定',
+    seasonAccent: '#FFAD5C',
   },
 };
 

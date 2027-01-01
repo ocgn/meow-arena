@@ -145,6 +145,18 @@ export function getSpriteAccessoryPlacements(
         dx = hx - 15;
         dy = hy - 11;
         break;
+      case 'reindeer_antlers':
+        dx = hx - 7;
+        dy = hy - 18;
+        break;
+      case 'zongzi_bell':
+        dx = hx - 7;
+        dy = hy + 3 + roarDy;
+        break;
+      case 'lantern_charm':
+        dx = hx - 16;
+        dy = hy - 8;
+        break;
     }
     out.push({
       id,

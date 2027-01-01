@@ -2,6 +2,25 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 23:49（北京时间）· v0.31.0 季节限定像素配饰与可选实时 DPS 小浮窗
+
+- **本次目标**：推进阶段九第三项——上线 **3 款季节限定像素配饰（圣诞小鹿角 / 端午粽子铃铛 / 新春红灯笼挂饰）** 与 **默认关闭的可选实时 DPS 小浮窗**，扩展双猫三槽衣橱为整齐 `3×3` 九格矩阵，并补齐局内零重叠秒伤/双猫分项/峰值实时监控。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `build_accessories_sheet()` 至 **`144×16`**（9 枚 `16×16`）并扩展 `build_accessories_portrait_sheet()` 至 **`576×64`**（9 枚 `64×64`），经两轮放大拼图与 Haru/Chuyi 头像及全动作合成目检精雕：
+    - `6` `reindeer_antlers`（圣诞小鹿角 · `head` · 圣诞限定）：酒红丝绒发箍 + 对称分叉暖棕鹿角 + 翠绿冬青双叶与鲜红浆果，贴合额顶且零遮挡双耳及 Chuyi 黑色猞猁耳尖毛簇；
+    - `7` `zongzi_bell`（端午粽子铃铛 · `neck` · 端午限定）：五彩长命缕颈绳 + 修正加宽的饱满三角箬叶粽（微露莹白糯米与十字麻绳）+ 迷你金铃铛，Chuyi 大哈欠狮吼帧自动下移 `+4px` 避嘴；
+    - `8` `lantern_charm`（新春红灯笼 · `face` · 新春限定）：左耳根外侧垂落圆鼓朱红金骨宫灯（外移 `2px` 避免贴眉）+ 暖黄透光灯芯 + 鎏金顶底与红金短流苏。
+  - 在 [`src/render/accessory-anchors.ts`](src/render/accessory-anchors.ts) 接入 3 款限定配饰的帧级整数像素锚点，并同步更新 [`src/styles.css`](src/styles.css) `.acc-sprite` `background-size: 288px 32px` 与季节角标 `.acc-season-tag`。
+- **核心逻辑、配置与 HUD 亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/dps.ts`](src/game/dps.ts)：实现 `3.0s` 滚动窗口实时 DPS 追踪器（最小有效跨度 `0.85s` 防止首击虚飙）、Haru / Chuyi 分项与合体技 50/50 均分统计、峰值单击/峰值秒伤留存及停手 3 秒自然衰减归零；在 [`src/game/simulation.ts`](src/game/simulation.ts) 接入实战击中、道场打桩及开局/重置/回标题清零全链路。
+  - 扩展 [`src/game/meta.ts`](src/game/meta.ts)（`AccessoryDef` 新增可选 `seasonLabel`/`seasonAccent`，`ACCESSORY_ORDER` 扩至 9 款，旧档零破坏兼容）、[`src/game/types.ts`](src/game/types.ts)（新增 `LiveDpsSample`/`LiveDpsState`/`GameState.liveDps`）、[`src/game/settings.ts`](src/game/settings.ts)（新增默认 `false` 的 `showDpsOverlay` 并纳入旧档归一化与配置签名）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增 `drawLiveDpsWidget`（单人/双人共享，固定 `108×38` 位于右下角，随机事件胶囊激活时自动抬高避让至 `y=188`）；同时在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/main.ts`](src/main.ts) 接入设置弹窗通栏开关卡，并将标题徽章、`share-card.ts`、`compare-chart.ts` 与 `renderer.ts` 中的版本标签统一对齐至 **`v0.31`**。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.31`，`534 === 534`）、`配饰称号` 标签页（9 卡 `3×3` 整齐排布、`圣诞限定`/`端午限定`/`新春限定` 角标清晰、`backgroundSize: 288px 32px` 零溢出）、无障碍设置弹窗（`632 === 632` 通栏 DPS 开关卡）及招式道场实机 `H:35 C:62` 双猫 DPS 浮窗逐帧截图目检，控制台零报错；顺手将 DPS 浮窗底色不透明度从 `0.88` 提升至 `0.94` 以对齐顶栏街机 HUD 并彻底遮挡底部滚动毛线球残影。
+- **测试覆盖与校验**：新增 [`tests/dps-overlay.test.ts`](tests/dps-overlay.test.ts)（3 项测试，覆盖开关默认关闭/旧档归一化/签名、3 秒滚动窗口/合体技均分/峰值留存/归零衰减以及模拟层实战/道场/重置链路），更新 [`tests/wardrobe-and-titles.test.ts`](tests/wardrobe-and-titles.test.ts)（覆盖 9 款配饰与季节限定购买/叠戴/全动作锚点/Chuyi 狮吼避嘴）；全套 **29 文件 / 148 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.31.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段九第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段九第四项（收官项）——新增双猫凯旋像素拍立得合照 PNG 导出（同步渲染当前皮肤、三槽配饰、小窝装扮与胜场称号）。
+
 ## 2027-01-01 22:48（北京时间）· v0.30.0 第四位大体型多阶段 Boss「星辉夜鹰无人机 O-IV」与四冠连战
 
 - **本次目标**：推进阶段九第二项——上线第四位大体型多阶段 Boss **「星辉夜鹰无人机 O-IV（Nighthawk Drone O-IV）」**，补齐独立 `384×64` 六帧像素精灵表与 `20×20` 徽章、三段高机动空战招式、二阶段「星陨俯冲态!」、Boss 图鉴第四枚永久奖励（星辉翎羽徽章 +8% 移速）、**Boss 连战升级为四场四冠决战（客厅→阳台→书房→暖阳温室）** 及全 9 种敌人图鉴。
