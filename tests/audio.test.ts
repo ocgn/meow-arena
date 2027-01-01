@@ -68,12 +68,12 @@ describe('音频偏好与独立音量控制', () => {
 });
 
 describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
-  it('MIDI 音高换算精确且全部五首曲目结构完整无非法音符', () => {
+  it('MIDI 音高换算精确且全部六首曲目结构完整无非法音符', () => {
     expect(midiToFreq(69)).toBeCloseTo(440, 4);
     expect(midiToFreq(60)).toBeCloseTo(261.6256, 3);
     expect(midiToFreq(81)).toBeCloseTo(880, 4);
 
-    expect(BGM_TRACK_ORDER).toEqual(['title', 'living', 'balcony', 'study', 'boss']);
+    expect(BGM_TRACK_ORDER).toEqual(['title', 'living', 'balcony', 'study', 'greenhouse', 'boss']);
     for (const id of BGM_TRACK_ORDER) {
       const def = BGM_TRACKS[id];
       expect(def.id).toBe(id);
@@ -107,7 +107,7 @@ describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
     const state = createGameState(undefined, 123);
     expect(resolveBgmTrack(state)).toMatchObject({ track: 'title', playbackRate: 1, duckFactor: 1 });
 
-    // 开战分别切换午后客厅 / 暮光阳台 / 深夜书房
+    // 开战分别切换午后客厅 / 暮光阳台 / 深夜书房 / 暖阳温室
     startNewGame(state, 'haru');
     state.arenaTheme = 'living';
     expect(resolveBgmTrack(state).track).toBe('living');
@@ -115,6 +115,8 @@ describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
     expect(resolveBgmTrack(state).track).toBe('balcony');
     state.arenaTheme = 'study';
     expect(resolveBgmTrack(state).track).toBe('study');
+    state.arenaTheme = 'greenhouse';
+    expect(resolveBgmTrack(state).track).toBe('greenhouse');
 
     // 子弹时间触发减速与柔和闷音滤波
     state.bulletTimeTimer = 0.8;

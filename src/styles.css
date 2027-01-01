@@ -521,6 +521,11 @@ body {
   border-color: #8fb8ff;
 }
 
+.theme-pill.theme-greenhouse.selected {
+  background: #214034;
+  border-color: #7ce0a3;
+}
+
 .theme-dot {
   width: 7px;
   height: 7px;

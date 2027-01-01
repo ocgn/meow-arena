@@ -26,8 +26,8 @@ function advance(state: ReturnType<typeof createGameState>, seconds: number): vo
   }
 }
 
-describe('三套竞技场可破坏与动态环境互动', () => {
-  it('三套主题槽位映射正确：客厅全纸箱、阳台含陶花盆、书房含小书堆', () => {
+describe('四套竞技场可破坏与动态环境互动', () => {
+  it('四套主题槽位映射正确：客厅全纸箱、阳台含陶花盆、书房含小书堆、温室含青釉盆栽', () => {
     expect(BOX_SLOTS.map((_, i) => getSlotObstacleKind('living', i))).toEqual([
       'box',
       'box',
@@ -45,6 +45,12 @@ describe('三套竞技场可破坏与动态环境互动', () => {
       'box',
       'bookStack',
       'bookStack',
+    ]);
+    expect(BOX_SLOTS.map((_, i) => getSlotObstacleKind('greenhouse', i))).toEqual([
+      'box',
+      'box',
+      'greenhousePot',
+      'greenhousePot',
     ]);
 
     let id = 1;
@@ -200,5 +206,57 @@ describe('三套竞技场可破坏与动态环境互动', () => {
     const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
     expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);
     expect(state.meta.stats.totalBoxesBroken).toBe(1);
+  });
+
+  it('温室青釉盆栽跑动轻蹭仅摇晃飘瓣，闪避击碎触发 pot_shatter、花露回血与补给掉落', () => {
+    const state = createGameState(undefined, 606);
+    selectStartTheme(state, 'greenhouse');
+    startNewGame(state, 'haru');
+    state.pendingSpawns = [];
+    state.waveState = 'fighting';
+
+    const pot = state.obstacles.find((o) => o.kind === 'greenhousePot')!;
+    const startHp = pot.hp;
+    // 跑动轻蹭：仅轻晃并飘出 petal 花瓣，不扣耐久
+    state.player.x = pot.x - 20;
+    state.player.y = pot.y;
+    state.player.vx = 110;
+    state.player.vy = 0;
+    state.particles = [];
+    const input = createEmptyInput();
+    input.moveX = 1;
+    tickGame(state, input, 1 / 60);
+    expect(pot.hp).toBe(startHp);
+    expect(pot.wobbleTimer ?? 0).toBeGreaterThan(0);
+    expect(state.particles.some((pt) => pt.kind === 'petal')).toBe(true);
+
+    // 压低当前猫血量以验证花露微疗 +6 HP
+    const haruVital = state.player.roster.haru;
+    haruVital.hp = haruVital.maxHp - 20;
+
+    // 连续两次闪避撞碎 26 HP 青釉盆栽
+    pot.pushCooldown = 0;
+    state.player.x = pot.x - 20;
+    state.player.y = pot.y;
+    state.player.dodgeTimer = 0.2;
+    state.player.dodgeDirX = 1;
+    state.player.dodgeDirY = 0;
+    tickGame(state, input, 1 / 60);
+    expect(pot.hp).toBe(8);
+
+    pot.pushCooldown = 0;
+    state.audioEvents = [];
+    state.pickups = [];
+    state.player.x = pot.x - 20;
+    state.player.y = pot.y;
+    state.player.dodgeTimer = 0.2;
+    tickGame(state, input, 1 / 60);
+
+    expect(state.obstacles.some((o) => o.id === pot.id)).toBe(false);
+    expect(state.audioEvents.some((e) => e.type === 'pot_shatter')).toBe(true);
+    expect(haruVital.hp).toBeGreaterThanOrEqual(haruVital.maxHp - 14);
+    expect(state.meta.stats.totalBoxesBroken).toBe(1);
+    const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
+    expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);
   });
 });

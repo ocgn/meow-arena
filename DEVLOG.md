@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 15:48（北京时间）· v0.23.0 第 4 套竞技场主题「暖阳温室」与配套芯片风 BGM《晨露圆舞曲》
+
+- **本次目标**：推进阶段七第三项——上线第 4 套高精细像素风竞技场主题 **「暖阳温室（`greenhouse`）」**（维多利亚三拱玻璃天窗、垂吊蕨篮、全局飘落花瓣与可碎青釉山茶花盆栽），并配套原创 16-bit 芯片风 BGM **《晨露圆舞曲》** 与瓷裂风铃音效 `pot_shatter`。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/props_sheet.png` 至 `352×48`（完全保留既有 9 帧坐标零破坏），新增并经两轮 8× 放大目检精雕 2 帧 `32×32` 场景道具：
+    - `greenhousePotIntact`（`288, 16`）：冰青鼓腹青花瓷盆（四层釉色明暗 + 钴蓝细波浪腰纹 + 弧形陶瓷高光）、三簇翠绿枝叶与两粉一奶油三朵盛开重瓣山茶花；
+    - `greenhousePotDamaged`（`320, 16`）：右侧缺口、深色锯齿裂纹、翻出盆土、垂落粉花与错落分开防粘连的散落花瓣及青釉瓷片。
+  - 在 [`src/render/arena-cache.ts`](src/render/arena-cache.ts) 新增 `drawGreenhouseBackground`：三扇维多利亚墨绿铁艺拱形天窗（4×4 Bayer 抖动晨曦薄荷蓝天 `#6FC4DC`→`#A6E3EA`→`#DAF7EB`）、石灰石半墙裙、窗台幼苗与复古铜制浇水壶、低饱和青苔石灰石棋盘方砖（确保银猫 Haru、金猫 Chuyi 与红黄预警均高对比跳脱）、鼠尾草绿鎏金四叶草地毯（`motif: 'botanic'`）与裁剪至可走区域内不溢框的天窗斜射光柱。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增 `drawGreenhouseSkylight`（缓动晨云、中央天窗小粉蝶掠影、细密窗棂、随微风轻摆的两盆赤陶吊篮蕨类）与 `drawGreenhousePetals`（16 片确定性斜飘樱粉/奶油/嫩叶花瓣与晶莹晨露微光，兼容 `reduceFlash`）。
+  - 在 [`src/styles.css`](src/styles.css) 新增 `.theme-pill.theme-greenhouse.selected` 薄荷翡翠选中态，标题页 4 枚场景按钮单行齐整等宽（`w: 78`，`wrapH: 26`）。
+- **核心玩法、音频与架构亮点**：
+  - 在 [`src/game/types.ts`](src/game/types.ts) 与 [`src/game/arena.ts`](src/game/arena.ts) 接入 `greenhouse`（`ARENA_THEME_ORDER` 扩至 4 主题，每 5 波按客厅→阳台→书房→温室→客厅自动循环；每日挑战自动扩展至相邻四天互不重复轮换；[`src/game/meta.ts`](src/game/meta.ts) 旧档 `bestWave >= 16` 自动补齐 `visitedThemes`）。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 实现 **青釉山茶花盆栽（`26 HP`）** 互动：跑动轻蹭仅摇晃并抖落 2 片粉白花瓣（不误毁掩体）；闪避撞击或攻击击碎触发 `pot_shatter` 音效、16 片花瓣与青白瓷片爆散、柔和花露微疗（出战猫未满血回 `+6 HP`），按 `40% 猫薄荷 / 35% 小鱼干 / 25% 罐头` 掉落并计入拆箱成就统计（道场内严格无分提示不污染存档）。
+  - 在 [`src/audio/bgm-patterns.ts`](src/audio/bgm-patterns.ts) 作曲新增第 6 首原创四声部 16-bit 乐曲 **《晨露圆舞曲》**（D 大调 124 BPM，补充 `Cs3`/`Fs3` 低音音高，清脆木笛三角波主旋律 + 晶莹八音盒分解和弦 + 弹性贝斯 + 轻快木鱼边击与开镲）；在 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `pot_shatter` 青瓷碎裂风铃音效。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下暖阳温室标题页（`v0.23`，`panelH === panelScrollH === 494`、4 枚主题胶囊单行 `wrapH: 26`）、Haru 与 Chuyi 温室战斗实机逐帧截图目检，控制台 **0 报错**；根据实机截图修正了最右侧天窗斜射光束略微溢出右侧深色框边的问题（增加可活动石砖矩形裁剪）。
+- **测试覆盖**：更新 [`tests/themes.test.ts`](tests/themes.test.ts)（四主题 20 波循环与 W15→W16 自动切入温室）、[`tests/audio.test.ts`](tests/audio.test.ts)（6 首曲库校验与温室动态路由）、[`tests/arena-interactions.test.ts`](tests/arena-interactions.test.ts)（温室槽位、轻蹭摇晃飘瓣、闪避击碎 `pot_shatter`、花露回血与掉落）与 [`tests/daily-and-share.test.ts`](tests/daily-and-share.test.ts)（相邻四天场景不重复）；全套 **22 文件 / 112 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.23.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章与 [`src/render/renderer.ts`](src/render/renderer.ts) 分享卡版本对齐至 `v0.23`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段七第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段七第四项（收官项）——新增本地双人同屏合作模式（P1 Haru WASD / P2 Chuyi 方向键）或智能猫咪 AI 援护跟随伙伴实验开关。
+
 ## 2027-01-01 14:52（北京时间）· v0.22.0 双猫招式训练木桩房（Training Dojo）
 
 - **本次目标**：推进阶段七第二项——上线独立零污染的 **「双猫招式训练木桩房（Training Dojo）」**，支持自由演练三段连招、二阶蓄力重击、完美闪避子弹时间、双猫切换援护与双猫合体连携，并实时追踪 DPS / 最高单击 / 五招掌握进度。

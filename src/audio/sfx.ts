@@ -708,6 +708,13 @@ export class RetroAudio {
         this.tone('triangle', 1046, 1046, 0.22, 0.09 * g, 0.26);
         this.tone('triangle', 1318, 1568, 0.36, 0.08 * g, 0.34);
         break;
+      case 'pot_shatter':
+        // 暖阳温室青釉花盆碎裂：清脆瓷音 + 柔和花露风铃三连闪音
+        this.tone('triangle', 1640, 920, 0.08, 0.075 * g);
+        this.tone('sine', 1174, 1760, 0.14, 0.06 * g, 0.03);
+        this.tone('sine', 1480, 2217, 0.16, 0.05 * g, 0.08);
+        this.tone('triangle', 260, 110, 0.11, 0.055 * g, 0.01);
+        break;
     }
   }
 }

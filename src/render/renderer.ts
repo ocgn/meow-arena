@@ -79,6 +79,15 @@ const STUDY_DUST_SEEDS = Array.from({ length: 12 }, (_, i) => ({
   isWarm: i >= 7,
 }));
 
+/** 暖阳温室飘落花瓣与晨露光粒种子 */
+const GREENHOUSE_PETAL_SEEDS = Array.from({ length: 16 }, (_, i) => ({
+  baseX: 36 + ((i * 31) % 410),
+  speedY: 11 + (i % 4) * 3.4,
+  driftX: 8 + (i % 3) * 3.2,
+  phase: i * 1.63,
+  tint: i % 4,
+}));
+
 /** Y-sort 可渲染条目 */
 interface DrawableEntry {
   sortY: number;
@@ -154,11 +163,12 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.ctx.imageSmoothingEnabled = false;
     this.assets = assets;
-    // 预烘焙全部三套主题离屏背景，切换零卡顿
+    // 预烘焙全部四套主题离屏背景，切换零卡顿
     this.bgs = {
       living: buildArenaBackground('living'),
       balcony: buildArenaBackground('balcony'),
       study: buildArenaBackground('study'),
+      greenhouse: buildArenaBackground('greenhouse'),
     };
 
     // 复用离屏闪白着色画布（适配最大 64×64 Boss 精灵）
@@ -279,7 +289,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.22',
+      versionLabel: 'v0.23',
     });
   }
 
@@ -309,12 +319,14 @@ export class GameRenderer {
     // 1. 预烘焙多主题竞技场背景
     ctx.drawImage(this.bgs[state.arenaTheme], 0, 0);
 
-    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾）
+    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾、温室天窗云影/垂吊蕨篮/小蝴蝶）
     if (state.arenaTheme === 'living') {
       this.drawWindowClouds(state.time);
       this.drawWallClock(state.time);
     } else if (state.arenaTheme === 'balcony') {
       this.drawBalconySkyAndLights(state.time);
+    } else if (state.arenaTheme === 'greenhouse') {
+      this.drawGreenhouseSkylight(state.time);
     } else {
       this.drawStudyWindowAndLamp(state.time);
     }
@@ -693,11 +705,13 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 9.5 分主题飘浮微尘/萤火虫/星屑氛围粒子
+    // 9.5 分主题飘浮微尘/萤火虫/星屑/落瓣氛围粒子
     if (state.arenaTheme === 'living') {
       this.drawSunDust(state.time);
     } else if (state.arenaTheme === 'balcony') {
       this.drawBalconyFireflies(state.time);
+    } else if (state.arenaTheme === 'greenhouse') {
+      this.drawGreenhousePetals(state.time);
     } else {
       this.drawStudyStarDust(state.time);
     }
@@ -1085,6 +1099,127 @@ export class GameRenderer {
     }
   }
 
+  /** 绘制暖阳温室玻璃天窗缓动晨云、铁艺窗棂、摇摆垂吊蕨类花篮与花间小粉蝶 */
+  private drawGreenhouseSkylight(time: number): void {
+    const ctx = this.ctx;
+    const windows = [
+      { x: 30, w: 122 },
+      { x: 174, w: 132 },
+      { x: 328, w: 122 },
+    ];
+    for (let wi = 0; wi < windows.length; wi++) {
+      const win = windows[wi];
+      const wy = 9;
+      const wh = 33;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(win.x, wy, win.w, wh);
+      ctx.clip();
+
+      // 天窗外飘过的柔软晨云
+      const c1x = win.x - 22 + Math.floor(((time * (3.6 + wi * 0.7) + wi * 48) % (win.w + 46)));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(c1x, wy + 7 + (wi % 2) * 3, 20, 4);
+      ctx.fillRect(c1x + 4, wy + 4 + (wi % 2) * 3, 10, 3);
+      ctx.fillStyle = '#E5F8F6';
+      ctx.fillRect(c1x + 2, wy + 10 + (wi % 2) * 3, 16, 1);
+
+      const c2x = win.x - 16 + Math.floor(((time * 5.2 + wi * 33 + 60) % (win.w + 36)));
+      ctx.fillStyle = '#F2FFFC';
+      ctx.fillRect(c2x, wy + 19, 14, 3);
+      ctx.fillRect(c2x + 3, wy + 17, 7, 2);
+
+      // 中央天窗偶有小粉蝶轻盈掠过
+      if (wi === 1) {
+        const bx = win.x + 12 + Math.round(((time * 13) % (win.w - 24)));
+        const by = wy + 16 + Math.round(Math.sin(time * 5.1) * 4);
+        const flap = this.accessibility.reduceFlash ? 0 : Math.floor(time * 14) % 2;
+        ctx.fillStyle = '#FF9EB8';
+        ctx.fillRect(bx - 2, by - flap, 2, 1);
+        ctx.fillRect(bx + 1, by - flap, 2, 1);
+        ctx.fillStyle = '#2B4035';
+        ctx.fillRect(bx, by, 1, 2);
+      }
+
+      ctx.restore();
+
+      // 覆盖细密维多利亚墨绿铁艺窗棂
+      ctx.fillStyle = '#3B5C4C';
+      const paneStep = Math.floor(win.w / 4);
+      for (let m = 1; m < 4; m++) {
+        ctx.fillRect(win.x + m * paneStep, wy, 2, wh);
+      }
+      ctx.fillRect(win.x, wy + 16, win.w, 2);
+
+      // 拱顶吊链与随微风轻摆的蕨类赤陶花篮（两侧天窗各悬一篮，中央留白更舒朗）
+      if (wi !== 1) {
+        const cx = win.x + Math.floor(win.w / 2);
+        const sway = this.accessibility.reduceFlash
+          ? 0
+          : Math.round(Math.sin(time * 1.45 + wi * 1.9) * 1.5);
+        ctx.fillStyle = '#2B4035';
+        ctx.fillRect(cx, wy, 1, 7);
+        ctx.fillRect(cx + Math.round(sway * 0.5), wy + 7, 1, 4);
+        // 吊篮赤陶盆
+        const bx = cx + sway;
+        const by = wy + 11;
+        ctx.fillStyle = '#B86E52';
+        ctx.fillRect(bx - 6, by, 13, 5);
+        ctx.fillStyle = '#D99374';
+        ctx.fillRect(bx - 5, by, 4, 4);
+        ctx.fillStyle = '#7D4231';
+        ctx.fillRect(bx + 4, by, 3, 5);
+        // 茂密下垂嫩蕨蔓
+        ctx.fillStyle = '#2D6644';
+        ctx.fillRect(bx - 7, by - 3, 15, 4);
+        ctx.fillStyle = '#5BA86A';
+        ctx.fillRect(bx - 6, by - 4, 13, 3);
+        ctx.fillStyle = '#99DA8A';
+        ctx.fillRect(bx - 4, by - 3, 5, 2);
+        // 垂落枝蔓尖端（低频柔和）
+        ctx.fillStyle = '#4B965E';
+        ctx.fillRect(bx - 8, by + 1, 2, 4);
+        ctx.fillRect(bx - 9, by + 5, 2, 3);
+        ctx.fillRect(bx + 7, by + 2, 2, 5);
+        ctx.fillRect(bx + 8, by + 7, 1, 2);
+        // 小白粉点花朵
+        ctx.fillStyle = '#FFCBD8';
+        ctx.fillRect(bx - 4, by - 2, 2, 2);
+        ctx.fillRect(bx + 3, by - 1, 2, 2);
+      }
+    }
+  }
+
+  /** 绘制暖阳温室缓缓斜飘的樱粉/奶油/嫩叶花瓣与晶莹晨露微光 */
+  private drawGreenhousePetals(time: number): void {
+    const ctx = this.ctx;
+    for (const seed of GREENHOUSE_PETAL_SEEDS) {
+      const spanY = CANVAS_HEIGHT - 86;
+      const y = 66 + Math.round(((time * seed.speedY + seed.phase * 41) % spanY));
+      const x =
+        26 +
+        Math.round(
+          ((seed.baseX + Math.sin(time * 1.15 + seed.phase) * 14 + time * seed.driftX) % (CANVAS_WIDTH - 52)),
+        );
+      if (seed.tint === 3) {
+        // 晶莹晨露微光粒子
+        const alpha = 0.25 + (Math.sin(time * 2.6 + seed.phase) * 0.5 + 0.5) * 0.45;
+        ctx.fillStyle = `rgba(224, 255, 240, ${alpha.toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 2);
+      } else {
+        const flip = Math.floor(time * 4.5 + seed.phase) % 2 === 0;
+        ctx.fillStyle =
+          seed.tint === 0
+            ? 'rgba(255, 198, 214, 0.78)'
+            : seed.tint === 1
+              ? 'rgba(255, 244, 222, 0.76)'
+              : 'rgba(155, 232, 168, 0.72)';
+        ctx.fillRect(x, y, flip ? 3 : 2, flip ? 2 : 1);
+      }
+    }
+  }
+
   /** 绘制可互动滚动小绿毛线球 */
   private drawDecorBall(state: GameState): void {
     const ctx = this.ctx;
@@ -1286,10 +1421,15 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** 绘制障碍物（可破坏纸箱、书房可推倒小书堆、阳台可碎陶花盆与猫爬架） */
+  /** 绘制障碍物（可破坏纸箱、书房可推倒小书堆、阳台可碎陶花盆、温室青釉山茶花盆栽与猫爬架） */
   private drawObstacle(obs: Obstacle, time: number): void {
     const ctx = this.ctx;
-    if (obs.kind === 'box' || obs.kind === 'bookStack' || obs.kind === 'planter') {
+    if (
+      obs.kind === 'box' ||
+      obs.kind === 'bookStack' ||
+      obs.kind === 'planter' ||
+      obs.kind === 'greenhousePot'
+    ) {
       const damaged = obs.hp <= obs.maxHp * 0.55;
       const r =
         obs.kind === 'bookStack'
@@ -1300,9 +1440,13 @@ export class GameRenderer {
             ? damaged
               ? PROP_RECTS.planterDamaged
               : PROP_RECTS.planterIntact
-            : damaged
-              ? PROP_RECTS.boxDamaged
-              : PROP_RECTS.boxIntact;
+            : obs.kind === 'greenhousePot'
+              ? damaged
+                ? PROP_RECTS.greenhousePotDamaged
+                : PROP_RECTS.greenhousePotIntact
+              : damaged
+                ? PROP_RECTS.boxDamaged
+                : PROP_RECTS.boxIntact;
       // 推撞摇晃偏移（整数像素对齐保持清晰）
       let wobbleX = 0;
       if (obs.wobbleTimer && obs.wobbleTimer > 0) {

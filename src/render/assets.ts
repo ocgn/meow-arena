@@ -42,6 +42,8 @@ export const PROP_RECTS = {
   bookStackDamaged: { x: 192, y: 16, w: 32, h: 32 },
   planterIntact: { x: 224, y: 16, w: 32, h: 32 },
   planterDamaged: { x: 256, y: 16, w: 32, h: 32 },
+  greenhousePotIntact: { x: 288, y: 16, w: 32, h: 32 },
+  greenhousePotDamaged: { x: 320, y: 16, w: 32, h: 32 },
 } as const;
 
 export const ITEM_RECTS = {

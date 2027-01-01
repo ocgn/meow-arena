@@ -1352,7 +1352,7 @@ function spawnFlutterBurst(
   }
 }
 
-/** 对单个障碍物造成伤害（纸箱裂开掉落；书房小书堆倒塌掀翻书浪击退敌人；阳台花盆碎裂飞散花瓣且高概率掉猫薄荷） */
+/** 对单个障碍物造成伤害（纸箱裂开掉落；书房小书堆倒塌掀翻书浪击退敌人；阳台花盆碎裂飞散花瓣且高概率掉猫薄荷；温室青釉盆栽碎裂绽放花瓣并散发花露微疗） */
 function damageObstacle(
   state: GameState,
   obs: Obstacle,
@@ -1369,7 +1369,7 @@ function damageObstacle(
 
   obs.hp -= damage;
   obs.flashTimer = 0.09;
-  obs.wobbleTimer = obs.kind === 'bookStack' ? 0.3 : 0.16;
+  obs.wobbleTimer = obs.kind === 'bookStack' ? 0.3 : 0.18;
   obs.toppleDirX = nx >= 0 ? 1 : -1;
 
   if (obs.kind === 'bookStack') {
@@ -1379,6 +1379,10 @@ function damageObstacle(
     emitAudio(state, 'box_hit', 0.75);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#BF694E', '#E09475', 18, 56);
     spawnFlutterBurst(state, 'petal', obs.x, obs.y - 12, 3, ['#FF99B2', '#FFF0A6', '#5D9B66'], '#2D5E3F', 18, 50);
+  } else if (obs.kind === 'greenhousePot') {
+    emitAudio(state, 'box_hit', 0.74);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#6AA5AA', '#D8F2EF', 18, 56);
+    spawnFlutterBurst(state, 'petal', obs.x, obs.y - 12, 4, ['#FFCBD8', '#F28FAA', '#FFF4DE', '#6FC07D'], '#255A44', 18, 52);
   } else {
     emitAudio(state, 'box_hit', 0.8);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
@@ -1456,6 +1460,52 @@ function damageObstacle(
         0.9,
         0.6,
       );
+    } else if (obs.kind === 'greenhousePot') {
+      emitAudio(state, 'pot_shatter', 1);
+      addShake(state, 2.3, 0.12);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 9, '#9CD0CF', '#395E8C', 26, 94);
+      spawnFlutterBurst(
+        state,
+        'petal',
+        obs.x,
+        obs.y - 12,
+        16,
+        ['#FFCBD8', '#F28FAA', '#FFF4DE', '#B5EE9E', '#6FC07D'],
+        '#255A44',
+        26,
+        102,
+      );
+      state.particles.push({
+        kind: 'slam_ring',
+        x: obs.x,
+        y: obs.y,
+        vx: 0,
+        vy: 0,
+        size: 42,
+        color: '#C7F9DC',
+        colorAlt: '#4D858C',
+        angle: 0,
+        life: 0.3,
+        maxLife: 0.3,
+      });
+      // 温室山茶花露生机：若当前出战猫咪未满血，温柔回复 +6 HP 并飘出翡翠微光
+      const activeVital = state.player.roster[state.player.activeCat];
+      if (!activeVital.fainted && activeVital.hp < activeVital.maxHp) {
+        const healed = Math.min(6, activeVital.maxHp - activeVital.hp);
+        activeVital.hp += healed;
+        spawnBurst(state, 'spark', state.player.x, state.player.y - 16, 5, '#92F2B6', '#FFFFFF', 14, 34);
+        addFloatingText(state, `花露 +${healed}`, obs.x, obs.y - 18, '#9BF5BF', 0.92, 0.72);
+      } else {
+        addFloatingText(
+          state,
+          state.training.active ? '碎啦!' : '花绽! +50',
+          obs.x,
+          obs.y - 16,
+          '#FFD2E2',
+          0.9,
+          0.62,
+        );
+      }
     } else {
       emitAudio(state, 'box_break', 1);
       addShake(state, 2.5, 0.12);
@@ -1474,7 +1524,16 @@ function damageObstacle(
     checkAndUnlockAchievements(state, true);
 
     const roll = nextRand(state);
-    if (obs.kind === 'planter') {
+    if (obs.kind === 'greenhousePot') {
+      // 温室青釉山茶花盆栽：较高猫薄荷与罐头惊喜掉落
+      if (roll < 0.4) {
+        spawnPickup(state, 'catnip', obs.x, obs.y);
+      } else if (roll < 0.75) {
+        spawnPickup(state, 'fish', obs.x, obs.y);
+      } else {
+        spawnPickup(state, 'can', obs.x, obs.y);
+      }
+    } else if (obs.kind === 'planter') {
       // 阳台花盆草木盎然：大幅提升猫薄荷掉落率
       if (roll < 0.45) {
         spawnPickup(state, 'catnip', obs.x, obs.y);
@@ -3773,7 +3832,7 @@ function resolvePlayerCollisions(state: GameState): void {
     if (!push) continue;
 
     if (
-      (obs.kind === 'bookStack' || obs.kind === 'planter') &&
+      (obs.kind === 'bookStack' || obs.kind === 'planter' || obs.kind === 'greenhousePot') &&
       (obs.pushCooldown ?? 0) <= 0
     ) {
       const pushDirX = -push.x;
@@ -3790,6 +3849,11 @@ function resolvePlayerCollisions(state: GameState): void {
         obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
         obs.pushCooldown = 0.42;
         spawnFlutterBurst(state, 'paper_leaf', obs.x, obs.y - 12, 2, ['#FAF4E6', '#E3D4B7'], '#BDA988', 12, 34);
+      } else if (obs.kind === 'greenhousePot' && Math.hypot(p.vx, p.vy) > 40) {
+        obs.wobbleTimer = 0.24;
+        obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
+        obs.pushCooldown = 0.42;
+        spawnFlutterBurst(state, 'petal', obs.x, obs.y - 14, 2, ['#FFCBD8', '#FFF4DE', '#6FC07D'], '#255A44', 10, 30);
       }
     }
 

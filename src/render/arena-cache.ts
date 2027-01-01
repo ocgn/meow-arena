@@ -1,9 +1,10 @@
 /**
  * 预烘焙 480×270 多主题竞技场像素背景离屏 Canvas
- * 支持三套高精细像素风主题：
+ * 支持四套高精细像素风主题：
  * - living（午后客厅）：奶杏条纹壁纸、阳光窗户、猫爪挂画、橡木地板与红陶地毯
  * - balcony（暮光阳台）：Bayer 抖动晚霞渐变、城市剪影、铁艺护栏、盆栽、赤陶方砖与青灰户外垫
  * - study（深夜书房）：深蓝护墙板、月夜格窗、满排精装书架、星图挂画、胡桃木地板与宝蓝金纹地毯
+ * - greenhouse（暖阳温室）：维多利亚拱形玻璃天窗、石质花房护墙、园艺浇水壶与幼苗架、青苔石灰石棋盘砖与草木金纹地毯
  */
 
 import { ARENA_DECOR } from '../game/arena';
@@ -95,7 +96,7 @@ function drawThemedRug(
   patternCol: string,
   patternBaseCol: string,
   fringeCol: string,
-  motif: 'paw' | 'wave' | 'star',
+  motif: 'paw' | 'wave' | 'star' | 'botanic',
 ): void {
   const { rug } = ARENA_DECOR;
   ctx.fillStyle = 'rgba(22, 14, 16, 0.25)';
@@ -126,6 +127,12 @@ function drawThemedRug(
         } else if ((rx + ry) % 4 === 0) {
           px(ctx, rx, ry, 1, 1, patternBaseCol);
         }
+      } else if (motif === 'botanic') {
+        if ((dx === dy && dx % 6 < 2) || (dx + dy === 12 && dy < 4)) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
       } else {
         if (dx + dy === 8 || dx + dy === 9) {
           px(ctx, rx, ry, 1, 1, patternCol);
@@ -146,6 +153,20 @@ function drawThemedRug(
     px(ctx, mx - 7, my - 6, 14, 12, goldCol);
     px(ctx, mx - 5, my - 4, 10, 8, centerCol);
     px(ctx, mx - 2, my - 2, 4, 4, goldCol);
+  } else if (motif === 'botanic') {
+    // 四叶幸运草与晨露金芯徽记
+    px(ctx, mx - 1, my - 1, 2, 2, goldCol);
+    px(ctx, mx - 6, my - 5, 5, 4, patternCol);
+    px(ctx, mx + 1, my - 5, 5, 4, patternCol);
+    px(ctx, mx - 6, my + 1, 5, 4, patternCol);
+    px(ctx, mx + 1, my + 1, 5, 4, patternCol);
+    px(ctx, mx - 5, my - 4, 3, 2, goldCol);
+    px(ctx, mx + 2, my - 4, 3, 2, goldCol);
+    px(ctx, mx - 5, my + 2, 3, 2, goldCol);
+    px(ctx, mx + 2, my + 2, 3, 2, goldCol);
+    px(ctx, mx - 1, my - 1, 2, 2, '#FFF2C2');
+    px(ctx, mx, my + 5, 1, 5, goldCol);
+    px(ctx, mx + 1, my + 8, 2, 2, goldCol);
   } else if (motif === 'wave') {
     // 落日与双海浪圆纹
     px(ctx, mx - 9, my - 7, 18, 14, goldCol);
@@ -575,6 +596,156 @@ function drawStudyBackground(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+/** 主题 4：暖阳温室（维多利亚拱形玻璃天窗、园艺花架与铜壶、青苔石灰石棋盘砖、鼠尾草金纹草木地毯） */
+function drawGreenhouseBackground(ctx: CanvasRenderingContext2D): void {
+  px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#1A2B24');
+
+  // 1. 顶部奶油白与浅青石玻璃花房墙体底座
+  px(ctx, 14, 4, CANVAS_WIDTH - 28, 42, '#C8C4B4');
+  px(ctx, 14, 4, CANVAS_WIDTH - 28, 3, '#3E5E4E');
+  px(ctx, 14, 7, CANVAS_WIDTH - 28, 1, '#6C947C');
+
+  // 2. 三扇宽阔维多利亚铁艺拱形玻璃天窗（Bayer 抖动晨曦薄荷蓝天）
+  const windows = [
+    { x: 30, w: 122 },
+    { x: 174, w: 132 },
+    { x: 328, w: 122 },
+  ];
+  for (const win of windows) {
+    const wy = 9;
+    const wh = 33;
+    // 外层深墨绿铁艺窗框
+    px(ctx, win.x - 3, wy - 2, win.w + 6, wh + 4, '#2C463A');
+    px(ctx, win.x - 2, wy - 1, win.w + 4, wh + 2, '#4A735F');
+    // 晨曦晴空渐变玻璃底
+    drawDitheredSky(ctx, win.x, wy, win.w, wh, ['#6FC4DC', '#A6E3EA', '#DAF7EB']);
+    // 拱顶圆角切边营造维多利亚穹顶感
+    px(ctx, win.x, wy, 4, 2, '#4A735F');
+    px(ctx, win.x, wy, 2, 4, '#4A735F');
+    px(ctx, win.x + win.w - 4, wy, 4, 2, '#4A735F');
+    px(ctx, win.x + win.w - 2, wy, 2, 4, '#4A735F');
+    // 柔和斜向玻璃反光条（像素阶梯）
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    for (let i = 0; i < 22; i++) {
+      ctx.fillRect(win.x + 12 + i, wy + 2 + i, 5, 1);
+      ctx.fillRect(win.x + Math.floor(win.w * 0.56) + i, wy + 4 + i, 3, 1);
+    }
+    // 墨绿铁艺花窗竖棂与横梁（动态白云/小鸟绘在渲染层之后再叠绘细棂）
+    px(ctx, win.x, wy + wh - 1, win.w, 2, '#3B5C4C');
+    // 顶部金属垂链挂钩（摇摆蕨类篮绘在渲染层）
+    const midX = win.x + Math.floor(win.w / 2);
+    px(ctx, midX, wy - 1, 1, 3, '#2B4035');
+  }
+
+  // 铸铁立柱与顶部叶饰浮雕
+  for (const pxCol of [14, 155, 309, CANVAS_WIDTH - 28]) {
+    px(ctx, pxCol, 6, 16, 40, '#365445');
+    px(ctx, pxCol + 2, 8, 12, 36, '#4D7560');
+    px(ctx, pxCol + 2, 8, 3, 36, '#6E9B81');
+    px(ctx, pxCol + 11, 8, 3, 36, '#2A4236');
+    // 柱头奶油石雕横饰
+    px(ctx, pxCol - 1, 41, 18, 3, '#DED8C5');
+    px(ctx, pxCol - 1, 43, 18, 1, '#9A937F');
+  }
+
+  // 3. 暖石灰石半墙裙与踢脚线（y=44..64）
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 16, '#9B9483');
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 2, '#CFC8B6');
+  px(ctx, 14, 58, CANVAS_WIDTH - 28, 3, '#686A5C');
+  px(ctx, 14, 61, CANVAS_WIDTH - 28, 3, '#3D443A');
+  for (let x = 24; x < CANVAS_WIDTH - 24; x += 30) {
+    px(ctx, x, 48, 22, 8, '#878170');
+    px(ctx, x, 48, 22, 1, '#B3AC9A');
+    // 小型苔藓叶饰砖点缀
+    if ((x / 30) % 3 === 1) {
+      px(ctx, x + 2, 55, 4, 1, '#6C946B');
+      px(ctx, x + 3, 54, 2, 1, '#8CC07E');
+    }
+  }
+
+  // 窗台小幼苗盆与复古铜制园艺浇水壶（纯背景细节，不遮挡战斗区域）
+  const sillY = 41;
+  for (const potX of [48, 66, 198, 276, 362, 412]) {
+    const isTall = potX === 66 || potX === 362;
+    px(ctx, potX, sillY - 4, 8, 5, '#B86E52');
+    px(ctx, potX - 1, sillY - 5, 10, 2, '#D38A6C');
+    px(ctx, potX + 6, sillY - 4, 2, 5, '#7D4231');
+    px(ctx, potX + 1, sillY - (isTall ? 10 : 8), 6, isTall ? 5 : 3, '#3D7A54');
+    px(ctx, potX + 2, sillY - (isTall ? 12 : 9), 4, 3, '#72BE7C');
+    if (potX === 198 || potX === 412) {
+      px(ctx, potX + 3, sillY - 10, 2, 2, '#FFBACD');
+    }
+  }
+  // 复古铜制浇水壶（位于中央窗台右侧 x=292）
+  const canX = 290;
+  px(ctx, canX, sillY - 7, 9, 8, '#C8894B');
+  px(ctx, canX + 1, sillY - 7, 3, 6, '#E8B67A');
+  px(ctx, canX + 7, sillY - 7, 2, 8, '#8E572C');
+  px(ctx, canX - 5, sillY - 8, 5, 2, '#C8894B');
+  px(ctx, canX - 6, sillY - 9, 2, 3, '#E8B67A');
+  px(ctx, canX + 9, sillY - 6, 3, 4, '#8E572C');
+  px(ctx, canX + 9, sillY - 5, 2, 2, '#7FCFE2');
+
+  // 4. 青苔石灰石棋盘方砖地板（温和低饱和中明度，确保银猫/金猫/红黄预警均极度清晰）
+  const tileW = 24;
+  const tileH = 16;
+  const lightStone = ['#B9BDA9', '#B2B7A3', '#BEC2AE'];
+  const sageStone = ['#9AA896', '#92A18E', '#A1AF9D'];
+  for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
+    const row = Math.floor((y - 64) / tileH);
+    const localY = (y - 64) % tileH;
+    for (let x = 18; x < CANVAS_WIDTH - 18; x++) {
+      const col = Math.floor((x - 18) / tileW);
+      const localX = (x - 18) % tileW;
+      const isSage = (row + col) % 2 === 1;
+      const pal = isSage ? sageStone : lightStone;
+      let color = pal[(row * 3 + col * 5) % pal.length];
+      if (localY === 0 || localX === 0) color = '#6E7A68';
+      else if (localY === 1 && localX > 1 && localX < tileW - 1) {
+        color = isSage ? '#B2BFAD' : '#CDD1BE';
+      } else if (localX === 1 && localY > 1) {
+        color = isSage ? '#A9B6A4' : '#C5C9B6';
+      } else if (hash2D(x, y) > 0.945) {
+        color = isSage ? '#7F9179' : '#A2A792';
+      } else if (hash2D(x * 3, y * 7) > 0.992 && (localX < 4 || localY < 3)) {
+        // 砖缝角落点缀一星浅青苔藓
+        color = '#74A36C';
+      }
+      px(ctx, x, y, 1, 1, color);
+    }
+  }
+
+  drawArenaBorderOverlay(ctx, '#2E4338', '#5B7C67');
+  // 鼠尾草绿鎏金四叶草植物地毯
+  drawThemedRug(ctx, '#395C4C', '#4E7A65', '#DFC684', '#436B58', '#5C8D74', '#395D4C', '#F2EAD4', 'botanic');
+
+  // 5. 透过玻璃天窗斜射的暖金晨曦光柱（裁剪在可活动石砖内，避免溢出右侧墙壁边界）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(20, 64, CANVAS_WIDTH - 40, CANVAS_HEIGHT - 78);
+  ctx.clip();
+  for (const bx of [52, 200, 354]) {
+    ctx.fillStyle = 'rgba(255, 250, 214, 0.13)';
+    ctx.beginPath();
+    ctx.moveTo(bx, 64);
+    ctx.lineTo(bx + 68, 64);
+    ctx.lineTo(bx + 122, 186);
+    ctx.lineTo(bx + 36, 186);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(202, 252, 226, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(bx + 16, 64);
+    ctx.lineTo(bx + 46, 64);
+    ctx.lineTo(bx + 90, 158);
+    ctx.lineTo(bx + 54, 158);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** 根据主题构建完整背景离屏缓存 */
 export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -587,6 +758,8 @@ export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvas
     drawBalconyBackground(ctx);
   } else if (theme === 'study') {
     drawStudyBackground(ctx);
+  } else if (theme === 'greenhouse') {
+    drawGreenhouseBackground(ctx);
   } else {
     drawLivingBackground(ctx);
   }

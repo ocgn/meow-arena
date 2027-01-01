@@ -2791,7 +2791,7 @@ def build_boss_hound_icon() -> Image.Image:
 
 def build_props_sheet() -> Image.Image:
     """
-    场景道具精灵表 288×48：
+    场景道具精灵表 352×48：
     - (0, 16, 32, 32)：完整纸箱
     - (32, 16, 32, 32)：破损纸箱
     - (64, 0, 40, 48)：猫爬架
@@ -2801,8 +2801,10 @@ def build_props_sheet() -> Image.Image:
     - (192, 16, 32, 32)：深夜书房歪斜破损小书堆
     - (224, 16, 32, 32)：暮光阳台完整小陶花盆
     - (256, 16, 32, 32)：暮光阳台裂纹破损小陶花盆
+    - (288, 16, 32, 32)：暖阳温室完整青釉山茶花盆栽
+    - (320, 16, 32, 32)：暖阳温室裂纹破损青釉山茶花盆栽
     """
-    sheet = Image.new("RGBA", (288, 48), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (352, 48), (0, 0, 0, 0))
     outline = hex_rgba("#302016")
 
     def draw_box(damaged: bool) -> Image.Image:
@@ -3044,6 +3046,132 @@ def build_props_sheet() -> Image.Image:
         cv.apply_outline(hex_rgba("#2B1814"))
         return cv.img
 
+    def draw_greenhouse_pot(damaged: bool) -> Image.Image:
+        """绘制暖阳温室青釉花艺盆栽（冰青鼓腹瓷盆 + 钴蓝腰纹 + 粉白重瓣山茶花与嫩露高光）。"""
+        cv = PixelCanvas(32, 32)
+        glaze_hi = hex_rgba("#D8F2EF")
+        glaze_lt = hex_rgba("#9CD0CF")
+        glaze_md = hex_rgba("#6AA5AA")
+        glaze_dk = hex_rgba("#3E707A")
+        glaze_sh = hex_rgba("#284B57")
+        cobalt = hex_rgba("#395E8C")
+        cobalt_hi = hex_rgba("#5C85B8")
+        soil = hex_rgba("#4A3429")
+        soil_hi = hex_rgba("#6E4F3D")
+        leaf_dk = hex_rgba("#255A44")
+        leaf_md = hex_rgba("#3F8660")
+        leaf_hi = hex_rgba("#6FC07D")
+        leaf_top = hex_rgba("#B5EE9E")
+        camellia_dk = hex_rgba("#D16686")
+        camellia_md = hex_rgba("#F28FAA")
+        camellia_hi = hex_rgba("#FFCBD8")
+        cream_petal = hex_rgba("#FFF4DE")
+        stamen = hex_rgba("#FFD666")
+        dew = hex_rgba("#FFFFFF")
+
+        # 鼓腹青花瓷盆身（y=17..28，中腹微鼓更显圆润古典器型）
+        half_widths = [8, 9, 9, 9, 9, 8, 8, 7, 7, 6, 5, 5]
+        for idx, hw in enumerate(half_widths):
+            y = 17 + idx
+            x0 = 16 - hw
+            x1 = 16 + hw
+            for x in range(x0, x1):
+                rel = (x - x0) / max(1, x1 - x0 - 1)
+                if rel < 0.2:
+                    col = glaze_hi if y < 25 else glaze_lt
+                elif rel < 0.48:
+                    col = glaze_lt if y < 26 else glaze_md
+                elif rel < 0.78:
+                    col = glaze_md if y < 25 else glaze_dk
+                else:
+                    col = glaze_dk if y < 26 else glaze_sh
+                # 钴蓝古典细波浪腰纹（y=20..22）
+                if y == 20 and ((x + 1) % 4 == 0):
+                    col = cobalt_hi if rel < 0.4 else cobalt
+                elif y == 21 and (x % 2 == 0):
+                    col = cobalt
+                elif y == 22 and ((x + 2) % 4 == 0):
+                    col = cobalt
+                if y >= 27:
+                    col = glaze_sh
+                cv.set(x, y, col)
+
+        # 底座托碟（瓷盆脚圈）
+        cv.fill_rect(10, 28, 12, 2, glaze_dk)
+        cv.fill_rect(11, 28, 4, 1, glaze_lt)
+        # 翻边圆口
+        cv.fill_rect(7, 14, 18, 3, glaze_lt)
+        cv.fill_rect(7, 14, 11, 2, glaze_hi)
+        cv.fill_rect(21, 14, 4, 3, glaze_dk)
+        cv.fill_rect(7, 16, 18, 1, glaze_dk)
+        # 湿润盆土
+        cv.fill_rect(9, 13, 14, 2, soil)
+        cv.fill_rect(11, 13, 4, 1, soil_hi)
+
+        def draw_camellia(cx: int, cy: int, outer: tuple[int, int, int, int], mid: tuple[int, int, int, int], hi: tuple[int, int, int, int]) -> None:
+            # 饱满重瓣山茶花（5×5 圆润层次 + 暖金花蕊）
+            cv.fill_rect(cx - 2, cy - 1, 5, 3, outer)
+            cv.fill_rect(cx - 1, cy - 2, 3, 5, outer)
+            cv.fill_rect(cx - 1, cy - 1, 3, 3, mid)
+            cv.set(cx - 1, cy - 1, hi)
+            cv.set(cx + 1, cy - 1, hi)
+            cv.set(cx, cy, stamen)
+
+        if damaged:
+            # 右侧盆口缺裂一块并露深缝
+            cv.fill_rect(19, 13, 6, 4, (0, 0, 0, 0))
+            cv.draw_line(13, 16, 15, 20, hex_rgba("#1A2D36"))
+            cv.draw_line(15, 20, 14, 25, hex_rgba("#1A2D36"))
+            cv.draw_line(15, 20, 19, 23, hex_rgba("#1A2D36"))
+            # 翻出的泥土与青釉瓷片（错开间距避免粘连）
+            cv.fill_rect(22, 27, 5, 2, soil)
+            cv.set(23, 26, soil_hi)
+            cv.fill_rect(26, 24, 2, 2, glaze_hi)
+            cv.set(27, 25, glaze_md)
+            cv.fill_rect(3, 27, 3, 2, glaze_lt)
+            cv.set(4, 28, cobalt)
+            # 略显凌乱的绿叶与垂落花朵
+            cv.fill_ellipse(11, 11, 5.2, 3.6, lambda x, y, nx, ny: (
+                leaf_top if ny < -0.35 else (leaf_hi if ny < 0 else (leaf_md if ny < 0.4 else leaf_dk))
+            ))
+            cv.fill_ellipse(18, 12, 4.2, 2.8, lambda x, y, nx, ny: leaf_hi if ny < 0 else leaf_dk)
+            draw_camellia(11, 8, camellia_dk, camellia_md, camellia_hi)
+            draw_camellia(22, 18, camellia_dk, camellia_md, camellia_hi)
+            # 散落的奶油与樱粉花瓣
+            cv.fill_rect(5, 24, 2, 1, cream_petal)
+            cv.fill_rect(25, 21, 2, 1, camellia_hi)
+        else:
+            # 茂密层次翠绿枝叶（三簇错落叶丛 + 侧芽）
+            cv.fill_ellipse(10, 11, 5.2, 3.8, lambda x, y, nx, ny: (
+                leaf_hi if ny < -0.15 else (leaf_md if ny < 0.4 else leaf_dk)
+            ))
+            cv.fill_ellipse(22, 11, 5.2, 3.8, lambda x, y, nx, ny: (
+                leaf_hi if ny < -0.15 else (leaf_md if ny < 0.4 else leaf_dk)
+            ))
+            cv.fill_ellipse(16, 8, 6.8, 4.8, lambda x, y, nx, ny: (
+                leaf_top if ny < -0.4 else (leaf_hi if ny < 0 else (leaf_md if ny < 0.45 else leaf_dk))
+            ))
+            # 嫩芽高光与两侧微微下垂的藤叶
+            cv.set(6, 13, leaf_hi)
+            cv.set(5, 14, leaf_md)
+            cv.set(25, 13, leaf_hi)
+            cv.set(26, 14, leaf_md)
+            cv.set(16, 3, leaf_top)
+            cv.set(15, 4, leaf_hi)
+            cv.set(17, 4, leaf_hi)
+            # 三朵盛开重瓣山茶花（两粉一奶油，左右均衡饱满）
+            draw_camellia(11, 8, camellia_dk, camellia_md, camellia_hi)
+            draw_camellia(21, 8, camellia_dk, camellia_md, camellia_hi)
+            draw_camellia(16, 5, camellia_md, cream_petal, dew)
+            # 盆腹陶瓷柔和弧形高光釉光点与嫩叶高光
+            cv.set(10, 19, glaze_hi)
+            cv.fill_rect(10, 20, 1, 2, dew)
+            cv.set(11, 22, glaze_hi)
+            cv.set(14, 10, hex_rgba("#D8F8BA"))
+
+        cv.apply_outline(hex_rgba("#1E2C30"))
+        return cv.img
+
     sheet.alpha_composite(draw_box(False), (0, 16))
     sheet.alpha_composite(draw_box(True), (32, 16))
     sheet.alpha_composite(tower.img, (64, 0))
@@ -3053,6 +3181,8 @@ def build_props_sheet() -> Image.Image:
     sheet.alpha_composite(draw_book_stack(True), (192, 16))
     sheet.alpha_composite(draw_planter(False), (224, 16))
     sheet.alpha_composite(draw_planter(True), (256, 16))
+    sheet.alpha_composite(draw_greenhouse_pot(False), (288, 16))
+    sheet.alpha_composite(draw_greenhouse_pot(True), (320, 16))
     return sheet
 
 

@@ -652,6 +652,9 @@ export function normalizeMetaProgress(
     if (legacyHighScore.bestWave >= 11 && !out.stats.visitedThemes.includes('study')) {
       out.stats.visitedThemes.push('study');
     }
+    if (legacyHighScore.bestWave >= 16 && !out.stats.visitedThemes.includes('greenhouse')) {
+      out.stats.visitedThemes.push('greenhouse');
+    }
   }
 
   return out;

@@ -23,9 +23,9 @@ function advance(state: ReturnType<typeof createGameState>, seconds: number): vo
   }
 }
 
-describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房）', () => {
-  it('三套场景主题元数据齐全且无空字段', () => {
-    expect(ARENA_THEME_ORDER).toEqual(['living', 'balcony', 'study']);
+describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室）', () => {
+  it('四套场景主题元数据齐全且无空字段', () => {
+    expect(ARENA_THEME_ORDER).toEqual(['living', 'balcony', 'study', 'greenhouse']);
     for (const id of ARENA_THEME_ORDER) {
       const def = ARENA_THEMES[id];
       expect(def.id).toBe(id);
@@ -43,12 +43,15 @@ describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房）
     expect(getThemeForWave(10, 'living')).toBe('balcony');
     expect(getThemeForWave(11, 'living')).toBe('study');
     expect(getThemeForWave(15, 'living')).toBe('study');
-    expect(getThemeForWave(16, 'living')).toBe('living');
+    expect(getThemeForWave(16, 'living')).toBe('greenhouse');
+    expect(getThemeForWave(20, 'living')).toBe('greenhouse');
+    expect(getThemeForWave(21, 'living')).toBe('living');
 
-    // 从深夜书房开局也会正确循环至午后客厅 → 暮光阳台
+    // 从深夜书房开局也会正确循环至暖阳温室 → 午后客厅 → 暮光阳台
     expect(getThemeForWave(1, 'study')).toBe('study');
-    expect(getThemeForWave(6, 'study')).toBe('living');
-    expect(getThemeForWave(11, 'study')).toBe('balcony');
+    expect(getThemeForWave(6, 'study')).toBe('greenhouse');
+    expect(getThemeForWave(11, 'study')).toBe('living');
+    expect(getThemeForWave(16, 'study')).toBe('balcony');
     expect(getThemeForWave(0, 'balcony')).toBe('balcony');
   });
 
@@ -116,5 +119,26 @@ describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房）
     expect(state.arenaTheme).toBe('study');
     expect(state.bannerText).toBe('深夜书房 · WAVE 11');
     expect(state.audioEvents.some((e) => e.type === 'scene_shift')).toBe(true);
+  });
+
+  it('第 15 波清怪选卡后进入第 16 波自动切换至暖阳温室并播放过渡幕布与音效', () => {
+    const state = createGameState(undefined, 108);
+    startNewGame(state, 'haru');
+    state.wave = 15;
+    state.arenaTheme = 'study';
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.enemies = [];
+    state.audioEvents = [];
+
+    advance(state, 1.5);
+    expect(state.phase).toBe('upgrade');
+    expect(chooseUpgrade(state, state.upgradeChoices[0])).toBe(true);
+    expect(state.wave).toBe(16);
+    expect(state.arenaTheme).toBe('greenhouse');
+    expect(state.themeTransitionTimer).toBeCloseTo(THEME_TRANSITION_DURATION, 4);
+    expect(state.bannerText).toBe('暖阳温室 · WAVE 16');
+    expect(state.audioEvents.some((e) => e.type === 'scene_shift')).toBe(true);
+    expect(state.meta.stats.visitedThemes).toContain('greenhouse');
   });
 });

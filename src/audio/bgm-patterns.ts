@@ -3,13 +3,13 @@
  * - 零外部音频文件，纯音序器乐谱数据（无 DOM / AudioContext 依赖）
  * - 每首曲目包含 64 个十六分音符步进（4 小节），4 条独立声部：
  *   lead（主旋律）、arp（伴奏琶音）、bass（低音贝斯）、drum（鼓组）
- * - 支持标题、午后客厅、暮光阳台、深夜书房、Boss 强敌战五套主题无缝切曲
+ * - 支持标题、午后客厅、暮光阳台、深夜书房、暖阳温室、Boss 强敌战六套主题无缝切曲
  */
 
 import type { GameState } from '../game/types';
 
 /** BGM 曲目 ID */
-export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'boss';
+export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'greenhouse' | 'boss';
 
 /** 鼓组击打标识：K=底鼓，S=军鼓，H=闭镲，O=开镲，T=轻边击 */
 export type DrumHit = 'K' | 'S' | 'H' | 'O' | 'T' | null;
@@ -74,10 +74,12 @@ const N = {
   Bb2: 46,
   B2: 47,
   C3: 48,
+  Cs3: 49,
   D3: 50,
   Eb3: 51,
   E3: 52,
   F3: 53,
+  Fs3: 54,
   G3: 55,
   Gs3: 56,
   A3: 57,
@@ -315,7 +317,47 @@ function Gs2_SAFE(): number {
   return 44;
 }
 
-/** 5. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
+/** 5. 暖阳温室 · D 大调清新田园「晨露圆舞曲」 */
+const GREENHOUSE_TRACK: BgmTrackDef = {
+  id: 'greenhouse',
+  title: '晨露圆舞曲',
+  bpm: 124,
+  steps: BGM_STEP_COUNT,
+  leadWave: 'triangle',
+  leadGain: 0.155,
+  arpWave: 'triangle',
+  arpGain: 0.072,
+  bassWave: 'triangle',
+  bassGain: 0.145,
+  lead: [
+    // 第 1 小节 (D) - 晨曦斜照玻璃天窗的清脆木笛旋律
+    N.Fs5, _, N.A5, _, N.G5, N.Fs5, N.E5, _, N.D5, _, N.Fs5, _, N.A5, _, _, _,
+    // 第 2 小节 (Bm) - 轻盈花瓣随风回旋
+    N.Fs5, _, N.D5, _, N.B4, _, N.D5, N.E5, N.Fs5, _, N.E5, _, N.D5, _, _, _,
+    // 第 3 小节 (G) - 舒展开阔的温室翠绿气息
+    N.G5, _, N.B5, _, N.A5, N.G5, N.Fs5, _, N.E5, _, N.G5, _, N.D5, _, _, _,
+    // 第 4 小节 (A7) - 晶莹露珠上扬收束回环至 D
+    N.E5, _, N.Cs5, _, N.A4, _, N.D5, N.E5, N.Fs5, _, N.G5, _, N.E5, _, _, _,
+  ],
+  leadDur: fillDur(1.85, { 12: 3.1, 28: 3.1, 44: 2.9, 60: 3.3 }),
+  arp: repeatChordArp([
+    [N.D4, _, N.Fs4, N.A4, N.D5, _, N.A4, N.Fs4, N.D4, _, N.Fs4, N.A4, N.D5, _, N.A4, _],
+    [N.B3, _, N.D4, N.Fs4, N.B4, _, N.Fs4, N.D4, N.B3, _, N.D4, N.Fs4, N.B4, _, N.Fs4, _],
+    [N.G3, _, N.B3, N.D4, N.G4, _, N.D4, N.B3, N.G3, _, N.B3, N.D4, N.G4, _, N.D4, _],
+    [N.A3, _, N.Cs4, N.E4, N.G4, _, N.E4, N.Cs4, N.A3, _, N.Cs4, N.E4, N.A4, _, N.E4, _],
+  ]),
+  bass: [
+    N.D3, _, _, _, N.A3, _, _, _, N.D3, _, _, _, N.A3, _, N.Fs3, _,
+    N.B2, _, _, _, N.Fs3, _, _, _, N.B2, _, _, _, N.Fs3, _, N.A2, _,
+    N.G2, _, _, _, N.D3, _, _, _, N.G2, _, _, _, N.D3, _, N.B2, _,
+    N.A2, _, _, _, N.E3, _, _, _, N.A2, _, N.B2, _, N.Cs3, _, N.A2, _,
+  ],
+  drum: parseDrum(
+    'K.H. T.H. K... T.O. | K.H. T.H. .K.. S.H. | K.H. T.H. K... T.O. | K.H. S.H. T.K. O...',
+  ),
+};
+
+/** 6. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
 const BOSS_TRACK: BgmTrackDef = {
   id: 'boss',
   title: '吸尘警报!',
@@ -361,11 +403,19 @@ export const BGM_TRACKS: Record<BgmTrackId, BgmTrackDef> = {
   living: LIVING_TRACK,
   balcony: BALCONY_TRACK,
   study: STUDY_TRACK,
+  greenhouse: GREENHOUSE_TRACK,
   boss: BOSS_TRACK,
 };
 
 /** 曲目顺序列表（供测试与遍历） */
-export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = ['title', 'living', 'balcony', 'study', 'boss'];
+export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = [
+  'title',
+  'living',
+  'balcony',
+  'study',
+  'greenhouse',
+  'boss',
+];
 
 /**
  * 根据游戏状态纯函数解析当前应播放的曲目、倍率、音量让位与滤波频率
