@@ -20,6 +20,14 @@ import {
   normalizeMetaProgress,
 } from './game/meta';
 import {
+  createEmptyDailyRecord,
+  DAILY_STORAGE_KEY,
+  getBeijingDateKey,
+  getDailyChallengeConfig,
+  getDailyRecordSignature,
+  normalizeDailyRecord,
+} from './game/daily';
+import {
   createEmptyModeRecords,
   getBattleHistorySignature,
   getModeRecordsSignature,
@@ -51,6 +59,7 @@ import {
   selectStartCat,
   selectStartMode,
   selectStartTheme,
+  setDailyChallenge,
   startNewGame,
   tickGame,
   togglePause,
@@ -70,6 +79,7 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatId,
+  type DailyRecord,
   type GameMode,
   type HighScoreData,
   type InputState,
@@ -80,6 +90,7 @@ import {
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
 import { GameRenderer } from './render/renderer';
+import { downloadShareCardPng } from './render/share-card';
 import { UiOverlay } from './ui/overlay';
 import { TouchControls } from './ui/touch-controls';
 
@@ -197,6 +208,26 @@ function saveBattleHistory(history: BattleHistoryEntry[]): void {
   }
 }
 
+/** 读取本地每日随机种子挑战纪录 */
+function loadDailyRecord(dateKey: string): DailyRecord {
+  try {
+    const raw = window.localStorage.getItem(DAILY_STORAGE_KEY);
+    if (!raw) return { ...createEmptyDailyRecord(), todayDateKey: dateKey };
+    return normalizeDailyRecord(JSON.parse(raw) as Partial<DailyRecord>, dateKey);
+  } catch {
+    return { ...createEmptyDailyRecord(), todayDateKey: dateKey };
+  }
+}
+
+/** 写入本地每日随机种子挑战纪录 */
+function saveDailyRecord(record: DailyRecord): void {
+  try {
+    window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 读取本地触控手柄显示偏好 */
 function loadTouchMode(): TouchControlMode {
   try {
@@ -262,6 +293,9 @@ async function bootstrap(): Promise<void> {
   const initialMeta = loadMetaProgress(initialCodex, initialHigh);
   const initialModes = loadModeRecords();
   const initialHistory = loadBattleHistory();
+  const initialDateKey = getBeijingDateKey(Date.now());
+  const initialDailyConfig = getDailyChallengeConfig(initialDateKey);
+  const initialDailyRecord = loadDailyRecord(initialDateKey);
   const state = createGameState(
     initialHigh,
     (Date.now() & 0xffffffff) | 1,
@@ -269,6 +303,8 @@ async function bootstrap(): Promise<void> {
     initialMeta,
     initialModes,
     initialHistory,
+    initialDailyConfig,
+    initialDailyRecord,
   );
 
   let touchMode: TouchControlMode = loadTouchMode();
@@ -301,6 +337,8 @@ async function bootstrap(): Promise<void> {
   let lastSavedMetaSig = getMetaSignature(state.meta);
   let lastSavedModeSig = getModeRecordsSignature(state.modeRecords);
   let lastSavedHistorySig = getBattleHistorySignature(state.battleHistory);
+  let lastSavedDailySig = getDailyRecordSignature(state.dailyRecord);
+  let lastDateCheckTs = performance.now();
 
   const ui = new UiOverlay(
     overlayEl,
@@ -405,6 +443,10 @@ async function bootstrap(): Promise<void> {
         if (state.phase === 'playing') {
           togglePause(state);
         }
+      },
+      onExportShareCard: async (entry: BattleHistoryEntry) => {
+        const cardCanvas = renderer.createShareCardCanvas(entry);
+        return downloadShareCardPng(cardCanvas, entry);
       },
       getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
     },
@@ -680,6 +722,22 @@ async function bootstrap(): Promise<void> {
       }
       lastSavedHistorySig = currentHistorySig;
       saveBattleHistory(state.battleHistory);
+    }
+
+    // 若每日挑战纪录发生变化则持久化
+    const currentDailySig = getDailyRecordSignature(state.dailyRecord);
+    if (currentDailySig !== lastSavedDailySig) {
+      lastSavedDailySig = currentDailySig;
+      saveDailyRecord(state.dailyRecord);
+    }
+
+    // 标题页每 30 秒检查一次北京时间是否跨天，自动轮换今日种子挑战
+    if (state.phase === 'title' && ts - lastDateCheckTs > 30000) {
+      lastDateCheckTs = ts;
+      const nowKey = getBeijingDateKey(Date.now());
+      if (nowKey !== state.dailyConfig.dateKey) {
+        setDailyChallenge(state, getDailyChallengeConfig(nowKey), state.dailyRecord);
+      }
     }
 
     audio.updateBgm(state);

@@ -4,6 +4,7 @@
  * 严格保持纯数据与纯函数实现（无 DOM/Canvas 依赖），方便测试与平衡调整。
  */
 
+import { DAILY_BIAS_WEIGHT_MULT } from './daily';
 import { nextRand } from './rng';
 import type { GameState, SynergyId, UpgradeId } from './types';
 
@@ -305,16 +306,39 @@ export function getCandidateSynergyTriggers(
 
 /**
  * 从尚未满级的词条中无放回抽取最多 count 张候选（使用 state.rngState 保证可复现）
+ * 每日挑战模式下，当日偏置词条自动享受权重倍率（默认 3×），保持确定性且强化每日构筑特色。
  */
 export function rollUpgradeChoices(state: GameState, count = 3): UpgradeId[] {
   const pool = UPGRADE_LIST.filter(
     (def) => (state.upgrades[def.id] ?? 0) < def.maxStacks,
   ).map((def) => def.id);
 
+  const favoredSet =
+    state.mode === 'daily' && state.dailyConfig?.favoredUpgrades?.length
+      ? new Set<UpgradeId>(state.dailyConfig.favoredUpgrades)
+      : null;
+
   const picked: UpgradeId[] = [];
   while (picked.length < count && pool.length > 0) {
-    const idx = Math.floor(nextRand(state) * pool.length);
-    const [chosen] = pool.splice(idx, 1);
+    if (!favoredSet) {
+      const idx = Math.floor(nextRand(state) * pool.length);
+      const [chosen] = pool.splice(idx, 1);
+      picked.push(chosen);
+      continue;
+    }
+    // 每日挑战加权无放回抽样
+    const weights = pool.map((id) => (favoredSet.has(id) ? DAILY_BIAS_WEIGHT_MULT : 1));
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    let roll = nextRand(state) * totalWeight;
+    let chosenIdx = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+    const [chosen] = pool.splice(chosenIdx, 1);
     picked.push(chosen);
   }
   return picked;

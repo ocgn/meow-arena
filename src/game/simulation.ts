@@ -74,6 +74,12 @@ import {
 } from './collision';
 import { nextRand, randRange } from './rng';
 import {
+  buildDailyWaveQueue,
+  createEmptyDailyRecord,
+  getDailyChallengeConfig,
+  normalizeDailyRecord,
+} from './daily';
+import {
   appendBattleHistory,
   buildBattleReport,
   buildBossRushQueue,
@@ -94,6 +100,8 @@ import {
   type BossStrikeTarget,
   type CatId,
   type ChuyiSkinId,
+  type DailyChallengeConfig,
+  type DailyRecord,
   type DecorYarnBall,
   type DuoUltState,
   type Enemy,
@@ -251,6 +259,8 @@ export function createGameState(
   meta?: Partial<MetaProgressData> | null,
   modeRecords?: Partial<ModeRecords> | null,
   battleHistory?: readonly BattleHistoryEntry[] | null,
+  dailyConfig?: DailyChallengeConfig | null,
+  dailyRecord?: Partial<DailyRecord> | null,
 ): GameState {
   let idCounter = 1;
   const normalizedBoss = bossCodex ? normalizeBossCodex(bossCodex) : createEmptyBossCodex();
@@ -259,6 +269,10 @@ export function createGameState(
     : normalizeMetaProgress(null, normalizedBoss, highScore);
   const normalizedModes = modeRecords ? normalizeModeRecords(modeRecords) : createEmptyModeRecords();
   const normalizedHistory = battleHistory ? normalizeBattleHistory(battleHistory) : [];
+  const resolvedDailyConfig = dailyConfig ?? getDailyChallengeConfig('2027-01-01');
+  const resolvedDailyRecord = dailyRecord
+    ? normalizeDailyRecord(dailyRecord, resolvedDailyConfig.dateKey)
+    : { ...createEmptyDailyRecord(), todayDateKey: resolvedDailyConfig.dateKey };
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
@@ -316,10 +330,26 @@ export function createGameState(
     modeRecords: normalizedModes,
     newModeRecord: false,
     battleHistory: normalizedHistory,
+    dailyConfig: resolvedDailyConfig,
+    dailyRecord: resolvedDailyRecord,
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
   return state;
+}
+
+/** 刷新每日挑战种子配置与对应日期的持久化纪录（跨天零点或入口初始化时调用） */
+export function setDailyChallenge(
+  state: GameState,
+  config: DailyChallengeConfig,
+  record?: Partial<DailyRecord> | null,
+): void {
+  state.dailyConfig = config;
+  state.dailyRecord = normalizeDailyRecord(record ?? state.dailyRecord, config.dateKey);
+  if (state.phase === 'title' && state.selectedStartMode === 'daily') {
+    state.arenaTheme = config.startTheme;
+    syncThemeObstacles(state, config.startTheme);
+  }
 }
 
 /** 发放局外猫罐头并累加到本局战利品统计 */
@@ -535,6 +565,35 @@ function updateChallengeRecordOnEnd(state: GameState, cleared: boolean): void {
       }
     }
     if (improved) state.newModeRecord = true;
+  } else if (state.mode === 'daily') {
+    let improved = false;
+    const dr = state.dailyRecord;
+    const todayKey = state.dailyConfig.dateKey;
+    if (dr.todayDateKey !== todayKey) {
+      dr.todayDateKey = todayKey;
+      dr.todayCleared = false;
+      dr.todayBestScore = 0;
+      dr.todayBestTime = 0;
+    }
+    dr.lastPlayedDate = todayKey;
+    if (state.score > dr.todayBestScore) {
+      dr.todayBestScore = state.score;
+      improved = true;
+    }
+    if (state.score > dr.allTimeBestScore) {
+      dr.allTimeBestScore = state.score;
+      improved = true;
+    }
+    if (cleared) {
+      dr.totalDailyClears += 1;
+      dr.todayCleared = true;
+      const runSec = Math.round(state.runDuration * 100) / 100;
+      if (dr.todayBestTime <= 0 || runSec < dr.todayBestTime) {
+        dr.todayBestTime = runSec;
+        improved = true;
+      }
+    }
+    if (improved) state.newModeRecord = true;
   }
 }
 
@@ -569,7 +628,7 @@ function finishRunVictory(state: GameState): void {
   if (clearBonus > 0) {
     awardMetaCans(state, clearBonus);
   }
-  state.score += state.mode === 'boss_rush' ? 1200 : 800;
+  state.score += state.mode === 'boss_rush' ? 1200 : state.mode === 'daily' ? 1000 : 800;
   if (state.score > state.highScore.bestScore) {
     state.highScore.bestScore = state.score;
     state.newBestScore = true;
@@ -622,12 +681,14 @@ export function selectStartTheme(state: GameState, themeId: ArenaThemeId): void 
   emitAudio(state, 'select', 0.78);
 }
 
-/** 选择开局挑战模式（无尽守护 / 极速十波 / Boss 连战） */
+/** 选择开局挑战模式（无尽守护 / 极速十波 / Boss 连战 / 每日挑战） */
 export function selectStartMode(state: GameState, mode: GameMode): void {
   state.selectedStartMode = mode;
   state.mode = mode;
   if (mode === 'boss_rush') {
     state.arenaTheme = 'living';
+  } else if (mode === 'daily') {
+    state.arenaTheme = state.dailyConfig.startTheme;
   } else {
     state.arenaTheme = state.selectedStartTheme;
   }
@@ -641,6 +702,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   const chosen = catId ?? state.selectedStartCat;
   const mode = state.selectedStartMode;
   const isBossRush = mode === 'boss_rush';
+  const isDaily = mode === 'daily';
   state.selectedStartCat = chosen;
   state.mode = mode;
   state.victory = false;
@@ -648,7 +710,15 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.pendingUpgradePicks = 0;
   state.newModeRecord = false;
   state.runStats = createEmptyRunStats(chosen);
-  state.arenaTheme = isBossRush ? 'living' : state.selectedStartTheme;
+  state.arenaTheme = isBossRush
+    ? 'living'
+    : isDaily
+      ? state.dailyConfig.startTheme
+      : state.selectedStartTheme;
+  if (isDaily) {
+    // 每日挑战严格锁定当日种子，确保同日全球玩家随机流一致
+    state.rngState = state.dailyConfig.seed | 0;
+  }
   state.themeTransitionTimer = 0;
   state.phase = 'playing';
   state.time = 0;
@@ -664,14 +734,17 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.enemyOrbs = [];
   state.projectiles = [];
   state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
-  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
   state.pickups = [];
   state.particles = [];
   state.floatingTexts = [];
   state.wave = 1;
   state.waveState = 'intro';
-  state.waveTimer = isBossRush ? 0.95 : mode === 'sprint10' ? 0.85 : 1.05;
-  state.pendingSpawns = isBossRush ? buildBossRushQueue(1) : buildWaveQueue(1);
+  state.waveTimer = isBossRush ? 0.95 : mode === 'sprint10' || isDaily ? 0.85 : 1.05;
+  state.pendingSpawns = isBossRush
+    ? buildBossRushQueue(1)
+    : isDaily
+      ? buildDailyWaveQueue(1, state.dailyConfig)
+      : buildWaveQueue(1);
   state.spawnTimer = 0.25;
   state.score = 0;
   state.kills = 0;
@@ -687,9 +760,11 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.duoUlt = createInitialDuoUlt();
   state.bannerText = isBossRush
     ? 'BOSS 连战 1/3 · MK-V'
-    : mode === 'sprint10'
-      ? `极速十波 1/10 · ${ARENA_THEMES[state.arenaTheme].name}`
-      : `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
+    : isDaily
+      ? `每日挑战 1/10 · ${state.dailyConfig.biasShortTag}偏置`
+      : mode === 'sprint10'
+        ? `极速十波 1/10 · ${ARENA_THEMES[state.arenaTheme].name}`
+        : `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
   state.bannerTimer = 1.15;
   state.eliteBannerShownWave = 0;
   state.upgrades = createEmptyUpgrades();
@@ -750,7 +825,12 @@ export function returnToTitle(state: GameState): void {
   state.pendingUpgradePicks = 0;
   state.newModeRecord = false;
   state.runStats = createEmptyRunStats(state.selectedStartCat);
-  state.arenaTheme = state.selectedStartMode === 'boss_rush' ? 'living' : state.selectedStartTheme;
+  state.arenaTheme =
+    state.selectedStartMode === 'boss_rush'
+      ? 'living'
+      : state.selectedStartMode === 'daily'
+        ? state.dailyConfig.startTheme
+        : state.selectedStartTheme;
   state.themeTransitionTimer = 0;
   state.enemies = [];
   state.enemyOrbs = [];
@@ -4678,6 +4758,8 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.player.shieldCharges = mods.maxShields;
 
   // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9
+  // 每日挑战从当日预设场景出发，每 5 波按顺序轮换至下一场景
+  const baseStartTheme = state.mode === 'daily' ? state.dailyConfig.startTheme : state.selectedStartTheme;
   const nextTheme: ArenaThemeId =
     state.mode === 'boss_rush'
       ? state.wave === 2
@@ -4685,7 +4767,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
         : state.wave >= 3
           ? 'study'
           : 'living'
-      : getThemeForWave(state.wave, state.selectedStartTheme);
+      : getThemeForWave(state.wave, baseStartTheme);
   const themeChanged = nextTheme !== state.arenaTheme;
   if (themeChanged) {
     state.arenaTheme = nextTheme;
@@ -4696,26 +4778,37 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   recordVisitedTheme(state.meta, nextTheme);
 
   state.pendingSpawns =
-    state.mode === 'boss_rush' ? buildBossRushQueue(state.wave) : buildWaveQueue(state.wave);
+    state.mode === 'boss_rush'
+      ? buildBossRushQueue(state.wave)
+      : state.mode === 'daily'
+        ? buildDailyWaveQueue(state.wave, state.dailyConfig)
+        : buildWaveQueue(state.wave);
   state.waveState = 'intro';
-  state.waveTimer = state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' ? 0.85 : 1.05;
+  state.waveTimer =
+    state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' || state.mode === 'daily' ? 0.85 : 1.05;
   const themeName = ARENA_THEMES[nextTheme].name;
   const rushLabel = state.wave === 2 ? 'G-IX' : 'K-9';
   state.bannerText = activatedSynergy
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
     : state.mode === 'boss_rush'
       ? `BOSS 连战 ${state.wave}/3 · ${rushLabel}`
-      : state.mode === 'sprint10'
+      : state.mode === 'daily'
         ? state.wave % 5 === 0
-          ? `极速十波 ${state.wave}/10 · BOSS!`
+          ? `每日挑战 ${state.wave}/10 · BOSS!`
           : themeChanged
-            ? `${themeName} · ${state.wave}/10`
-            : `极速十波 ${state.wave}/10`
-        : state.wave % 5 === 0
-          ? `BOSS WAVE ${state.wave}!`
-          : themeChanged
-            ? `${themeName} · WAVE ${state.wave}`
-            : `WAVE ${state.wave}`;
+            ? `${themeName} · 每日 ${state.wave}/10`
+            : `每日挑战 ${state.wave}/10`
+        : state.mode === 'sprint10'
+          ? state.wave % 5 === 0
+            ? `极速十波 ${state.wave}/10 · BOSS!`
+            : themeChanged
+              ? `${themeName} · ${state.wave}/10`
+              : `极速十波 ${state.wave}/10`
+          : state.wave % 5 === 0
+            ? `BOSS WAVE ${state.wave}!`
+            : themeChanged
+              ? `${themeName} · WAVE ${state.wave}`
+              : `WAVE ${state.wave}`;
   state.bannerTimer = activatedSynergy ? 2.1 : themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
   checkAndUnlockAchievements(state, false);
@@ -4827,7 +4920,13 @@ function updateWaves(state: GameState, dt: number): void {
       const modeDef = GAME_MODE_DEFS[state.mode];
       const isFinalWave = modeDef.maxWaves > 0 && state.wave >= modeDef.maxWaves;
       state.waveState = 'clear';
-      state.waveTimer = isFinalWave ? 1.05 : state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' ? 0.9 : 1.35;
+      state.waveTimer = isFinalWave
+        ? 1.05
+        : state.mode === 'boss_rush'
+          ? 0.95
+          : state.mode === 'sprint10' || state.mode === 'daily'
+            ? 0.9
+            : 1.35;
       state.score += state.wave * 150;
       awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
@@ -4849,7 +4948,12 @@ function updateWaves(state: GameState, dt: number): void {
         addSynergy(state, 12);
       }
       if (isFinalWave) {
-        state.bannerText = state.mode === 'boss_rush' ? '三冠制霸! 准备凯旋!' : '十波通关! 准备凯旋!';
+        state.bannerText =
+          state.mode === 'boss_rush'
+            ? '三冠制霸! 准备凯旋!'
+            : state.mode === 'daily'
+              ? '每日通关! 准备凯旋!'
+              : '十波通关! 准备凯旋!';
         state.bannerTimer = 1.25;
       } else if (state.bannerTimer > 0 && state.bannerText.includes('图鉴解锁')) {
         state.bannerText = `W${state.wave} 通关 · ${state.bannerText}`;

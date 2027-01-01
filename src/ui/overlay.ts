@@ -32,6 +32,7 @@ import {
 } from '../game/meta';
 import {
   buildBattleReport,
+  createBattleHistoryEntry,
   formatDuration,
   formatHistoryTime,
   GAME_MODE_DEFS,
@@ -40,8 +41,10 @@ import {
   getModeRecordsSignature,
   MAX_BATTLE_HISTORY,
 } from '../game/modes';
+import { getBossShortCode, getDailyRecordSignature } from '../game/daily';
 import type {
   ArenaThemeId,
+  BattleHistoryEntry,
   CatId,
   GameMode,
   GamePhase,
@@ -101,6 +104,7 @@ export interface OverlayCallbacks {
   onResetAccessibility: () => AccessibilitySettings;
   onTestShake: () => void;
   onOpenSettingsAutoPause: () => void;
+  onExportShareCard: (entry: BattleHistoryEntry) => Promise<{ ok: boolean; filename: string }>;
   getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
 }
 
@@ -234,6 +238,10 @@ export class UiOverlay {
   private settingsNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private archiveOpen = false;
   private archiveTab: ArchiveTab = 'boss';
+  private exportNotice = '';
+  private exportNoticeKind: 'ok' | 'warn' | '' = '';
+  private latestHistoryRef: readonly BattleHistoryEntry[] = [];
+  private latestReportEntry: BattleHistoryEntry | null = null;
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -434,6 +442,16 @@ export class UiOverlay {
         return;
       }
 
+      const exportHistoryBtn = target.closest<HTMLElement>('[data-export-history]');
+      if (exportHistoryBtn) {
+        const targetId = Number(exportHistoryBtn.dataset.exportHistory);
+        const found = this.latestHistoryRef.find((item) => item.id === targetId);
+        if (found) {
+          this.triggerShareExport(found);
+        }
+        return;
+      }
+
       const actionBtn = target.closest<HTMLElement>('[data-action]');
       if (!actionBtn) return;
       const action = actionBtn.dataset.action;
@@ -463,7 +481,26 @@ export class UiOverlay {
         this.lastKey = '';
       } else if (action === 'settings-open') {
         this.openSettings();
+      } else if (action === 'export-report' && this.latestReportEntry) {
+        this.triggerShareExport(this.latestReportEntry);
       }
+    });
+  }
+
+  /** 执行分享战报卡片 PNG 导出并显示非阻塞反馈 */
+  private triggerShareExport(entry: BattleHistoryEntry): void {
+    this.exportNotice = '正在生成 960×540 像素战报卡...';
+    this.exportNoticeKind = 'ok';
+    this.lastKey = '';
+    void this.callbacks.onExportShareCard(entry).then((res) => {
+      if (res.ok) {
+        this.exportNotice = `已导出战报卡：${res.filename}`;
+        this.exportNoticeKind = 'ok';
+      } else {
+        this.exportNotice = '导出失败，请重试或更换现代浏览器';
+        this.exportNoticeKind = 'warn';
+      }
+      this.lastKey = '';
     });
   }
 
@@ -1032,6 +1069,12 @@ export class UiOverlay {
                   <span>连 <strong>${entry.maxCombo}</strong></span>
                   <span>击 <strong>${entry.kills}</strong></span>
                   <span class="history-can-inline">${renderCanIconHtml(12)} +${entry.cansEarned}</span>
+                  <button
+                    type="button"
+                    class="history-export-btn"
+                    data-export-history="${entry.id}"
+                    title="导出 960×540 像素战报卡片 PNG"
+                  >导出PNG</button>
                 </div>
               </div>
               <div class="history-share-row">
@@ -1053,6 +1096,7 @@ export class UiOverlay {
               <div class="history-build-row">
                 ${upgChips}
                 ${synChips}
+                ${entry.dailySeedCode ? `<span class="history-seed-pill" title="每日偏置：${entry.dailyBiasName ?? ''}">${entry.dailySeedCode}</span>` : ''}
               </div>
             </div>
           </article>
@@ -1060,8 +1104,12 @@ export class UiOverlay {
       })
       .join('');
 
+    const noticeHtml = this.exportNotice
+      ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`
+      : '';
     return `
-      <div class="nest-tip">仅本地保存最近 ${MAX_BATTLE_HISTORY} 局战斗简报（当前 ${history.length}/${MAX_BATTLE_HISTORY} 局），按新到旧排列。</div>
+      <div class="nest-tip">仅本地保存最近 ${MAX_BATTLE_HISTORY} 局战斗简报（当前 ${history.length}/${MAX_BATTLE_HISTORY} 局），支持一键导出 960×540 像素战报卡 PNG。</div>
+      ${noticeHtml}
       <div class="history-list">${cards}</div>
     `;
   }
@@ -1157,6 +1205,7 @@ export class UiOverlay {
 
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
+    this.latestHistoryRef = state.battleHistory;
     const codexSig = BOSS_CODEX_ORDER.map((id) => {
       const e = state.bossCodex[id];
       return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
@@ -1164,6 +1213,7 @@ export class UiOverlay {
     const metaSig = getMetaSignature(state.meta);
     const modeSig = getModeRecordsSignature(state.modeRecords);
     const historySig = getBattleHistorySignature(state.battleHistory);
+    const dailySig = `${state.dailyConfig.dateKey}:${getDailyRecordSignature(state.dailyRecord)}`;
     const key =
       state.phase === 'playing'
         ? 'playing'
@@ -1178,12 +1228,14 @@ export class UiOverlay {
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
+            this.exportNotice,
             this.touchMode,
             getAccessibilitySignature(this.accessibilitySettings),
             codexSig,
             metaSig,
             modeSig,
             historySig,
+            dailySig,
             state.newBossUnlocks.join(','),
             state.newAchievements.join(','),
             state.newModeRecord ? 1 : 0,
@@ -1203,6 +1255,11 @@ export class UiOverlay {
           ].join('|');
 
     if (key === this.lastKey) return;
+    const prevPhase = this.root.dataset.phase;
+    if (prevPhase !== state.phase && state.phase !== 'gameover' && state.phase !== 'title') {
+      this.exportNotice = '';
+      this.exportNoticeKind = '';
+    }
     this.lastKey = key;
 
     if (state.phase === 'title') {
@@ -1287,28 +1344,54 @@ export class UiOverlay {
         `;
       }).join('');
       const selectedModeDef = GAME_MODE_DEFS[state.selectedStartMode];
+      const dc = state.dailyConfig;
+      const dr = state.dailyRecord;
       const modeRecordText =
         state.selectedStartMode === 'sprint10'
           ? state.modeRecords.bestSprintTime > 0
-            ? `最佳通关 ${formatDuration(state.modeRecords.bestSprintTime)} · 通关 ${state.modeRecords.sprint10Clears} 次`
-            : '10 波通关竞速 · 含 MK-V / G-IX (+30罐)'
+            ? `最佳 ${formatDuration(state.modeRecords.bestSprintTime)} · ${state.modeRecords.sprint10Clears}次`
+            : '10波竞速 · +30罐'
           : state.selectedStartMode === 'boss_rush'
             ? state.modeRecords.bestBossRushTime > 0
-              ? `最佳通关 ${formatDuration(state.modeRecords.bestBossRushTime)} · 制霸 ${state.modeRecords.bossRushClears} 次`
-              : '三连决战 MK-V→G-IX→K-9 · 每胜双连选 (+40罐)'
-            : '无限波次生存 · 每 5 波交替迎战三大 Boss';
+              ? `最佳 ${formatDuration(state.modeRecords.bestBossRushTime)} · ${state.modeRecords.bossRushClears}次`
+              : '三冠连战 · +40罐'
+            : state.selectedStartMode === 'daily'
+              ? dr.todayCleared
+                ? `今日已通 ${formatDuration(dr.todayBestTime)} · ${dr.todayBestScore}分`
+                : dr.todayBestScore > 0
+                  ? `今日最高 ${dr.todayBestScore}分 · +35罐`
+                  : '固定种子 · +35罐'
+              : '无限波次 · 三大Boss';
 
+      const dailyBiasNames = dc.favoredUpgrades.map((uid) => UPGRADE_DEFS[uid].name).join(' / ');
+      const dailyInfoStrip =
+        state.selectedStartMode === 'daily'
+          ? `
+            <div class="daily-info-strip" title="${dc.biasDesc}（加权词条：${dailyBiasNames}）">
+              <span class="daily-seed-tag">${dc.dateKey} · <strong>${dc.seedCode}</strong></span>
+              <span class="daily-bias-pill" style="border-color:${dc.biasAccentColor};color:${dc.biasAccentColor}">偏置：${dc.biasName}</span>
+              <span class="daily-boss-tag">场景 ${ARENA_THEMES[dc.startTheme].shortName} · Boss ${getBossShortCode(dc.bossW5)}→${getBossShortCode(dc.bossW10)}</span>
+            </div>
+          `
+          : '';
+
+      const lockTheme = state.selectedStartMode === 'boss_rush' || state.selectedStartMode === 'daily';
       const themePills = ARENA_THEME_ORDER.map((id) => {
         const t = ARENA_THEMES[id];
-        const active = state.selectedStartTheme === id;
+        const active =
+          state.selectedStartMode === 'daily'
+            ? dc.startTheme === id
+            : state.selectedStartMode === 'boss_rush'
+              ? id === 'living'
+              : state.selectedStartTheme === id;
         return `
           <button
             type="button"
             class="theme-pill theme-${id} ${active ? 'selected' : ''}"
             data-select-theme="${id}"
             aria-pressed="${active ? 'true' : 'false'}"
-            title="${t.desc}"
-            ${state.selectedStartMode === 'boss_rush' ? 'disabled' : ''}
+            title="${lockTheme ? '当前模式由系统预设场景轮换' : t.desc}"
+            ${lockTheme ? 'disabled' : ''}
           >
             <span class="theme-dot" style="background: ${t.accentColor};"></span>
             ${t.name}
@@ -1322,7 +1405,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.19</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.20</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1335,6 +1418,7 @@ export class UiOverlay {
             <div class="mode-pills">${modePills}</div>
             <span class="mode-record-note" style="color:${selectedModeDef.accentColor}">${modeRecordText}</span>
           </div>
+          ${dailyInfoStrip}
           <div class="theme-select-bar" role="group" aria-label="选择开局场景与档案入口">
             <span class="theme-bar-label">场景</span>
             <div class="theme-pills">${themePills}</div>
@@ -1420,6 +1504,13 @@ export class UiOverlay {
       const upgradesUrl = getUpgradesSheetUrl();
       const haruPortUrl = this.callbacks.getPortraitPreviewUrl('haru', state.meta.equippedHaruSkin);
       const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl('chuyi', state.meta.equippedChuyiSkin);
+      // 复用历史列表最新条目（若时间戳已填充）或实时构造一份完整快照用于一键导出 PNG
+      this.latestReportEntry =
+        state.battleHistory.length > 0 &&
+        state.battleHistory[0].mode === state.mode &&
+        state.battleHistory[0].score === Math.max(0, Math.round(state.score))
+          ? state.battleHistory[0]
+          : createBattleHistoryEntry(state, report, 0, Date.now());
 
       const unlockNote =
         state.newBossUnlocks.length > 0
@@ -1472,8 +1563,16 @@ export class UiOverlay {
       const headTitle = report.victory
         ? state.mode === 'boss_rush'
           ? '三冠制霸大凯旋!'
-          : '十波守护大胜利!'
+          : state.mode === 'daily'
+            ? '每日种子挑战凯旋!'
+            : '十波守护大胜利!'
         : '双猫歇业中';
+      const dailyBannerNote = report.dailySeedCode
+        ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · 偏置：${report.dailyBiasName ?? ''}（${report.dailyDateKey ?? ''}）</div>`
+        : '';
+      const exportStatusHtml = this.exportNotice
+        ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`
+        : '';
 
       this.phaseSlot.innerHTML = `
         <div class="panel report-panel ${report.victory ? 'victory-panel' : ''}">
@@ -1487,6 +1586,7 @@ export class UiOverlay {
               <strong style="color:${report.rankColor}">${report.rank}</strong>
             </div>
           </div>
+          ${dailyBannerNote}
           ${recordNote}
           ${unlockNote}
           ${achNote}
@@ -1534,8 +1634,10 @@ export class UiOverlay {
           <div class="modal-desc summary-cans-row">
             ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}
           </div>
+          ${exportStatusHtml}
           <div class="report-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
+            <button type="button" class="secondary-btn share-export-btn" data-action="export-report">导出战报 PNG</button>
             <button type="button" class="secondary-btn" data-action="title">返回选角 / 模式</button>
           </div>
         </div>

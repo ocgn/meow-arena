@@ -3832,12 +3832,13 @@ def build_touch_icons_sheet() -> Image.Image:
 
 def build_mode_icons_sheet() -> Image.Image:
     """
-    绘制 48×16（3 枚 16×16）游戏模式徽章精细像素图标：
+    绘制 64×16（4 枚 16×16）游戏模式徽章精细像素图标：
     - 0 endless（无尽守护）：银蓝×暖金对称手绘双环无限符号（∞）
     - 1 sprint10（极速十波）：琥珀金像素秒表配炽白青光闪电指针
     - 2 boss_rush（Boss 连战）：深绯红金属战盾 + 悬浮鎏金三尖王冠 + 银刃V纹
+    - 3 daily（每日挑战）：复古撕页日历配双金属装订环、珊瑚红抬头与暖金星芒种子徽章
     """
-    sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
     outline = hex_rgba("#1E1414")
 
     # 0. 无尽守护（手工对称精排银蓝×琥珀金双环 ∞）
@@ -3961,6 +3962,49 @@ def build_mode_icons_sheet() -> Image.Image:
                 c2.set(x, y, palette_c2[ch])
     c2.apply_outline(outline)
     sheet.alpha_composite(c2.img, (32, 0))
+
+    # 3. 每日挑战（手工精排复古翻页日历 + 暖金星芒种子徽章）
+    c3 = PixelCanvas(16, 16)
+    palette_c3 = {
+        'M': hex_rgba("#E8F2FF"),  # 金属环高光
+        'm': hex_rgba("#8A9AB2"),  # 金属环阴影
+        'H': hex_rgba("#FF9B85"),  # 珊瑚红抬头高光
+        'R': hex_rgba("#D9534F"),  # 珊瑚红抬头主色
+        'r': hex_rgba("#9E2F31"),  # 珊瑚红抬头暗部
+        'W': hex_rgba("#FFFBF0"),  # 纸面高光
+        'P': hex_rgba("#F2E4CC"),  # 纸面主色
+        'p': hex_rgba("#CEB898"),  # 纸面底影/折页
+        'G': hex_rgba("#FFF4B0"),  # 星芒高光
+        'g': hex_rgba("#F2B63D"),  # 星芒琥珀金
+        'd': hex_rgba("#A86622"),  # 星芒暖棕描边
+        'C': hex_rgba("#76EEFF"),  # 中心种子星核
+    }
+    palette_c3['Y'] = hex_rgba("#FFDA66")
+    # 对称精调 16×16 日历（主体 x=2..13 共 12px 居中对称，星芒 x=7..8 居中对称）
+    rows_daily = [
+        "................",
+        "....MM....MM....",
+        "....Mm....mM....",
+        "..HHmmHHHHmmHr..",
+        "..RRRRRRRRRRrr..",
+        "..rrrrrrrrrrrr..",
+        "..WWWWWWWWWWPp..",
+        "..WWWWdGGdWWPp..",
+        "..WWWdGYYGdWPp..",
+        "..WWgGYCCYGgPp..",
+        "..WWgGYCCYGgPp..",
+        "..WWWdGYYGdWPp..",
+        "..WWWWdggdWWPp..",
+        "..PPPPPPPPPPpp..",
+        "................",
+        "................",
+    ]
+    for y, row in enumerate(rows_daily):
+        for x, ch in enumerate(row):
+            if ch in palette_c3:
+                c3.set(x, y, palette_c3[ch])
+    c3.apply_outline(outline)
+    sheet.alpha_composite(c3.img, (48, 0))
 
     return sheet
 

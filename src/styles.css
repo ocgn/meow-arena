@@ -2378,13 +2378,54 @@ body[data-touch-active='true'] .audio-dock {
   color: #ffebe8;
 }
 
+.mode-pill.selected.mode-daily {
+  background: #3d3117;
+  border-color: #ffe066;
+  color: #fff6cf;
+}
+
+.daily-info-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 3px 10px;
+  background: rgba(38, 30, 16, 0.88);
+  border: 1px dashed #d6ae4b;
+  font-size: 10px;
+  color: #f3e4bf;
+}
+
+.daily-seed-tag strong {
+  color: #ffe066;
+  letter-spacing: 0.4px;
+}
+
+.daily-bias-pill {
+  padding: 0 6px;
+  border: 1px solid #ff9a5c;
+  background: rgba(20, 14, 16, 0.8);
+  font-weight: 800;
+}
+
+.daily-boss-tag {
+  color: #d8c8b4;
+}
+
+.daily-seed-banner {
+  background: #ffe066;
+  color: #24170d;
+  border-color: #a6721f;
+}
+
 .mode-icon-sprite {
   display: inline-block;
   width: 16px;
   height: 16px;
   flex-shrink: 0;
   background-repeat: no-repeat;
-  background-size: 48px 16px;
+  background-size: 64px 16px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -2653,8 +2694,60 @@ body[data-touch-active='true'] .audio-dock {
 
 .report-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.share-export-btn {
+  border-color: #ffe066;
+  color: #fff2b2;
+  background: #352b18;
+}
+
+.share-export-btn:hover {
+  border-color: #fff3b8;
+  background: #48391f;
+  color: #fffbe6;
+}
+
+.export-status-pill {
+  padding: 3px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid #68d4a0;
+  background: rgba(20, 44, 34, 0.9);
+  color: #b7ffda;
+  text-align: center;
+}
+
+.export-status-pill.kind-warn {
+  border-color: #ff8e72;
+  background: rgba(54, 24, 20, 0.9);
+  color: #ffd0c4;
+}
+
+.history-export-btn {
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff3b8;
+  background: #352b18;
+  border: 1px solid #d4aa44;
+  cursor: pointer;
+}
+
+.history-export-btn:hover {
+  background: #4b3c1f;
+  border-color: #ffe885;
+}
+
+.history-seed-pill {
+  padding: 0 5px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffe066;
+  background: rgba(44, 34, 16, 0.9);
+  border: 1px solid #b58d34;
 }
 
 @media (max-width: 600px) {

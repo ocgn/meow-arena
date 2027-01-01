@@ -40,6 +40,7 @@ import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
+import { renderShareCardCanvas } from './share-card';
 import { SkinPaletteCache } from './skin-palette';
 
 /** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
@@ -268,6 +269,16 @@ export class GameRenderer {
   public getPortraitUrlForSkin(catId: CatId, skinId: string): string {
     const baseImg = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
     return this.skinCache.getPortraitUrl(catId, skinId, baseImg);
+  }
+
+  /** 生成 960×540 精细像素风分享战报卡片 Canvas（复用背景与换肤缓存） */
+  public createShareCardCanvas(entry: import('../game/types').BattleHistoryEntry): HTMLCanvasElement {
+    return renderShareCardCanvas(entry, {
+      assets: this.assets,
+      skinCache: this.skinCache,
+      getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
+      versionLabel: 'v0.20',
+    });
   }
 
   /** 绘制单帧完整画面 */

@@ -4,6 +4,7 @@
  */
 
 import { ARENA_THEME_ORDER } from './arena';
+import { DAILY_MAX_WAVES } from './daily';
 import { CHUYI_SKIN_ORDER, HARU_SKIN_ORDER } from './meta';
 import type {
   ArenaThemeId,
@@ -31,8 +32,8 @@ export const HISTORY_STORAGE_KEY = 'meow-arena-history-v1';
 /** 历史战斗简报最大保留局数 */
 export const MAX_BATTLE_HISTORY = 5;
 
-/** 三大模式展示顺序 */
-export const GAME_MODE_ORDER: readonly GameMode[] = ['endless', 'sprint10', 'boss_rush'] as const;
+/** 四大模式展示顺序 */
+export const GAME_MODE_ORDER: readonly GameMode[] = ['endless', 'sprint10', 'boss_rush', 'daily'] as const;
 
 /** 单个模式静态元数据 */
 export interface GameModeDef {
@@ -44,7 +45,7 @@ export interface GameModeDef {
   maxWaves: number;
   /** 通关额外局外猫罐头奖励 */
   clearCanBonus: number;
-  /** 图标索引（对应 mode_icons_sheet.png 48×16 三枚 16×16 像素图标） */
+  /** 图标索引（对应 mode_icons_sheet.png 64×16 四枚 16×16 像素图标） */
   iconIndex: number;
   accentColor: string;
   /** 每次清波后的选卡次数（Boss 连战每场击败后双连选卡） */
@@ -84,6 +85,17 @@ export const GAME_MODE_DEFS: Record<GameMode, GameModeDef> = {
     iconIndex: 2,
     accentColor: '#FF7A6E',
     upgradePicksPerClear: 2,
+  },
+  daily: {
+    id: 'daily',
+    name: '每日挑战',
+    shortName: '每日',
+    desc: '北京时间零点轮换固定种子、预设场景、双 Boss 组合与 3× 词条偏置 (+35罐)',
+    maxWaves: DAILY_MAX_WAVES,
+    clearCanBonus: 35,
+    iconIndex: 3,
+    accentColor: '#FFE066',
+    upgradePicksPerClear: 1,
   },
 };
 
@@ -159,6 +171,9 @@ export function getModeWaveLabel(mode: GameMode, wave: number, themeShort: strin
   if (mode === 'boss_rush') {
     return `连战 · ${Math.min(wave, 3)}/3`;
   }
+  if (mode === 'daily') {
+    return `每日 · ${Math.min(wave, DAILY_MAX_WAVES)}/${DAILY_MAX_WAVES}`;
+  }
   return `${themeShort} · W${wave}`;
 }
 
@@ -228,6 +243,10 @@ export interface BattleReport {
   activeSynergies: SynergyDef[];
   rank: BattleRank;
   rankColor: string;
+  /** 可选：每日随机种子挑战元数据 */
+  dailyDateKey?: string;
+  dailySeedCode?: string;
+  dailyBiasName?: string;
 }
 
 /** 计算单局综合评级（S+ / S / A / B / C） */
@@ -244,7 +263,7 @@ export function computeBattleRank(params: {
   if (params.victory) pts += 45;
   else if (params.mode === 'endless') {
     pts += Math.min(40, params.wave * 3.5);
-  } else if (params.mode === 'sprint10') {
+  } else if (params.mode === 'sprint10' || params.mode === 'daily') {
     pts += Math.min(34, params.wave * 3.4);
   } else {
     pts += Math.min(30, (params.wave - 1) * 12);
@@ -344,6 +363,13 @@ export function buildBattleReport(state: GameState): BattleReport {
     activeSynergies,
     rank,
     rankColor: color,
+    ...(state.mode === 'daily' && state.dailyConfig
+      ? {
+          dailyDateKey: state.dailyConfig.dateKey,
+          dailySeedCode: state.dailyConfig.seedCode,
+          dailyBiasName: state.dailyConfig.biasName,
+        }
+      : {}),
   };
 }
 
@@ -408,7 +434,18 @@ export function createBattleHistoryEntry(
       name: s.name,
       accentColor: s.accentColor,
     })),
+    ...(report.dailyDateKey ? { dailyDateKey: report.dailyDateKey } : {}),
+    ...(report.dailySeedCode ? { dailySeedCode: report.dailySeedCode } : {}),
+    ...(report.dailyBiasName ? { dailyBiasName: report.dailyBiasName } : {}),
   };
+}
+
+/** 生成分享战报卡片 PNG 的安全下载文件名（不含特殊字符） */
+export function formatShareCardFilename(entry: Pick<BattleHistoryEntry, 'mode' | 'rank' | 'score' | 'dailyDateKey' | 'victory'>): string {
+  const outcome = entry.victory ? 'win' : 'run';
+  const rankTag = entry.rank.replace('+', 'plus').toLowerCase();
+  const datePart = entry.dailyDateKey ? `-${entry.dailyDateKey.replace(/-/g, '')}` : '';
+  return `meow-arena-${entry.mode}${datePart}-${outcome}-${rankTag}-${Math.max(0, Math.round(entry.score))}.png`;
 }
 
 /** 将最新战报置顶并裁剪为最多 maxEntries 条（默认最近 5 局） */
@@ -533,6 +570,9 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
       cansEarned: nonNegInt(rec.cansEarned),
       topUpgrades,
       activeSynergies,
+      ...(typeof rec.dailyDateKey === 'string' && rec.dailyDateKey ? { dailyDateKey: rec.dailyDateKey } : {}),
+      ...(typeof rec.dailySeedCode === 'string' && rec.dailySeedCode ? { dailySeedCode: rec.dailySeedCode } : {}),
+      ...(typeof rec.dailyBiasName === 'string' && rec.dailyBiasName ? { dailyBiasName: rec.dailyBiasName } : {}),
     });
     if (out.length >= limit) break;
   }

@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 12:48（北京时间）· v0.20.0 每日随机种子挑战与 960×540 像素分享战报卡片 PNG 导出
+
+- **本次目标**：完成阶段六收官闭环——上线 **「每日随机种子挑战」**（北京时间 UTC+8 零点同步轮换固定种子、预设场景、W5/W10 双 Boss 组合与 3× 词条偏置）与 **「960×540 精细像素分享战报卡片 PNG 导出」**，并规划阶段七路线图。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/mode_icons_sheet.png` 至 `64×16`（4 枚 `16×16` 像素徽章），新增并经 10× 放大两轮目检精修第 4 枚 **`daily` 每日挑战徽章**（对称复古撕页日历 + 双金属装订环 + 珊瑚红抬头 + 暖金星芒青核种子宝石）；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) 与 [`src/styles.css`](src/styles.css)（`background-size: 64px 16px`）。
+  - 新增像素分享战报渲染器 [`src/render/share-card.ts`](src/render/share-card.ts)：输出 **`960×540`（`480×270` 精确 2× 整数倍）** 全链路 `imageSmoothingEnabled = false` 像素战报卡 PNG，融合所属主题预烘焙像素背景、实时换肤的 Haru/Chuyi `128×128` 头像与 `MVP` 徽章、`duo_emblem` 双猫合体徽章、四格 KPI 条、双猫输出占比条、完美闪避率/暴击/最高单击/护盾/承伤数据、最优 4 项强化词条像素芯片与已激活羁绊、每日种子与偏置标签、本局获罐及在线试玩水印。
+- **核心玩法、架构与 UI 亮点**：
+  - 新增纯逻辑模块 [`src/game/daily.ts`](src/game/daily.ts)（零 DOM/Canvas 依赖）：
+    - 按北京时间（`UTC+8`）日期键 `YYYY-MM-DD` 使用 FNV-1a 32 位哈希 + 雪崩混合确定性生成正整数种子与可读短码 `MA-YYMMDD-XXXX`；
+    - 预设场景按整数天序号轮换，保证相邻三天分别覆盖午后客厅、暮光阳台、深夜书房；
+    - 内置 **6 大词条偏置主题**（冰火盛宴 / 疾电跑酷 / 金罐狂欢 / 重爪狂潮 / 双猫共鸣 / 烈焰暴击），在 [`src/game/upgrades.ts`](src/game/upgrades.ts) 中对当日偏置词条施加 **3× 无放回加权抽样**；
+    - `buildDailyWaveQueue` 在第 5 / 10 波替换两位互不相同的当日 Boss，独立持久化 `DAILY_STORAGE_KEY = 'meow-arena-daily-v1'`（跨天自动重置今日榜，保留历史累计通关与最高分，向下兼容旧版 `ModeRecords`）。
+  - 在 [`src/game/modes.ts`](src/game/modes.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts) 接入第 4 模式 `daily`（10 波紧凑竞速，通关额外 **`+35` 罐头**），新增 `setDailyChallenge` 支持标题页跨天零点自动刷新种子，清理 `startNewGame` 重复调用 `createInitialObstacles` 的冗余行，在 `BattleReport` 与 `BattleHistoryEntry` 透传 `dailyDateKey` / `dailySeedCode` / `dailyBiasName` 并提供 `formatShareCardFilename` 安全文件名生成。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/main.ts`](src/main.ts) 升级标题模式栏（4 枚徽章单行齐整）、新增 `.daily-info-strip` 每日情报条、在结算简报新增 `导出战报 PNG` 三键操作栏、在「喵星档案 → 战绩回顾」每张历史卡片新增 `导出PNG` 按钮及非阻塞导出状态提示。
+- **实机校验**：通过 Headless Chrome CDP 对 `1280×720` 下每日挑战标题页（`v0.20`，`scrollH === clientH === 530` 零溢出）、战绩回顾导出反馈、每日挑战战斗 HUD（`每日 · 1/10`）以及真实导出的 `960×540` PNG 战报卡（`129,935` 字节）逐帧目检，控制台 **0 报错**，像素锐利清晰。
+- **测试覆盖**：新增 [`tests/daily-and-share.test.ts`](tests/daily-and-share.test.ts)（4 项测试，覆盖 UTC+8 精准切日与三日场景轮换、确定性种子与 300 次加权偏置统计、每日双 Boss 队列/W10 通关奖励/元数据记录、跨天榜重置与 PNG 文件名格式化）；同步更新 [`tests/modes-and-report.test.ts`](tests/modes-and-report.test.ts) 断言 `GAME_MODE_ORDER` 为 4 模式。全套 **21 文件 / 106 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.20.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.20`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（阶段六收官并规划阶段七）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段七——优先新增每日挑战专属成就徽章（每日破晓者、连续三日守护、种子猎人）与累计连签统计展示。
+
 ## 2027-01-01 11:48（北京时间）· v0.19.0 三套竞技场动态环境生态与可推倒小书堆/可碎陶花盆
 
 - **本次目标**：推进阶段六第三项——为三套竞技场（午后客厅、暮光阳台、深夜书房）注入细腻的动态像素环境叙事与主题专属可破坏互动道具，让每一幕场景既有温度又有独特战斗交互。

@@ -35,7 +35,7 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 
 describe('三大游戏模式、通关流程与战斗简报', () => {
   it('模式元数据、秒表格式化、波次标签与纪录归一化健壮无误', () => {
-    expect(GAME_MODE_ORDER).toEqual(['endless', 'sprint10', 'boss_rush']);
+    expect(GAME_MODE_ORDER).toEqual(['endless', 'sprint10', 'boss_rush', 'daily']);
     expect(GAME_MODE_DEFS.endless.maxWaves).toBe(0);
     expect(GAME_MODE_DEFS.sprint10.maxWaves).toBe(10);
     expect(GAME_MODE_DEFS.boss_rush.maxWaves).toBe(3);

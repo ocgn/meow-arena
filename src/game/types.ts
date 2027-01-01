@@ -24,8 +24,44 @@ export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
 /** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房） */
 export type ArenaThemeId = 'living' | 'balcony' | 'study';
 
-/** 游戏挑战模式标识（无尽守护 / 极速十波 / Boss 连战） */
-export type GameMode = 'endless' | 'sprint10' | 'boss_rush';
+/** 游戏挑战模式标识（无尽守护 / 极速十波 / Boss 连战 / 每日挑战） */
+export type GameMode = 'endless' | 'sprint10' | 'boss_rush' | 'daily';
+
+/** 每日随机种子词条偏置标识 */
+export type DailyBiasId =
+  | 'frost_ember_feast'
+  | 'static_zoomies'
+  | 'lucky_jackpot'
+  | 'heavy_brawler'
+  | 'duo_symphony'
+  | 'glass_cannon';
+
+/** 每日随机种子挑战完整配置（纯数据，由北京时间日期键确定性生成） */
+export interface DailyChallengeConfig {
+  dateKey: string;
+  seed: number;
+  seedCode: string;
+  startTheme: ArenaThemeId;
+  biasId: DailyBiasId;
+  biasName: string;
+  biasShortTag: string;
+  biasDesc: string;
+  biasAccentColor: string;
+  favoredUpgrades: UpgradeId[];
+  bossW5: BossKind;
+  bossW10: BossKind;
+}
+
+/** 每日挑战持久化纪录（独立键存放，跨天自动刷新今日成绩） */
+export interface DailyRecord {
+  totalDailyClears: number;
+  lastPlayedDate: string;
+  todayDateKey: string;
+  todayCleared: boolean;
+  todayBestScore: number;
+  todayBestTime: number;
+  allTimeBestScore: number;
+}
 
 /** 肉鸽强化词条标识（12 张） */
 export type UpgradeId =
@@ -686,6 +722,10 @@ export interface BattleHistoryEntry {
     name: string;
     accentColor: string;
   }[];
+  /** 可选：每日随机种子挑战元数据（供历史列表与 PNG 分享战报卡展示） */
+  dailyDateKey?: string;
+  dailySeedCode?: string;
+  dailyBiasName?: string;
 }
 
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
@@ -800,6 +840,10 @@ export interface GameState {
   newModeRecord: boolean;
   /** 最近 5 局战斗简报历史记录（按新到旧倒序排列） */
   battleHistory: BattleHistoryEntry[];
+  /** 当日每日随机种子挑战配置（按北京时间日期键生成） */
+  dailyConfig: DailyChallengeConfig;
+  /** 每日随机种子挑战持久化纪录 */
+  dailyRecord: DailyRecord;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */
