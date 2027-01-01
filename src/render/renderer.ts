@@ -429,7 +429,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.35',
+      versionLabel: 'v0.36',
     });
   }
 
@@ -440,7 +440,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.35',
+      versionLabel: 'v0.36',
     });
   }
 
@@ -450,7 +450,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.35',
+      versionLabel: 'v0.36',
     });
   }
 
@@ -3420,14 +3420,31 @@ export class GameRenderer {
     // 顶部中央偏左：波次/模式 + 分数（或道场 DPS）
     const remain = state.enemies.length + state.pendingSpawns.length;
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
+    const isCustom = state.customRoom.active;
     const waveLabel = isTraining
       ? `2P道场 · ${themeShort}`
-      : getModeWaveLabel(state.mode, state.wave, themeShort);
+      : isCustom
+        ? state.customRoom.totalBossStages > 0
+          ? `2P自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
+          : `2P自定 · W${state.wave}`
+        : getModeWaveLabel(state.mode, state.wave, themeShort);
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(142, 6, 96, 32);
-    ctx.strokeStyle = isTraining ? '#7CE8A6' : ARENA_THEMES[state.arenaTheme].accentColor;
+    ctx.strokeStyle = isTraining
+      ? '#7CE8A6'
+      : isCustom
+        ? '#D99EFF'
+        : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(142.5, 6.5, 95, 31);
-    drawOutlinedText(ctx, waveLabel, 190, 9, isTraining ? '#B6FFCE' : '#FFE59B', 7, 'center');
+    drawOutlinedText(
+      ctx,
+      waveLabel,
+      190,
+      9,
+      isTraining ? '#B6FFCE' : isCustom ? '#F0D4FF' : '#FFE59B',
+      7,
+      'center',
+    );
     const infoLine = isTraining
       ? `DPS ${state.training.currentDps} · 峰${state.training.peakHit}`
       : `${state.score.toString().padStart(6, '0')} · 剩${remain}`;
@@ -3794,25 +3811,50 @@ export class GameRenderer {
     const remain = state.enemies.length + state.pendingSpawns.length;
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
     const isTraining = state.training.active;
+    const isCustom = state.customRoom.active;
     const waveLabel = isTraining
       ? `道场 · ${themeShort}`
-      : getModeWaveLabel(state.mode, state.wave, themeShort);
-    const isChallenge = state.mode !== 'endless';
+      : isCustom
+        ? state.customRoom.totalBossStages > 0
+          ? `自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
+          : `自定 · W${state.wave}`
+        : getModeWaveLabel(state.mode, state.wave, themeShort);
+    const isChallenge = state.mode !== 'endless' || isCustom;
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(180, 6, 74, 24);
     ctx.strokeStyle = isTraining
       ? '#7CE8A6'
-      : isChallenge
-        ? GAME_MODE_DEFS[state.mode].accentColor
-        : ARENA_THEMES[state.arenaTheme].accentColor;
+      : isCustom
+        ? '#D99EFF'
+        : isChallenge
+          ? GAME_MODE_DEFS[state.mode].accentColor
+          : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(180.5, 6.5, 73, 23);
-    drawOutlinedText(ctx, waveLabel, 217, 8, isTraining ? '#B6FFCE' : '#FFE59B', 7, 'center');
+    drawOutlinedText(
+      ctx,
+      waveLabel,
+      217,
+      8,
+      isTraining ? '#B6FFCE' : isCustom ? '#F0D4FF' : '#FFE59B',
+      7,
+      'center',
+    );
     const subLabel = isTraining
       ? `DPS ${state.training.currentDps}`
-      : isChallenge
-        ? `剩${remain} · ${formatDuration(state.runDuration)}`
-        : `剩余 ${remain}`;
-    drawOutlinedText(ctx, subLabel, 217, 19, isTraining ? '#FFE478' : isChallenge ? '#A8F0FF' : '#DCE2EA', 6, 'center');
+      : isCustom
+        ? `W${state.wave} · 剩${remain}`
+        : isChallenge
+          ? `剩${remain} · ${formatDuration(state.runDuration)}`
+          : `剩余 ${remain}`;
+    drawOutlinedText(
+      ctx,
+      subLabel,
+      217,
+      19,
+      isTraining ? '#FFE478' : isCustom ? '#E5C6FF' : isChallenge ? '#A8F0FF' : '#DCE2EA',
+      6,
+      'center',
+    );
 
     // 猫薄荷增益倒计时条（或子弹时间倒计时条）；未触发子弹时间且 AI 协战开启时展示战术指令与 3 颗默契点
     if (state.bulletTimeTimer > 0) {

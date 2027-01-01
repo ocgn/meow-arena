@@ -73,6 +73,24 @@ import {
 } from '../game/companion-ai';
 import { COOP_TITLE_CONTROLS_HINT } from '../game/coop';
 import {
+  cloneCustomRoomConfig,
+  countCustomRoomUpgradeStacks,
+  createDefaultCustomRoomConfig,
+  CUSTOM_ROOM_BOSS_ORDER,
+  CUSTOM_ROOM_MAX_WAVE,
+  CUSTOM_ROOM_MIN_WAVE,
+  CUSTOM_ROOM_PRESETS,
+  CUSTOM_ROOM_WAVE_PRESETS,
+  type CustomRoomConfig,
+  cycleCustomRoomUpgrade,
+  decodeCustomRoomCode,
+  encodeCustomRoomCode,
+  formatCustomRoomSummary,
+  normalizeCustomRoomConfig,
+  toggleCustomRoomAffix,
+  toggleCustomRoomBoss,
+} from '../game/custom-room';
+import {
   DAILY_BIAS_PRESETS,
   getBossShortCode,
   getDailyRecordSignature,
@@ -109,6 +127,7 @@ import {
   getCandidateSynergyTriggers,
   SYNERGY_LIST,
   UPGRADE_DEFS,
+  UPGRADE_LIST,
 } from '../game/upgrades';
 import { getTrainingSignature } from '../game/training';
 import {
@@ -139,6 +158,8 @@ export interface OverlayCallbacks {
   onToggleAffix: (affixId: BossAffixId) => BossAffixId[];
   onStart: (catId: CatId) => void;
   onStartTraining: (catId: CatId) => void;
+  onStartCustomRoom: (config: CustomRoomConfig, catId: CatId) => void;
+  onSaveCustomRoomDraft: (config: CustomRoomConfig) => void;
   onToggleTrainingSparring: () => boolean;
   onToggleTrainingAutoRefill: () => boolean;
   onResetTraining: () => void;
@@ -301,6 +322,7 @@ export class UiOverlay {
   private readonly root: HTMLElement;
   private readonly phaseSlot: HTMLElement;
   private readonly settingsSlot: HTMLElement;
+  private readonly customRoomSlot: HTMLElement;
   private readonly dojoBar: HTMLElement;
   private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
@@ -315,6 +337,11 @@ export class UiOverlay {
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
   private settingsOpen = false;
+  private customRoomOpen = false;
+  private customRoomDraft: CustomRoomConfig;
+  private customRoomCodeInput = '';
+  private customRoomNotice = '自由配置并生成短码分享给好友（零存档污染）';
+  private customRoomNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private rebindingAction: BindableAction | null = null;
   private settingsNotice = '点击任意键帽即可重绑，冲突按键自动互换；ESC 取消';
   private settingsNoticeKind: 'info' | 'warn' | 'ok' = 'info';
@@ -348,6 +375,7 @@ export class UiOverlay {
     initialAudio: AudioSettings,
     initialAccessibility: AccessibilitySettings,
     initialTouchMode: TouchControlMode = 'auto',
+    initialCustomRoom?: CustomRoomConfig,
   ) {
     this.root = root;
     this.callbacks = callbacks;
@@ -357,6 +385,10 @@ export class UiOverlay {
       keyBindings: { ...initialAccessibility.keyBindings },
     };
     this.touchMode = initialTouchMode;
+    this.customRoomDraft = normalizeCustomRoomConfig(
+      initialCustomRoom ?? createDefaultCustomRoomConfig(),
+    );
+    this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
 
     // 分离主阶段覆盖层、无障碍设置弹窗与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
     this.root.innerHTML = '';
@@ -365,6 +397,9 @@ export class UiOverlay {
     this.settingsSlot = document.createElement('div');
     this.settingsSlot.className = 'settings-modal-wrap';
     this.settingsSlot.hidden = true;
+    this.customRoomSlot = document.createElement('div');
+    this.customRoomSlot.className = 'custom-room-modal-wrap';
+    this.customRoomSlot.hidden = true;
     this.dojoBar = document.createElement('div');
     this.dojoBar.className = 'dojo-bar';
     this.dojoBar.hidden = true;
@@ -411,6 +446,7 @@ export class UiOverlay {
     this.root.appendChild(this.phaseSlot);
     this.root.appendChild(this.dojoBar);
     this.root.appendChild(this.settingsSlot);
+    this.root.appendChild(this.customRoomSlot);
     this.root.appendChild(this.audioDock);
 
     // 招式训练道场左下角快捷操作栏（与右下角音频坞对称对齐，不遮挡战斗地板）
@@ -448,6 +484,7 @@ export class UiOverlay {
 
     this.refreshAudioDock();
     this.bindSettingsEvents();
+    this.bindCustomRoomEvents();
 
     // 音频混音坞独立事件监听（避免冒泡触发 canvas 或其他按钮）
     this.audioDock.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -712,6 +749,21 @@ export class UiOverlay {
         this.lastKey = '';
       } else if (action === 'settings-open') {
         this.openSettings();
+      } else if (action === 'custom-open') {
+        this.openCustomRoom(
+          this.latestStateRef?.customRoom.active
+            ? this.latestStateRef.customRoom.config
+            : undefined,
+        );
+      } else if (action === 'copy-active-room-code' && this.latestStateRef?.customRoom.active) {
+        const code = this.latestStateRef.customRoom.shareCode;
+        void this.copyTextToClipboard(code).then((ok) => {
+          this.exportNotice = ok
+            ? `已复制房间短码：${code}`
+            : `请手动复制短码：${code}`;
+          this.exportNoticeKind = ok ? 'ok' : 'warn';
+          this.lastKey = '';
+        });
       } else if (action === 'export-report' && this.latestReportEntry) {
         this.triggerShareExport(this.latestReportEntry);
       } else if (action === 'export-compare' && this.latestHistoryRef.length > 0) {
@@ -1181,6 +1233,374 @@ export class UiOverlay {
         <div class="settings-footer">
           <button type="button" class="secondary-btn compact-btn" data-settings-action="reset">恢复默认设置</button>
           <button type="button" class="primary-btn compact-btn" data-settings-action="close">完成并关闭 [ESC]</button>
+        </div>
+      </div>
+    `;
+  }
+
+  /** 是否正打开自定义挑战房弹窗 */
+  public isCustomRoomOpen(): boolean {
+    return this.customRoomOpen;
+  }
+
+  /** 打开自定义挑战房配置弹窗（可选载入指定配置与提示语） */
+  public openCustomRoom(config?: CustomRoomConfig, notice?: string): void {
+    if (this.settingsOpen) {
+      this.closeSettings();
+    }
+    this.archiveOpen = false;
+    if (config) {
+      this.customRoomDraft = normalizeCustomRoomConfig(config);
+      this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
+    }
+    if (notice) {
+      this.customRoomNotice = notice;
+      this.customRoomNoticeKind = 'ok';
+    }
+    this.customRoomOpen = true;
+    this.customRoomSlot.hidden = false;
+    this.renderCustomRoomModal();
+  }
+
+  /** 关闭自定义挑战房配置弹窗 */
+  public closeCustomRoom(): void {
+    if (!this.customRoomOpen) return;
+    this.customRoomOpen = false;
+    this.customRoomSlot.hidden = true;
+    this.customRoomSlot.innerHTML = '';
+    this.lastKey = '';
+  }
+
+  /** 使用当前草稿立即开战进入自定义挑战房 */
+  public launchCustomRoom(catId?: CatId): void {
+    const chosen = catId ?? this.latestStateRef?.selectedStartCat ?? 'haru';
+    const cfg = normalizeCustomRoomConfig(this.customRoomDraft);
+    this.customRoomDraft = cfg;
+    this.customRoomCodeInput = encodeCustomRoomCode(cfg);
+    this.closeCustomRoom();
+    this.callbacks.onStartCustomRoom(cfg, chosen);
+  }
+
+  /** 尝试复制文本至剪贴板 */
+  private async copyTextToClipboard(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // 回退至临时 textarea 复制
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 绑定自定义挑战房弹窗交互事件 */
+  private bindCustomRoomEvents(): void {
+    this.customRoomSlot.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.customRoomSlot.addEventListener('contextmenu', (ev) => {
+      const upgBtn = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-custom-upgrade]');
+      if (!upgBtn) return;
+      ev.preventDefault();
+      const uid = upgBtn.dataset.customUpgrade as UpgradeId;
+      this.updateCustomRoomDraft(cycleCustomRoomUpgrade(this.customRoomDraft, uid, -1));
+    });
+    this.customRoomSlot.addEventListener('input', (ev) => {
+      const target = ev.target as HTMLInputElement | null;
+      if (!target) return;
+      if (target.dataset.customInput === 'code') {
+        this.customRoomCodeInput = target.value;
+      } else if (target.dataset.customInput === 'wave') {
+        const val = Number(target.value);
+        if (Number.isFinite(val)) {
+          this.updateCustomRoomDraft({ ...this.customRoomDraft, startWave: val }, false);
+        }
+      }
+    });
+    this.customRoomSlot.addEventListener('change', (ev) => {
+      const target = ev.target as HTMLInputElement | null;
+      if (target?.dataset.customInput === 'wave') {
+        this.renderCustomRoomModal();
+      }
+    });
+    this.customRoomSlot.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (target === this.customRoomSlot) {
+        this.closeCustomRoom();
+        return;
+      }
+      const presetBtn = target.closest<HTMLElement>('[data-custom-preset]');
+      if (presetBtn) {
+        const pid = presetBtn.dataset.customPreset;
+        const found = CUSTOM_ROOM_PRESETS.find((p) => p.id === pid);
+        if (found) {
+          this.updateCustomRoomDraft(cloneCustomRoomConfig(found.config));
+          this.customRoomNotice = `已载入预设「${found.name}」`;
+          this.customRoomNoticeKind = 'info';
+          this.renderCustomRoomModal();
+        }
+        return;
+      }
+      const waveChip = target.closest<HTMLElement>('[data-custom-wave]');
+      if (waveChip) {
+        const w = Number(waveChip.dataset.customWave);
+        this.updateCustomRoomDraft({ ...this.customRoomDraft, startWave: w });
+        return;
+      }
+      const themeBtn = target.closest<HTMLElement>('[data-custom-theme]');
+      if (themeBtn) {
+        const t = themeBtn.dataset.customTheme as ArenaThemeId;
+        this.updateCustomRoomDraft({ ...this.customRoomDraft, theme: t });
+        return;
+      }
+      const bossBtn = target.closest<HTMLElement>('[data-custom-boss]');
+      if (bossBtn) {
+        const b = bossBtn.dataset.customBoss as import('../game/types').BossKind;
+        this.updateCustomRoomDraft(toggleCustomRoomBoss(this.customRoomDraft, b));
+        return;
+      }
+      const affixBtn = target.closest<HTMLElement>('[data-custom-affix]');
+      if (affixBtn) {
+        const a = affixBtn.dataset.customAffix as BossAffixId;
+        this.updateCustomRoomDraft(toggleCustomRoomAffix(this.customRoomDraft, a));
+        return;
+      }
+      const upgBtn = target.closest<HTMLElement>('[data-custom-upgrade]');
+      if (upgBtn) {
+        const u = upgBtn.dataset.customUpgrade as UpgradeId;
+        this.updateCustomRoomDraft(cycleCustomRoomUpgrade(this.customRoomDraft, u, 1));
+        return;
+      }
+      const actBtn = target.closest<HTMLElement>('[data-custom-action]');
+      if (!actBtn) return;
+      const action = actBtn.dataset.customAction;
+      if (action === 'close') {
+        this.closeCustomRoom();
+      } else if (action === 'launch') {
+        this.launchCustomRoom();
+      } else if (action === 'wave-dec') {
+        this.updateCustomRoomDraft({
+          ...this.customRoomDraft,
+          startWave: Math.max(CUSTOM_ROOM_MIN_WAVE, this.customRoomDraft.startWave - 1),
+        });
+      } else if (action === 'wave-inc') {
+        this.updateCustomRoomDraft({
+          ...this.customRoomDraft,
+          startWave: Math.min(CUSTOM_ROOM_MAX_WAVE, this.customRoomDraft.startWave + 1),
+        });
+      } else if (action === 'toggle-energy') {
+        this.updateCustomRoomDraft({
+          ...this.customRoomDraft,
+          fullEnergy: !this.customRoomDraft.fullEnergy,
+        });
+      } else if (action === 'clear-bosses') {
+        this.updateCustomRoomDraft({ ...this.customRoomDraft, bosses: [] });
+      } else if (action === 'clear-upgrades') {
+        this.updateCustomRoomDraft({ ...this.customRoomDraft, upgrades: {} });
+      } else if (action === 'copy-code') {
+        const code = encodeCustomRoomCode(this.customRoomDraft);
+        this.customRoomCodeInput = code;
+        void this.copyTextToClipboard(code).then((ok) => {
+          this.customRoomNotice = ok
+            ? `已复制房间短码：${code}（可附 ?room=${code} 分享）`
+            : `请手动复制短码：${code}`;
+          this.customRoomNoticeKind = ok ? 'ok' : 'warn';
+          if (this.customRoomOpen) this.renderCustomRoomModal();
+        });
+      } else if (action === 'import-code') {
+        const decoded = decodeCustomRoomCode(this.customRoomCodeInput);
+        if (decoded.ok) {
+          this.updateCustomRoomDraft(decoded.config, false);
+          this.customRoomNotice = `短码导入成功：${formatCustomRoomSummary(decoded.config)}`;
+          this.customRoomNoticeKind = 'ok';
+          this.renderCustomRoomModal();
+        } else {
+          this.customRoomNotice = decoded.error;
+          this.customRoomNoticeKind = 'warn';
+          this.renderCustomRoomModal();
+        }
+      }
+    });
+  }
+
+  /** 更新自定义挑战房草稿并同步短码与持久化 */
+  private updateCustomRoomDraft(next: CustomRoomConfig, rerender = true): void {
+    this.customRoomDraft = normalizeCustomRoomConfig(next);
+    this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
+    this.callbacks.onSaveCustomRoomDraft(this.customRoomDraft);
+    if (rerender && this.customRoomOpen) {
+      this.renderCustomRoomModal();
+    } else if (this.customRoomOpen) {
+      const codeInput = this.customRoomSlot.querySelector<HTMLInputElement>('[data-custom-input="code"]');
+      const waveTag = this.customRoomSlot.querySelector<HTMLElement>('[data-custom-wave-label]');
+      const summaryEl = this.customRoomSlot.querySelector<HTMLElement>('[data-custom-summary]');
+      if (codeInput) codeInput.value = this.customRoomCodeInput;
+      if (waveTag) waveTag.textContent = `W${this.customRoomDraft.startWave}`;
+      if (summaryEl) summaryEl.textContent = formatCustomRoomSummary(this.customRoomDraft);
+    }
+  }
+
+  /** 渲染自定义挑战房沙盒配置弹窗（1280×720 零溢出紧凑网格） */
+  private renderCustomRoomModal(): void {
+    const cfg = this.customRoomDraft;
+    const shareCode = encodeCustomRoomCode(cfg);
+    const upgradesUrl = getUpgradesSheetUrl();
+    const affixesUrl = getAffixesSheetUrl();
+    const selectedCat = this.latestStateRef?.selectedStartCat ?? 'haru';
+    const catLabel = selectedCat === 'haru' ? 'Haru' : 'Chuyi';
+
+    const presetHtml = CUSTOM_ROOM_PRESETS.map(
+      (p) =>
+        `<button type="button" class="cr-preset-btn" data-custom-preset="${p.id}" title="${p.desc}">${p.name}</button>`,
+    ).join('');
+
+    const waveChips = CUSTOM_ROOM_WAVE_PRESETS.map(
+      (w) =>
+        `<button type="button" class="cr-chip ${cfg.startWave === w ? 'active' : ''}" data-custom-wave="${w}">W${w}</button>`,
+    ).join('');
+
+    const themeChips = ARENA_THEME_ORDER.map((id) => {
+      const t = ARENA_THEMES[id];
+      return `<button type="button" class="cr-chip cr-theme-chip ${cfg.theme === id ? 'active' : ''}" data-custom-theme="${id}" style="${cfg.theme === id ? `border-color:${t.accentColor};color:${t.accentColor};` : ''}"><span class="theme-dot" style="background:${t.accentColor};"></span>${t.shortName}</button>`;
+    }).join('');
+
+    const bossCards = CUSTOM_ROOM_BOSS_ORDER.map((bid) => {
+      const def = BOSS_CODEX_DEFS[bid];
+      const orderIdx = cfg.bosses.indexOf(bid);
+      const selected = orderIdx >= 0;
+      return `<button type="button" class="cr-boss-card ${selected ? 'selected' : ''}" data-custom-boss="${bid}" style="${selected ? `border-color:${def.accentColor};` : ''}" title="${def.name}：点击加入/移出连战顺序">
+        <img src="${getBossIconUrl(def.iconFile)}" width="20" height="20" alt="${def.codeName}" class="cr-boss-icon" />
+        <span class="cr-boss-name">${def.codeName}</span>
+        <span class="cr-boss-order">${selected ? `#${orderIdx + 1}` : '+'}</span>
+      </button>`;
+    }).join('');
+
+    const affixCards = BOSS_AFFIX_ORDER.map((aid) => {
+      const def = BOSS_AFFIX_DEFS[aid];
+      const on = cfg.affixes.includes(aid);
+      return `<button type="button" class="cr-affix-chip ${on ? 'selected' : ''}" data-custom-affix="${aid}" style="${on ? `border-color:${def.accentColor};color:${def.accentColor};` : ''}" title="${def.desc}">
+        <span class="affix-sprite" style="background-image:url('${affixesUrl}');background-position:-${def.iconIndex * 14}px 0;" aria-hidden="true"></span>
+        ${def.shortName}
+      </button>`;
+    }).join('');
+
+    const upgradeGrid = UPGRADE_LIST.map((def) => {
+      const stacks = cfg.upgrades[def.id] ?? 0;
+      const offsetX = -def.iconIndex * 24;
+      return `<button type="button" class="cr-upg-cell ${stacks > 0 ? 'selected' : ''}" data-custom-upgrade="${def.id}" style="${stacks > 0 ? `border-color:${def.accentColor};` : ''}" title="${def.name}（${def.desc}）· 左键+1 / 右键-1">
+        <span class="cr-upg-sprite" style="background-image:url('${upgradesUrl}');background-position:${offsetX}px 0;" aria-hidden="true"></span>
+        <span class="cr-upg-name">${def.name}</span>
+        <strong class="cr-upg-stack" style="color:${stacks > 0 ? def.accentColor : '#8F7F72'}">${stacks}/${def.maxStacks}</strong>
+      </button>`;
+    }).join('');
+
+    const activeSyns = SYNERGY_LIST.filter((s) =>
+      s.requires.every((r) => (cfg.upgrades[r] ?? 0) >= 1),
+    );
+    const synHtml =
+      activeSyns.length > 0
+        ? activeSyns
+            .map(
+              (s) =>
+                `<span class="cr-syn-pill" style="border-color:${s.accentColor};color:${s.accentColor}">★ ${s.name}</span>`,
+            )
+            .join('')
+        : '<span class="cr-syn-none">点选词条可凑羁绊</span>';
+
+    const upgCount = countCustomRoomUpgradeStacks(cfg);
+
+    this.customRoomSlot.innerHTML = `
+      <div class="panel custom-room-panel" role="dialog" aria-modal="true" aria-label="自定义挑战房沙盒">
+        <div class="cr-head">
+          <div class="cr-head-left">
+            <span class="cr-badge">SANDBOX · 自定义房</span>
+            <strong class="cr-title">挑战房配置</strong>
+            <span class="cr-safe-note">零存档污染</span>
+          </div>
+          <div class="cr-presets">
+            ${presetHtml}
+            <button type="button" class="modal-close-btn" data-custom-action="close" aria-label="关闭">×</button>
+          </div>
+        </div>
+
+        <div class="cr-top-grid">
+          <div class="cr-box">
+            <div class="cr-box-head">
+              <span>起始波次</span>
+              <strong data-custom-wave-label>W${cfg.startWave}</strong>
+              <button type="button" class="cr-energy-toggle ${cfg.fullEnergy ? 'on' : ''}" data-custom-action="toggle-energy">${cfg.fullEnergy ? '满能开局 开' : '常规能量'}</button>
+            </div>
+            <div class="cr-wave-slider-row">
+              <button type="button" class="cr-step-btn" data-custom-action="wave-dec">-</button>
+              <input type="range" min="${CUSTOM_ROOM_MIN_WAVE}" max="${CUSTOM_ROOM_MAX_WAVE}" step="1" value="${cfg.startWave}" class="pixel-slider" data-custom-input="wave" aria-label="起始波次" />
+              <button type="button" class="cr-step-btn" data-custom-action="wave-inc">+</button>
+            </div>
+            <div class="cr-chip-row">${waveChips}</div>
+          </div>
+
+          <div class="cr-box">
+            <div class="cr-box-head">
+              <span>场景主题</span>
+              <span class="cr-dim-note">局内固定场景</span>
+            </div>
+            <div class="cr-chip-row cr-theme-row">${themeChips}</div>
+          </div>
+        </div>
+
+        <div class="cr-mid-grid">
+          <div class="cr-box">
+            <div class="cr-box-head">
+              <span>Boss 组合（${cfg.bosses.length > 0 ? `${cfg.bosses.length}场按序连战` : '0个=纯波次'}）</span>
+              <button type="button" class="cr-link-btn" data-custom-action="clear-bosses">清空</button>
+            </div>
+            <div class="cr-boss-grid">${bossCards}</div>
+          </div>
+
+          <div class="cr-box">
+            <div class="cr-box-head">
+              <span>挑战词缀</span>
+              <span class="cr-dim-note">独立于普通模式</span>
+            </div>
+            <div class="cr-affix-row">${affixCards}</div>
+          </div>
+        </div>
+
+        <div class="cr-box cr-upg-box">
+          <div class="cr-box-head">
+            <span>开局强化词条（已选 ${upgCount} 层 · 左键+1 / 右键-1）</span>
+            <div class="cr-syn-row">${synHtml}<button type="button" class="cr-link-btn" data-custom-action="clear-upgrades">清空词条</button></div>
+          </div>
+          <div class="cr-upg-grid">${upgradeGrid}</div>
+        </div>
+
+        <div class="cr-code-bar">
+          <span class="cr-code-label">短码</span>
+          <input type="text" class="cr-code-input" data-custom-input="code" value="${this.customRoomCodeInput || shareCode}" maxlength="28" spellcheck="false" aria-label="挑战房分享短码" />
+          <button type="button" class="secondary-btn cr-sm-btn" data-custom-action="copy-code">复制</button>
+          <button type="button" class="secondary-btn cr-sm-btn" data-custom-action="import-code">导入</button>
+          <span class="cr-notice kind-${this.customRoomNoticeKind}">${this.customRoomNotice}</span>
+        </div>
+
+        <div class="cr-foot">
+          <span class="cr-summary" data-custom-summary>${formatCustomRoomSummary(cfg)} · 当前出战 ${this.latestStateRef?.coop.enabled ? '2P双猫' : catLabel}</span>
+          <div class="cr-foot-actions">
+            <button type="button" class="secondary-btn compact-btn" data-custom-action="close">取消</button>
+            <button type="button" class="primary-btn compact-btn" data-custom-action="launch">进入挑战房 [ENTER]</button>
+          </div>
         </div>
       </div>
     `;
@@ -1911,6 +2331,9 @@ export class UiOverlay {
         : [
             state.phase,
             trainingSig,
+            state.customRoom.active ? 1 : 0,
+            state.customRoom.shareCode,
+            state.customRoom.bossStageIndex,
             state.selectedStartCat,
             state.selectedStartTheme,
             state.selectedStartMode,
@@ -2052,7 +2475,7 @@ export class UiOverlay {
       const equippedTitleDef = TITLE_DEFS[state.meta.equippedTitle];
 
       const modeIconsUrl = getModeIconsSheetUrl();
-      const modePills = GAME_MODE_ORDER.map((id) => {
+      const modePills = `${GAME_MODE_ORDER.map((id) => {
         const def = GAME_MODE_DEFS[id];
         const active = state.selectedStartMode === id;
         const offsetX = -def.iconIndex * 16;
@@ -2068,7 +2491,13 @@ export class UiOverlay {
             ${def.name}
           </button>
         `;
-      }).join('');
+      }).join('')}
+      <button
+        type="button"
+        class="mode-pill mode-custom-btn"
+        data-action="custom-open"
+        title="自定义挑战房沙盒：自由勾选起始波次、Boss 组合、词缀与强化词条，支持短码分享"
+      >自定义房</button>`;
       const selectedModeDef = GAME_MODE_DEFS[state.selectedStartMode];
       const dc = state.dailyConfig;
       const dr = state.dailyRecord;
@@ -2165,7 +2594,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.35</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.36</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2274,10 +2703,17 @@ export class UiOverlay {
     if (state.phase === 'paused') {
       this.root.dataset.phase = 'paused';
       const inDojo = state.training.active;
+      const inCustom = state.customRoom.active;
       this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
-          <h2 class="modal-title">${inDojo ? '道场已暂停' : '已暂停'}</h2>
-          <p class="modal-desc">${inDojo ? '招式演练不影响最高分、图鉴与成就存档' : '休息一下，给两只小猫顺顺毛吧'}</p>
+          <h2 class="modal-title">${inDojo ? '道场已暂停' : inCustom ? '挑战房已暂停' : '已暂停'}</h2>
+          <p class="modal-desc">${
+            inDojo
+              ? '招式演练不影响最高分、图鉴与成就存档'
+              : inCustom
+                ? `沙盒短码：${state.customRoom.shareCode} · 零存档污染`
+                : '休息一下，给两只小猫顺顺毛吧'
+          }</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="resume">${inDojo ? '继续练习' : '继续战斗'} [${formatKeyCode(this.accessibilitySettings.keyBindings.pause)}]</button>
             ${
@@ -2312,8 +2748,9 @@ export class UiOverlay {
             }
             <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
+            ${inCustom ? '<button type="button" class="secondary-btn" data-action="custom-open">编辑挑战房配置</button>' : ''}
             ${inDojo ? '' : '<button type="button" class="secondary-btn" data-action="restart">重新开局</button>'}
-            <button type="button" class="secondary-btn" data-action="title">${inDojo ? '退出道场' : '返回选角'}</button>
+            <button type="button" class="secondary-btn" data-action="title">${inDojo ? '退出道场' : inCustom ? '退出挑战房' : '返回选角'}</button>
           </div>
         </div>
       `;
@@ -2371,8 +2808,14 @@ export class UiOverlay {
         ? `<div class="unlock-banner mode-record-banner">★ 刷新「${modeDef.name}」最佳纪录${report.victory ? ` · 用时 ${report.formattedDuration}` : ''}</div>`
         : '';
 
-      const waveProgress =
-        modeDef.maxWaves > 0 ? `${Math.min(state.wave, modeDef.maxWaves)}/${modeDef.maxWaves}` : `W${state.wave}`;
+      const inCustom = state.customRoom.active;
+      const waveProgress = inCustom
+        ? state.customRoom.totalBossStages > 0
+          ? `${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages} (W${state.wave})`
+          : `W${state.wave}`
+        : modeDef.maxWaves > 0
+          ? `${Math.min(state.wave, modeDef.maxWaves)}/${modeDef.maxWaves}`
+          : `W${state.wave}`;
       const haruBarW = report.totalDamage > 0 ? report.haruSharePct : 50;
       const chuyiBarW = report.totalDamage > 0 ? report.chuyiSharePct : 50;
 
@@ -2398,18 +2841,29 @@ export class UiOverlay {
               .join('')}</div>`
           : '';
 
-      const headBadge = report.victory
-        ? `★ VICTORY · ${modeDef.name}通关 ★`
-        : state.newBestScore
-          ? `★ 新纪录诞生 · ${modeDef.name} ★`
-          : `BATTLE OVER · ${modeDef.name}`;
-      const headTitle = report.victory
-        ? state.mode === 'boss_rush'
-          ? '四冠制霸大凯旋!'
-          : state.mode === 'daily'
-            ? '每日种子挑战凯旋!'
-            : '十波守护大胜利!'
-        : '双猫歇业中';
+      const headBadge = inCustom
+        ? report.victory
+          ? '★ SANDBOX CLEAR · 自定义挑战房通关 ★'
+          : 'SANDBOX · 自定义挑战房演练'
+        : report.victory
+          ? `★ VICTORY · ${modeDef.name}通关 ★`
+          : state.newBestScore
+            ? `★ 新纪录诞生 · ${modeDef.name} ★`
+            : `BATTLE OVER · ${modeDef.name}`;
+      const headTitle = inCustom
+        ? report.victory
+          ? '自定义挑战房通关!'
+          : '挑战房演练结束'
+        : report.victory
+          ? state.mode === 'boss_rush'
+            ? '四冠制霸大凯旋!'
+            : state.mode === 'daily'
+              ? '每日种子挑战凯旋!'
+              : '十波守护大胜利!'
+          : '双猫歇业中';
+      const customCodeBanner = inCustom
+        ? `<div class="unlock-banner custom-room-end-banner">沙盒短码：<strong>${state.customRoom.shareCode}</strong> · ${formatCustomRoomSummary(state.customRoom.config)}（零存档污染） <button type="button" class="mini-action-btn" data-action="copy-active-room-code">复制短码</button></div>`
+        : '';
       const endEffStreak = getEffectiveDailyStreak(state.dailyRecord, state.dailyConfig.dateKey);
       const dailyBannerNote = report.dailySeedCode
         ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · ${report.dailyBiasName ?? ''} · 连签 <strong>${endEffStreak}</strong> 天（最高 ${state.dailyRecord.bestStreak}）· 偏置 ${state.dailyRecord.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}</div>`
@@ -2440,12 +2894,13 @@ export class UiOverlay {
               <strong style="color:${report.rankColor}">${report.rank}</strong>
             </div>
           </div>
-          ${dailyBannerNote}
-          ${recordNote}
-          ${unlockNote}
-          ${achNote}
-          ${titleNote}
-          ${toyboxNote}
+          ${customCodeBanner}
+          ${inCustom ? '' : dailyBannerNote}
+          ${inCustom ? '' : recordNote}
+          ${inCustom ? '' : unlockNote}
+          ${inCustom ? '' : achNote}
+          ${inCustom ? '' : titleNote}
+          ${inCustom ? '' : toyboxNote}
           <div class="summary-grid report-kpi-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>
@@ -2489,14 +2944,22 @@ export class UiOverlay {
             ${affixSummaryHtml}
           </div>
           <div class="modal-desc summary-cans-row">
-            ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}
+            ${
+              inCustom
+                ? `沙盒演练不计罐头与榜单 · ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}`
+                : `${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}`
+            }
           </div>
           ${exportStatusHtml}
-          ${report.victory ? '<div class="skit-strip-host" data-skit-host="victory"></div>' : ''}
+          ${report.victory && !inCustom ? '<div class="skit-strip-host" data-skit-host="victory"></div>' : ''}
           <div class="report-actions">
-            <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
-            <button type="button" class="secondary-btn share-export-btn" data-action="export-report">导出战报 PNG</button>
-            <button type="button" class="secondary-btn polaroid-export-btn" data-action="export-polaroid-report" title="导出 800×960 双猫像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">${report.victory ? '凯旋拍立得' : '拍立得合照'}</button>
+            <button type="button" class="primary-btn" data-action="restart">${inCustom ? '再次挑战 [ENTER]' : '再来一局 [ENTER]'}</button>
+            ${
+              inCustom
+                ? '<button type="button" class="secondary-btn" data-action="custom-open">调整配置</button>'
+                : `<button type="button" class="secondary-btn share-export-btn" data-action="export-report">导出战报 PNG</button>
+                   <button type="button" class="secondary-btn polaroid-export-btn" data-action="export-polaroid-report" title="导出 800×960 双猫像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">${report.victory ? '凯旋拍立得' : '拍立得合照'}</button>`
+            }
             <button type="button" class="secondary-btn" data-action="title">返回选角 / 模式</button>
           </div>
         </div>

@@ -2,6 +2,22 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 04:49（北京时间）· v0.36.0 「自定义挑战房」沙盒与短码分享（阶段十收官）
+
+- **本次目标**：完成阶段十第四项（收官项）——上线 **「自定义挑战房」沙盒**，支持自由勾选 **起始波次（`W1–W30`）、固定场景主题、有序 Boss 组合（`0–4` 场）、3 大挑战词缀、12 张开局强化词条与满能开关**，内置 **`MC1-XXXXX-XXXXX-XXXXX` 校验短码编解码分享**（兼容 `?room=` 链接直达）、**3 套精选预设** 与 **严格零存档污染隔离**，并规划阶段十一路线图。
+- **核心模块与算法亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/custom-room.ts`](src/game/custom-room.ts)：提供 `CustomRoomConfig`/`CustomRoomState`/`CUSTOM_ROOM_PRESETS`（`均衡试炼`、`四王极难`、`清波割草`）、`normalizeCustomRoomConfig`、`toggleCustomRoomBoss`（去重保序）、`toggleCustomRoomAffix`、`cycleCustomRoomUpgrade`、`buildCustomBossQueue` 与 `formatCustomRoomSummary`；
+  - 设计确定性位打包 **71-bit 安全 Base32 + 8 位校验码** 编解码器（`encodeCustomRoomCode` / `decodeCustomRoomCode`）：无损编码协议版本、起始波次、主题、满能开关、词缀掩码、有序 0–4 Boss 序列及 12 张词条叠层，自动忽略空白/横杠/大小写并精确拦截篡改/错版本/非法字符；
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `GameState.customRoom`）与 [`src/game/simulation.ts`](src/game/simulation.ts)（新增 `isSandboxRun` 统一守卫与 `startCustomRoom`）：完整隔离最高分、模式纪录、每日连签、猫罐头、成就徽章、Boss/敌人图鉴、玩具箱、生涯统计、小剧场及战报历史；`0` Boss 沙盒在 W5/W10 自动剔除标准 Boss 兑现纯波次混战，Boss 组合支持局间选卡强化与全破凯旋；完全兼容单人 / AI 协战 / 2P 同屏合作。
+- **界面、HUD 与实机精雕亮点**：
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/main.ts`](src/main.ts) 与 [`src/styles.css`](src/styles.css) 新增独立 `customRoomSlot` 紫晶沙盒弹窗与标题页「模式」栏第 5 枚胶囊 **`自定义房`**（支持草稿 `localStorage` 持久化键 `meow-arena-custom-room-v1`、URL `?room=MC1-...` 自动载入、`Escape` 关闭、`Enter` 开战与输入框防误触），并在暂停页与结算页集成短码展示/一键复制/调整配置与原配置复战；
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 接入单人/双人紫晶 `自定 i/N` / `Wxx · 剩n` HUD 框，全端版本标签（`package.json`、`overlay.ts`、`renderer.ts`、`compare-chart.ts`、`polaroid-card.ts`、`share-card.ts`）统一对齐至 **`v0.36`**；
+  - 通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.36`，`540/534`，`modePillCount: 5, modePillRows: 1` 单行齐平）、自定义房默认态与「四王极难」预设态（`832×499/493` 零溢出，短码 `MC1-377R6-T8G00-G90PG`）、雨夜咖啡四王实战 HUD 及暂停弹窗逐帧目检，控制台 **0 报错**；依据首轮截图精雕了 3 项细节：修复 `.modal-close-btn` 深紫主题配色、展示 12 张词条完整中文名称消除截断、垂直居中主题与词缀行。
+- **测试覆盖与校验**：新增 [`tests/custom-room.test.ts`](tests/custom-room.test.ts)（6 项测试，覆盖配置边界清洗、多组短码往返与损坏拦截、预设/不可变切换、模拟引擎初始化与切回复位、`0` Boss 剔除语义、多 Boss 连战推进凯旋与全字段零存档污染验证）；全套 **33 文件 / 169 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.36.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（**阶段十全部完成**，规划 **阶段十一：深度战斗变体、局外图鉴成就扩容与演出打磨**）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段十一第一项——新增「双猫合体连携技」第二变体（Haru 主导「银霜彗星破甲阵」/ Chuyi 主导「金鬃万象狮吼潮」）。
+
 ## 2027-01-02 03:48（北京时间）· v0.35.0 第 5 套竞技场主题「雨夜窗台咖啡角」、可碎陶瓷马克杯与 Lo-fi BGM《雨夜拿铁》
 
 - **本次目标**：推进阶段十第三项——上线竞技场第 5 套精细像素主题 **「雨夜窗台咖啡角（`cafe`）」**，包含斜掠玻璃雨丝与滑落水珠、暖黄吊灯呼吸光池、可碎陶瓷马克杯（轻蹭冒热气、碎裂回能提神）、配套舒缓芯片风 **96 BPM Lo-fi BGM《雨夜拿铁》**、专属 `intro_cafe` 双猫开场小剧场与全端版本标签对齐 `v0.35`。

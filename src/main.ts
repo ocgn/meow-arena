@@ -64,6 +64,13 @@ import {
   normalizeCoopEnabled,
   P2_KEY_MAP,
 } from './game/coop';
+import {
+  createDefaultCustomRoomConfig,
+  CUSTOM_ROOM_STORAGE_KEY,
+  type CustomRoomConfig,
+  decodeCustomRoomCode,
+  normalizeCustomRoomConfig,
+} from './game/custom-room';
 import { getSkitHitZone } from './game/skit';
 import type { ToyboxItemId } from './game/toybox';
 import {
@@ -94,6 +101,7 @@ import {
   setSelectedAffixes,
   setSkitsEnabled,
   skipSkit,
+  startCustomRoom,
   startNewGame,
   startTrainingDojo,
   syncToyboxFromProgress,
@@ -389,6 +397,29 @@ function saveCoopEnabled(enabled: boolean): void {
   }
 }
 
+/** 读取本地自定义挑战房草稿配置 */
+function loadCustomRoomDraft(): CustomRoomConfig {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_ROOM_STORAGE_KEY);
+    if (!raw) return createDefaultCustomRoomConfig();
+    return normalizeCustomRoomConfig(JSON.parse(raw) as Partial<CustomRoomConfig>);
+  } catch {
+    return createDefaultCustomRoomConfig();
+  }
+}
+
+/** 写入本地自定义挑战房草稿配置 */
+function saveCustomRoomDraft(config: CustomRoomConfig): void {
+  try {
+    window.localStorage.setItem(
+      CUSTOM_ROOM_STORAGE_KEY,
+      JSON.stringify(normalizeCustomRoomConfig(config)),
+    );
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -442,6 +473,22 @@ async function bootstrap(): Promise<void> {
   }
   // 恢复进阶 Boss 挑战词缀偏好（默认全部关闭）
   setSelectedAffixes(state, loadSelectedAffixes());
+  // 恢复自定义挑战房草稿，并兼容从 URL ?room=MC1-... 直接载入分享房间
+  let initialCustomRoom = loadCustomRoomDraft();
+  let openedFromShareUrl = false;
+  try {
+    const roomParam = new URLSearchParams(window.location.search).get('room');
+    if (roomParam) {
+      const decoded = decodeCustomRoomCode(roomParam);
+      if (decoded.ok) {
+        initialCustomRoom = decoded.config;
+        saveCustomRoomDraft(initialCustomRoom);
+        openedFromShareUrl = true;
+      }
+    }
+  } catch {
+    // 忽略非法 URL 查询参数
+  }
   // 静默补发老存档已达成的「喵星玩具箱」纪念品（兼容既有 Boss 击破与每日通关记录）
   syncToyboxFromProgress(state);
 
@@ -504,6 +551,14 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         startTrainingDojo(state, catId);
       },
+      onStartCustomRoom: (config: CustomRoomConfig, catId: CatId) => {
+        audio.unlock();
+        saveCustomRoomDraft(config);
+        startCustomRoom(state, config, catId);
+      },
+      onSaveCustomRoomDraft: (config: CustomRoomConfig) => {
+        saveCustomRoomDraft(config);
+      },
       onToggleTrainingSparring: () => {
         audio.unlock();
         return toggleTrainingSparring(state);
@@ -526,7 +581,11 @@ async function bootstrap(): Promise<void> {
       },
       onRestart: () => {
         audio.unlock();
-        startNewGame(state, state.selectedStartCat);
+        if (state.customRoom.active) {
+          startCustomRoom(state, state.customRoom.config, state.selectedStartCat);
+        } else {
+          startNewGame(state, state.selectedStartCat);
+        }
       },
       onReturnTitle: () => {
         audio.unlock();
@@ -690,7 +749,11 @@ async function bootstrap(): Promise<void> {
     audio.getSettings(),
     accessibility,
     touchMode,
+    initialCustomRoom,
   );
+  if (openedFromShareUrl) {
+    ui.openCustomRoom(initialCustomRoom, '已从分享链接导入挑战房短码！');
+  }
 
   // 初始化移动端虚拟摇杆与像素风技能按钮（挂载于 #app，竖屏时自动置于画布下方零遮挡）
   const touchControls = new TouchControls(appEl, {
@@ -791,6 +854,22 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    // 自定义挑战房配置弹窗优先拦截键位（输入框内允许正常打字/粘贴短码）
+    if (ui.isCustomRoomOpen()) {
+      const targetTag = (ev.target as HTMLElement | null)?.tagName;
+      const inInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA';
+      if (code === 'Escape') {
+        ev.preventDefault();
+        ui.closeCustomRoom();
+        return;
+      }
+      if (!inInput && code === 'Enter' && !ev.repeat) {
+        ev.preventDefault();
+        ui.launchCustomRoom(state.selectedStartCat);
+      }
+      return;
+    }
+
     const kb = accessibility.keyBindings;
     // 阻止方向键、空格、Tab 及自定义移动/闪避/切换键触发页面滚动或焦点漂移
     if (
@@ -856,7 +935,11 @@ async function bootstrap(): Promise<void> {
         return;
       }
       if (code === 'Enter' || code === 'Space' || code === 'KeyR') {
-        startNewGame(state, state.selectedStartCat);
+        if (state.customRoom.active) {
+          startCustomRoom(state, state.customRoom.config, state.selectedStartCat);
+        } else {
+          startNewGame(state, state.selectedStartCat);
+        }
       }
       return;
     }

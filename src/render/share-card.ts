@@ -103,7 +103,7 @@ export function renderShareCardCanvas(
   entry: BattleHistoryEntry,
   deps: ShareCardRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.35' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.36' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;

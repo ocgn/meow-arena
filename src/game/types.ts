@@ -256,6 +256,7 @@ export type TitleId =
   | 'flawless_legend'
   | 'meow_emperor';
 
+import type { CustomRoomState } from './custom-room';
 import type { ToyboxItemId } from './toybox';
 
 /** 累计生涯统计 */
@@ -1203,6 +1204,8 @@ export interface GameState {
   training: TrainingState;
   /** 招式训练木桩房实体列表 */
   trainingDummies: TrainingDummy[];
+  /** 自定义挑战房沙盒运行态（自由配置波次/Boss/词缀/词条，严格零污染存档） */
+  customRoom: CustomRoomState;
   /** 智能猫咪 AI 援护跟随伙伴状态（实验开关，默认关闭） */
   companion: CompanionState;
   /** 本地双人同屏合作模式状态（默认关闭；与 AI 伙伴互斥） */
