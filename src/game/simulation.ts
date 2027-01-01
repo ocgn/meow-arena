@@ -45,6 +45,18 @@ import {
   TANDEM_SYNERGY_BONUS,
 } from './companion-ai';
 import {
+  clearDuoResonance,
+  COOP_DUO_DAMAGE_MULT,
+  COOP_ENEMY_HP_MULT,
+  COOP_REVIVE_HP_RATIO,
+  COOP_WAVE_REVIVE_HP_RATIO,
+  createEmptyP2Input,
+  createInitialCoopState,
+  stepCoopProximityRevive,
+  submitDuoResonancePress,
+  tickDuoResonance,
+} from './coop';
+import {
   findAutoAimTarget,
   getAutoAimRange,
 } from './touch';
@@ -289,6 +301,56 @@ function createInitialPlayer(startCat: CatId): PlayerState {
   };
 }
 
+/** 创建双人合作模式下 P2（Chuyi）的独立角色实体，共享 roster 保证 HP/能量/战报单源真理 */
+function createCoopP2Player(p1: PlayerState): PlayerState {
+  const p2 = createInitialPlayer('chuyi');
+  p2.x = clamp(p1.x + 48, ARENA_BOUNDS.left + 20, ARENA_BOUNDS.right - 20);
+  p2.y = p1.y;
+  p2.facing = -1;
+  p2.aimAngle = Math.PI;
+  p2.roster = p1.roster;
+  return p2;
+}
+
+/** 获取当前所有存活的可受击/交互猫咪实体（单人仅返回 [P1]，双人返回存活的 P1/P2） */
+function getActiveFighters(state: GameState): PlayerState[] {
+  const list: PlayerState[] = [];
+  if (!state.player.roster[state.player.activeCat].fainted) {
+    list.push(state.player);
+  }
+  if (state.coop.active && state.p2 && !state.player.roster[state.p2.activeCat].fainted) {
+    list.push(state.p2);
+  }
+  if (list.length === 0) {
+    list.push(state.player);
+  }
+  return list;
+}
+
+/** 选取距离指定坐标最近的存活猫咪（供敌人索敌、弹幕瞄准与道场演武木桩复用） */
+function getNearestLivingFighter(state: GameState, x: number, y: number): PlayerState {
+  const fighters = getActiveFighters(state);
+  let best = fighters[0];
+  let bestDistSq = (best.x - x) ** 2 + (best.y - y) ** 2;
+  for (let i = 1; i < fighters.length; i++) {
+    const f = fighters[i];
+    const dSq = (f.x - x) ** 2 + (f.y - y) ** 2;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = f;
+    }
+  }
+  return best;
+}
+
+/** 判断当前双猫「默契连携」是否处于可触发状态（AI 伙伴存活在场，或双人合作双方均存活） */
+function isTandemSynergyActive(state: GameState): boolean {
+  if (state.coop.active && state.p2) {
+    return !state.player.roster.haru.fainted && !state.player.roster.chuyi.fainted;
+  }
+  return state.companion.active && !state.player.roster[state.companion.catId].fainted;
+}
+
 /** 创建全新游戏世界状态（初始位于 title 界面） */
 export function createGameState(
   highScore: HighScoreData = { bestScore: 0, bestWave: 0, bestCombo: 0 },
@@ -311,6 +373,7 @@ export function createGameState(
   const resolvedDailyRecord = dailyRecord
     ? normalizeDailyRecord(dailyRecord, resolvedDailyConfig.dateKey)
     : { ...createEmptyDailyRecord(), todayDateKey: resolvedDailyConfig.dateKey };
+  const initialPlayer = createInitialPlayer('haru');
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
@@ -323,7 +386,7 @@ export function createGameState(
     arenaTheme: 'living',
     themeTransitionTimer: 0,
     time: 0,
-    player: createInitialPlayer('haru'),
+    player: initialPlayer,
     enemies: [],
     enemyOrbs: [],
     projectiles: [],
@@ -373,6 +436,8 @@ export function createGameState(
     training: createEmptyTrainingState(),
     trainingDummies: [],
     companion: createInitialCompanionState('haru', false),
+    coop: createInitialCoopState(false),
+    p2: null,
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -671,6 +736,10 @@ function finishRunVictory(state: GameState): void {
   state.bannerText = '';
   state.player.anim = 'victory';
   state.player.animTime = 0;
+  if (state.coop.active && state.p2 && !state.player.roster[state.p2.activeCat].fainted) {
+    state.p2.anim = 'victory';
+    state.p2.animTime = 0;
+  }
   const clearBonus = GAME_MODE_DEFS[state.mode].clearCanBonus;
   if (clearBonus > 0) {
     awardMetaCans(state, clearBonus);
@@ -746,13 +815,17 @@ export function selectStartMode(state: GameState, mode: GameMode): void {
 
 /** 正式开始一局新游戏 */
 export function startNewGame(state: GameState, catId?: CatId): void {
-  const chosen = catId ?? state.selectedStartCat;
+  const isCoop = state.coop.enabled;
+  // 双人合作模式固定 P1=Haru、P2=Chuyi，并与 AI 伙伴互斥
+  const chosen = isCoop ? 'haru' : (catId ?? state.selectedStartCat);
   const mode = state.selectedStartMode;
   const isBossRush = mode === 'boss_rush';
   const isDaily = mode === 'daily';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
-  state.selectedStartCat = chosen;
+  if (!isCoop) {
+    state.selectedStartCat = chosen;
+  }
   state.mode = mode;
   state.victory = false;
   state.runDuration = 0;
@@ -773,12 +846,25 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.time = 0;
   state.nextEntityId = 1;
   state.player = createInitialPlayer(chosen);
-  const keepCompanionEnabled = state.companion.enabled;
+  const keepCompanionEnabled = isCoop ? false : state.companion.enabled;
   const keepCompanionCmd = state.companion.command;
   state.companion = createInitialCompanionState(chosen, keepCompanionEnabled, keepCompanionCmd);
-  if (keepCompanionEnabled) {
-    state.companion.active = true;
-    placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+  state.coop = createInitialCoopState(isCoop);
+  if (isCoop) {
+    state.coop.active = true;
+    state.player.x = 212;
+    state.player.y = 160;
+    state.player.facing = 1;
+    state.player.aimAngle = 0;
+    state.p2 = createCoopP2Player(state.player);
+    state.p2.x = 268;
+    state.p2.y = 160;
+  } else {
+    state.p2 = null;
+    if (keepCompanionEnabled) {
+      state.companion.active = true;
+      placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+    }
   }
   if (isBossRush) {
     // Boss 连战开局即直入强敌对决，赋予充足起始能量与协同槽提升爽感
@@ -814,13 +900,15 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
-  state.bannerText = isBossRush
-    ? 'BOSS 连战 1/3 · MK-V'
-    : isDaily
-      ? `每日挑战 1/10 · ${state.dailyConfig.biasShortTag}偏置`
-      : mode === 'sprint10'
-        ? `极速十波 1/10 · ${ARENA_THEMES[state.arenaTheme].name}`
-        : `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
+  state.bannerText = isCoop
+    ? `双人合作 · ${ARENA_THEMES[state.arenaTheme].name}`
+    : isBossRush
+      ? 'BOSS 连战 1/3 · MK-V'
+      : isDaily
+        ? `每日挑战 1/10 · ${state.dailyConfig.biasShortTag}偏置`
+        : mode === 'sprint10'
+          ? `极速十波 1/10 · ${ARENA_THEMES[state.arenaTheme].name}`
+          : `WAVE 1 · ${ARENA_THEMES[state.arenaTheme].name}`;
   state.bannerTimer = 1.15;
   state.eliteBannerShownWave = 0;
   state.upgrades = createEmptyUpgrades();
@@ -847,6 +935,9 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   }
   if (codexBonus.startShieldBonus > 0) {
     state.player.shieldCharges = Math.max(state.player.shieldCharges, codexBonus.startShieldBonus);
+    if (state.p2) {
+      state.p2.shieldCharges = Math.max(state.p2.shieldCharges, codexBonus.startShieldBonus);
+    }
   }
   if (codexBonus.startMaxHpBonus > 0) {
     for (const id of ['haru', 'chuyi'] as const) {
@@ -909,8 +1000,11 @@ function recordDojoDrill(state: GameState, drillId: TrainingDrillId): void {
 
 /** 正式进入双猫招式训练木桩房（严格隔离所有局外存档、榜单、图鉴与成就） */
 export function startTrainingDojo(state: GameState, catId?: CatId): void {
-  const chosen = catId ?? state.selectedStartCat;
-  state.selectedStartCat = chosen;
+  const isCoop = state.coop.enabled;
+  const chosen = isCoop ? 'haru' : (catId ?? state.selectedStartCat);
+  if (!isCoop) {
+    state.selectedStartCat = chosen;
+  }
   state.arenaTheme = state.selectedStartTheme;
   state.themeTransitionTimer = 0;
   state.phase = 'playing';
@@ -964,17 +1058,32 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.player.synergy = state.player.maxSynergy;
   state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
   state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
-  const keepCompanionEnabled = state.companion.enabled;
+  const keepCompanionEnabled = isCoop ? false : state.companion.enabled;
   const keepCompanionCmd = state.companion.command;
   state.companion = createInitialCompanionState(chosen, keepCompanionEnabled, keepCompanionCmd);
-  if (keepCompanionEnabled) {
-    state.companion.active = true;
-    placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+  state.coop = createInitialCoopState(isCoop);
+  if (isCoop) {
+    state.coop.active = true;
+    state.player.x = 212;
+    state.player.y = 162;
+    state.player.facing = -1;
+    state.player.aimAngle = Math.PI;
+    state.p2 = createCoopP2Player(state.player);
+    state.p2.x = 268;
+    state.p2.y = 162;
+    state.p2.facing = 1;
+    state.p2.aimAngle = 0;
+  } else {
+    state.p2 = null;
+    if (keepCompanionEnabled) {
+      state.companion.active = true;
+      placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+    }
   }
   state.training = createEmptyTrainingState();
   state.training.active = true;
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
-  state.bannerText = '招式道场 · 自由演练';
+  state.bannerText = isCoop ? '双人招式道场 · 自由合练' : '招式道场 · 自由演练';
   state.bannerTimer = 1.25;
   emitAudio(state, 'wave_start', 0.9);
 }
@@ -1041,7 +1150,23 @@ export function resetTrainingDojo(state: GameState): void {
     if (keepRefill) v.energy = v.maxEnergy;
   }
   if (keepRefill) state.player.synergy = state.player.maxSynergy;
-  if (state.companion.enabled) {
+  if (state.coop.active && state.p2) {
+    state.player.x = 212;
+    state.player.y = 162;
+    state.p2.x = 268;
+    state.p2.y = 162;
+    state.p2.vx = 0;
+    state.p2.vy = 0;
+    state.p2.facing = 1;
+    state.p2.aimAngle = 0;
+    state.p2.hurtTimer = 0;
+    state.p2.invulnTimer = 0;
+    state.p2.dodgeCooldown = 0;
+    state.coop.p1PressTimer = 0;
+    state.coop.p2PressTimer = 0;
+    state.coop.reviveProgress = 0;
+    state.coop.reviveTarget = null;
+  } else if (state.companion.enabled) {
     state.companion.active = true;
     state.companion.catId = getPartnerCat(state.player.activeCat);
     state.companion.tactic = 'follow';
@@ -1075,9 +1200,8 @@ function damageTrainingDummy(
   let tandemTriggered = false;
   let tandemBonus = 0;
 
-  // 若 AI 伙伴在场且未力竭，训练木桩同样演示双猫交替「默契连携」与满层「心意相通」
-  const partnerFainted = state.player.roster[state.companion.catId].fainted;
-  if (state.companion.active && !partnerFainted) {
+  // 若 AI 伙伴在场或双人合作双方存活，训练木桩同样演示双猫交替「默契连携」与满层「心意相通」
+  if (isTandemSynergyActive(state)) {
     const prevMark = dummy.tandemMarkCat;
     const prevTimer = dummy.tandemMarkTimer ?? 0;
     const prevCd = dummy.tandemCooldown ?? 0;
@@ -1205,7 +1329,8 @@ function updateTrainingDojo(state: GameState, dt: number): void {
   }
 
   // 非受击硬直时温和回血，保证演练不中断
-  if (p.hurtTimer <= 0) {
+  const anyHurt = p.hurtTimer > 0 || (state.p2?.hurtTimer ?? 0) > 0;
+  if (!anyHurt) {
     for (const id of ['haru', 'chuyi'] as const) {
       const v = p.roster[id];
       v.fainted = false;
@@ -1231,9 +1356,10 @@ function updateTrainingDojo(state: GameState, dt: number): void {
     if (d.kind === 'sparring' && tr.sparringEnabled) {
       if (d.windupTimer > 0) {
         d.windupTimer -= dt;
-        // 前段微追踪瞄准玩家，最后 0.25s 锁定方向方便闪避
+        // 前段微追踪瞄准最近存活猫咪，最后 0.25s 锁定方向方便闪避
         if (d.windupTimer > 0.25) {
-          d.orbAngle = Math.atan2(p.y - d.y, p.x - d.x);
+          const tgt = getNearestLivingFighter(state, d.x, d.y);
+          d.orbAngle = Math.atan2(tgt.y - d.y, tgt.x - d.x);
         }
         if (d.windupTimer <= 0) {
           d.windupTimer = 0;
@@ -1256,8 +1382,9 @@ function updateTrainingDojo(state: GameState, dt: number): void {
       } else {
         d.attackCooldown -= dt;
         if (d.attackCooldown <= 0) {
+          const tgt = getNearestLivingFighter(state, d.x, d.y);
           d.windupTimer = SPARRING_WINDUP_TIME;
-          d.orbAngle = Math.atan2(p.y - d.y, p.x - d.x);
+          d.orbAngle = Math.atan2(tgt.y - d.y, tgt.x - d.x);
           emitAudio(state, 'robovac_warn', 0.62);
         }
       }
@@ -1317,6 +1444,79 @@ export function returnToTitle(state: GameState): void {
     state.companion.enabled,
     state.companion.command,
   );
+  state.coop = createInitialCoopState(state.coop.enabled);
+  state.p2 = null;
+}
+
+/**
+ * 设置「本地双人同屏合作模式」开关（与 AI 伙伴实验开关互斥）
+ * - 开启后 P1 固定操控 Haru（WASD），P2 固定操控 Chuyi（方向键）
+ * - 支持标题页预设，也支持战斗/道场中实时切入或切回单人
+ */
+export function setCoopEnabled(state: GameState, enabled: boolean): boolean {
+  const prev = state.coop.enabled;
+  state.coop.enabled = enabled;
+  if (prev === enabled) {
+    if (enabled && state.phase === 'playing' && (!state.coop.active || !state.p2)) {
+      state.coop.active = true;
+      state.companion.active = false;
+      state.player.activeCat = 'haru';
+      state.player.radius = CAT_CONFIGS.haru.radius;
+      state.p2 = createCoopP2Player(state.player);
+    }
+    return enabled;
+  }
+
+  if (enabled) {
+    // 双人模式与 AI 协战互斥，开启时自动关闭 AI 伙伴
+    state.companion.enabled = false;
+    state.companion.active = false;
+    state.companion.syncStacks = 0;
+    state.companion.syncTimer = 0;
+    if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+      state.coop.active = true;
+      clearDuoResonance(state.coop);
+      state.coop.reviveProgress = 0;
+      state.coop.reviveTarget = null;
+      state.player.activeCat = 'haru';
+      state.player.radius = CAT_CONFIGS.haru.radius;
+      state.p2 = createCoopP2Player(state.player);
+      spawnBurst(state, 'fur_gold', state.p2.x, state.p2.y - 6, 10, '#FAF5EC', '#E6B873', 25, 82);
+      state.bannerText = '双人合作启动! P1 Haru / P2 Chuyi';
+      state.bannerTimer = 1.25;
+      emitAudio(state, 'swap', 0.9);
+    } else {
+      state.selectedStartCat = 'haru';
+      state.player.activeCat = 'haru';
+      emitAudio(state, 'select', 0.85);
+    }
+  } else {
+    state.coop.active = false;
+    clearDuoResonance(state.coop);
+    state.coop.reviveProgress = 0;
+    state.coop.reviveTarget = null;
+    if (state.p2) {
+      spawnBurst(state, 'fur_gold', state.p2.x, state.p2.y - 6, 8, '#FAF5EC', '#E6B873', 20, 68);
+      state.p2 = null;
+      state.bannerText = '已切换回单人模式';
+      state.bannerTimer = 0.9;
+    }
+    // 若 P1 在双人退出时恰好倒下而 P2 存活，自动接管存活猫避免瞬死
+    if (state.phase === 'playing' && state.player.roster[state.player.activeCat].fainted) {
+      const partnerId = getPartnerCat(state.player.activeCat);
+      if (!state.player.roster[partnerId].fainted) {
+        state.player.activeCat = partnerId;
+        state.player.radius = CAT_CONFIGS[partnerId].radius;
+      }
+    }
+    emitAudio(state, 'select', 0.8);
+  }
+  return enabled;
+}
+
+/** 切换本地双人同屏合作模式 */
+export function toggleCoopMode(state: GameState): boolean {
+  return setCoopEnabled(state, !state.coop.enabled);
 }
 
 /**
@@ -1336,6 +1536,15 @@ export function setCompanionAiEnabled(state: GameState, enabled: boolean): boole
   }
 
   if (enabled) {
+    // AI 伙伴与本地双人合作互斥，开启 AI 伙伴时自动退出双人模式
+    if (state.coop.enabled || state.coop.active) {
+      state.coop.enabled = false;
+      state.coop.active = false;
+      clearDuoResonance(state.coop);
+      state.coop.reviveProgress = 0;
+      state.coop.reviveTarget = null;
+      state.p2 = null;
+    }
     if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
       const partnerId = getPartnerCat(state.player.activeCat);
       const partnerVital = state.player.roster[partnerId];
@@ -1505,7 +1714,11 @@ function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
   const vital = state.player.roster[catId];
   if (vital.fainted) return;
   const mods = computeUpgradeMods(state.upgrades);
-  const mult = (state.player.catnipTimer > 0 ? 1.5 : 1) * mods.energyGainMult;
+  const catnipOn =
+    state.coop.active && catId === 'chuyi'
+      ? (state.p2?.catnipTimer ?? 0) > 0
+      : state.player.catnipTimer > 0;
+  const mult = (catnipOn ? 1.5 : 1) * mods.energyGainMult;
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
 }
 
@@ -1514,10 +1727,11 @@ function addSynergy(state: GameState, baseAmount: number): void {
   if (state.duoUlt.active) return;
   const p = state.player;
   const mods = computeUpgradeMods(state.upgrades);
-  const syncMult = state.companion.active && !p.roster[state.companion.catId].fainted
+  const syncMult = isTandemSynergyActive(state)
     ? computeCompanionSyncMods(state.companion.syncStacks).synergyGainMult
     : 1;
-  const mult = (p.catnipTimer > 0 ? 1.25 : 1) * mods.synergyGainMult * syncMult;
+  const anyCatnip = p.catnipTimer > 0 || (state.coop.active && (state.p2?.catnipTimer ?? 0) > 0);
+  const mult = (anyCatnip ? 1.25 : 1) * mods.synergyGainMult * syncMult;
   p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
@@ -2095,9 +2309,8 @@ function damageEnemy(
   let tandemTriggered = false;
   let tandemBonus = 0;
 
-  // 双猫「默契连携」：AI 伙伴在场时，交替命中同一敌人触发额外追击与默契叠层
-  const partnerFainted = state.player.roster[state.companion.catId].fainted;
-  if (allowElemental && state.companion.active && !partnerFainted && !sharedDuo) {
+  // 双猫「默契连携」：AI 伙伴在场或双人合作双方存活时，交替命中同一敌人触发额外追击与默契叠层
+  if (allowElemental && isTandemSynergyActive(state) && !sharedDuo) {
     const prevMark = enemy.tandemMarkCat;
     const prevTimer = enemy.tandemMarkTimer ?? 0;
     const prevCd = enemy.tandemCooldown ?? 0;
@@ -2166,7 +2379,7 @@ function damageEnemy(
     addSynergy(state, cmdDef.synergyPerHit);
     emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 0.52 : 0.36);
   } else {
-    addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
+    addEnergy(state, hitCat, isHeavy ? 8 : 4.5);
     addSynergy(state, isHeavy || isCrit ? 5.5 : 2.8);
     emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 1.0 : 0.78);
   }
@@ -2396,16 +2609,18 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     40,
     132,
   );
-  // 若玩家贴身则温柔震退并给足反应机会，闪避期间仍可触发完美闪避
-  const p = state.player;
-  if (circlesOverlap(p.x, p.y, p.radius, boss.x, boss.y, 68)) {
-    if (!tryTriggerPerfectDodge(state, boss.x, boss.y)) {
-      const ang = Math.atan2(p.y - boss.y, p.x - boss.x);
-      p.vx += Math.cos(ang) * 165;
-      p.vy += Math.sin(ang) * 165;
+  // 若任意存活猫咪贴身则温柔震退并给足反应机会，闪避期间仍可触发完美闪避
+  for (const f of getActiveFighters(state)) {
+    if (circlesOverlap(f.x, f.y, f.radius, boss.x, boss.y, 68)) {
+      if (!tryTriggerPerfectDodge(state, boss.x, boss.y, f)) {
+        const ang = Math.atan2(f.y - boss.y, f.x - boss.x);
+        f.vx += Math.cos(ang) * 165;
+        f.vy += Math.sin(ang) * 165;
+      }
     }
   }
-  const baseAng = Math.atan2(p.y - boss.y, p.x - boss.x);
+  const nearestP = getNearestLivingFighter(state, boss.x, boss.y);
+  const baseAng = Math.atan2(nearestP.y - boss.y, nearestP.x - boss.x);
   const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, getEffectiveStatsWave(state)).orbDamage + 1);
   if (isGolem) {
     spawnBossStaticRing(state, boss.x, boss.y, 8, baseAng, 92, orbDmg);
@@ -2449,7 +2664,10 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
 
   const isGolem = kind === 'boss_vacuum_golem';
   const isHound = kind === 'boss_mecha_hound';
-  const maxHp = waveStats.maxHp;
+  const maxHp =
+    state.coop.active && !state.training.active
+      ? Math.round(waveStats.maxHp * COOP_ENEMY_HP_MULT)
+      : waveStats.maxHp;
   const enemy: Enemy = {
     id: state.nextEntityId++,
     kind,
@@ -2584,9 +2802,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   return enemy;
 }
 
-/** 发起玩家三段连招的下一段 */
-function beginComboAttack(state: GameState): void {
-  const p = state.player;
+/** 发起指定角色三段连招的下一段 */
+function beginComboAttack(state: GameState, actor: PlayerState = state.player): void {
+  const p = actor;
   const cfg = CAT_CONFIGS[p.activeCat];
   const nextStep: 1 | 2 | 3 =
     p.comboWindowTimer > 0 && p.comboStep > 0 && p.comboStep < 3
@@ -2610,8 +2828,8 @@ function beginComboAttack(state: GameState): void {
 }
 
 /** 触发当前段位的近战爪痕或法战毛球弹 */
-function executeAttackHit(state: GameState): void {
-  const p = state.player;
+function executeAttackHit(state: GameState, actor: PlayerState = state.player): void {
+  const p = actor;
   const cfg = CAT_CONFIGS[p.activeCat];
   const stepIdx = Math.max(0, p.comboStep - 1) as 0 | 1 | 2;
   const baseDmg = cfg.comboDamage[stepIdx] * (p.catnipTimer > 0 ? 1.25 : 1);
@@ -2667,6 +2885,9 @@ function executeAttackHit(state: GameState): void {
           Math.sin(angle) * kb,
           isKick ? 0.36 : 0.16,
           isKick,
+          true,
+          true,
+          p.activeCat,
         );
         hitAny = true;
       }
@@ -2693,6 +2914,7 @@ function executeAttackHit(state: GameState): void {
       isKick,
       isKick ? '重踢' : undefined,
       isKick ? 'combo3' : undefined,
+      p.activeCat,
     );
     if (hitDummy) {
       state.hitstopTimer = Math.max(state.hitstopTimer, isKick ? 0.06 : 0.028);
@@ -2727,6 +2949,9 @@ function executeAttackHit(state: GameState): void {
           Math.sin(angle) * 70,
           0.12,
           false,
+          true,
+          true,
+          'chuyi',
         );
       }
     }
@@ -2741,15 +2966,16 @@ function executeAttackHit(state: GameState): void {
       false,
       isStarball ? '星爪' : undefined,
       isStarball ? 'combo3' : undefined,
+      'chuyi',
     );
 
     if (p.comboStep === 1) {
-      spawnProjectile(state, 'chuyi', 'spark', angle, 215, baseDmg, 62, 0.72, 1, 5);
+      spawnProjectile(state, 'chuyi', 'spark', angle, 215, baseDmg, 62, 0.72, 1, 5, { x: p.x, y: p.y });
     } else if (p.comboStep === 2) {
-      spawnProjectile(state, 'chuyi', 'spark', angle - 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5);
-      spawnProjectile(state, 'chuyi', 'spark', angle + 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5);
+      spawnProjectile(state, 'chuyi', 'spark', angle - 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5, { x: p.x, y: p.y });
+      spawnProjectile(state, 'chuyi', 'spark', angle + 0.14, 215, baseDmg * 0.85, 58, 0.72, 1, 5, { x: p.x, y: p.y });
     } else {
-      spawnProjectile(state, 'chuyi', 'starball', angle, 200, baseDmg, 145, 0.95, 3, 9);
+      spawnProjectile(state, 'chuyi', 'starball', angle, 200, baseDmg, 145, 0.95, 3, 9, { x: p.x, y: p.y });
       addShake(state, 2.2, 0.1);
     }
   }
@@ -2804,8 +3030,13 @@ function resetChargeState(p: PlayerState): void {
 }
 
 /** 释放角色专属蓄力重击（一阶/二阶，或完美闪避瞬发反击重击） */
-function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: boolean): void {
-  const p = state.player;
+function beginChargeAttackRelease(
+  state: GameState,
+  tier: 1 | 2,
+  isCounter: boolean,
+  actor: PlayerState = state.player,
+): void {
+  const p = actor;
   const haste = (p.catnipTimer > 0 ? 0.8 : 1.0) * computeUpgradeMods(state.upgrades).attackDurationMult;
   resetChargeState(p);
   if (isCounter) {
@@ -2844,8 +3075,8 @@ function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: bool
 }
 
 /** 触发蓄力重击命中帧 */
-function executeChargeAttackHit(state: GameState): void {
-  const p = state.player;
+function executeChargeAttackHit(state: GameState, actor: PlayerState = state.player): void {
+  const p = actor;
   const tier = p.chargeAttackTier === 2 ? 2 : 1;
   const isMax = tier === 2;
   const catnipMult = p.catnipTimer > 0 ? 1.25 : 1.0;
@@ -2878,7 +3109,7 @@ function executeChargeAttackHit(state: GameState): void {
     let hitAny = false;
     for (const enemy of state.enemies) {
       if (isCircleInArc(p.x, p.y, angle, range, spread, enemy.x, enemy.y, enemy.radius)) {
-        damageEnemy(state, enemy, dmg, Math.cos(angle) * kb, Math.sin(angle) * kb, isMax ? 0.56 : 0.42, true);
+        damageEnemy(state, enemy, dmg, Math.cos(angle) * kb, Math.sin(angle) * kb, isMax ? 0.56 : 0.42, true, true, true, 'haru');
         hitAny = true;
       }
     }
@@ -2906,6 +3137,7 @@ function executeChargeAttackHit(state: GameState): void {
       true,
       p.chargeAttackCounter ? '反击' : isMax ? '二阶蓄力' : '一阶蓄力',
       isMax ? 'charge2' : undefined,
+      'haru',
     );
     if (hitDummyCharge) {
       state.hitstopTimer = Math.max(state.hitstopTimer, isMax ? 0.08 : 0.05);
@@ -2941,6 +3173,7 @@ function executeChargeAttackHit(state: GameState): void {
       1.08,
       isMax ? 8 : 5,
       isMax ? 14 : 12,
+      { x: p.x, y: p.y },
     );
     if (isMax && state.training.active) {
       recordDojoDrill(state, 'charge2');
@@ -2948,16 +3181,21 @@ function executeChargeAttackHit(state: GameState): void {
     if (isMax) {
       // 二阶满蓄力追加两翼伴星毛球弹
       const wingDmg = CHARGE_BASE_DAMAGE.chuyi.tier2Wing * catnipMult * counterMult;
-      spawnProjectile(state, 'chuyi', 'starball', angle - 0.26, 228, wingDmg, 120, 0.9, 3, 8);
-      spawnProjectile(state, 'chuyi', 'starball', angle + 0.26, 228, wingDmg, 120, 0.9, 3, 8);
+      spawnProjectile(state, 'chuyi', 'starball', angle - 0.26, 228, wingDmg, 120, 0.9, 3, 8, { x: p.x, y: p.y });
+      spawnProjectile(state, 'chuyi', 'starball', angle + 0.26, 228, wingDmg, 120, 0.9, 3, 8, { x: p.x, y: p.y });
     }
     addSynergy(state, isMax ? 6 : 3);
   }
 }
 
 /** 判定并触发「完美闪避子弹时间」 */
-function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: number): boolean {
-  const p = state.player;
+function tryTriggerPerfectDodge(
+  state: GameState,
+  threatX: number,
+  threatY: number,
+  actor: PlayerState = state.player,
+): boolean {
+  const p = actor;
   if (state.phase !== 'playing' || p.dodgeTimer <= 0 || p.perfectDodgeUsed) return false;
   const cfg = CAT_CONFIGS[p.activeCat];
   const mods = computeUpgradeMods(state.upgrades);
@@ -3017,9 +3255,9 @@ function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: numb
   return true;
 }
 
-/** 释放当前出战猫咪的专属大招（Q） */
-function castUltimate(state: GameState): void {
-  const p = state.player;
+/** 释放指定猫咪的专属大招（Q / ;） */
+function castUltimate(state: GameState, actor: PlayerState = state.player): void {
+  const p = actor;
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
   if (vital.energy < vital.maxEnergy || p.ultTimer > 0) return;
@@ -3048,8 +3286,8 @@ function castUltimate(state: GameState): void {
 }
 
 /** 更新大招演出与多段判定 */
-function updateUltimate(state: GameState, dt: number): void {
-  const p = state.player;
+function updateUltimate(state: GameState, dt: number, actor: PlayerState = state.player): void {
+  const p = actor;
   p.ultTimer -= dt;
   const elapsed = CAT_CONFIGS[p.activeCat].ultDuration - p.ultTimer;
 
@@ -3079,7 +3317,7 @@ function updateUltimate(state: GameState, dt: number): void {
         const d = Math.hypot(enemy.x - p.x, enemy.y - p.y);
         if (d <= 76 + enemy.radius) {
           const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
-          damageEnemy(state, enemy, ULT_BASE_DAMAGE.haruSlam, Math.cos(ang) * 260, Math.sin(ang) * 260, 0.58, true);
+          damageEnemy(state, enemy, ULT_BASE_DAMAGE.haruSlam, Math.cos(ang) * 260, Math.sin(ang) * 260, 0.58, true, true, true, 'haru');
         }
       }
       for (const obs of state.obstacles) {
@@ -3087,7 +3325,7 @@ function updateUltimate(state: GameState, dt: number): void {
           damageObstacle(state, obs, 40);
         }
       }
-      hitTrainingDummiesInRadius(state, p.x, p.y, 76, ULT_BASE_DAMAGE.haruSlam, true, '大招重拍');
+      hitTrainingDummiesInRadius(state, p.x, p.y, 76, ULT_BASE_DAMAGE.haruSlam, true, '大招重拍', undefined, 'haru');
     }
   } else {
     // Chuyi：大张嘴三连发扇形金色狮吼声波
@@ -3125,6 +3363,7 @@ function updateUltimate(state: GameState, dt: number): void {
           0.56,
           8,
           14,
+          { x: p.x, y: p.y },
         );
       }
     }
@@ -3136,39 +3375,94 @@ function updateUltimate(state: GameState, dt: number): void {
 }
 
 /**
- * 释放双猫合体连携技（F）：
- * - 双猫均存活时触发全屏演出「银霜狮吼交响！」（Haru 重砸 + Chuyi 五向狮吼 + 八向共鸣爆裂）
- * - 伙伴倒下时触发绝境「羁绊唤醒！」（复活伙伴至 40% 血量并震退周围敌人）
+ * 释放双猫合体连携技（F / /）：
+ * - 单人 / AI 伙伴模式：满协同槽单按直接触发；
+ * - 双人同屏合作模式：双方存活时须在 0.65s 窗口内双按共鸣触发（伤害 ×1.18），若一方倒下则存活方单按直接「羁绊唤醒」
  */
-export function castDuoUlt(state: GameState): boolean {
+export function castDuoUlt(state: GameState, source: 'p1' | 'p2' = 'p1'): boolean {
   const p = state.player;
-  if (state.phase !== 'playing' || state.duoUlt.active || p.synergy < p.maxSynergy) {
+  if (state.phase !== 'playing' || state.duoUlt.active) {
+    return false;
+  }
+  const synergyReady = p.synergy >= p.maxSynergy;
+  const anyFainted = p.roster.haru.fainted || p.roster.chuyi.fainted;
+  let coopResonance = false;
+
+  if (state.coop.active && state.p2) {
+    const res = submitDuoResonancePress(state.coop, source, synergyReady, anyFainted);
+    if (res === 'blocked') return false;
+    if (res === 'waiting_p2' || res === 'waiting_p1') {
+      const origin = source === 'p1' ? state.player : state.p2;
+      emitAudio(state, 'command_switch', 0.9);
+      state.particles.push({
+        kind: 'charge_ring',
+        x: origin.x,
+        y: origin.y + 2,
+        vx: 0,
+        vy: 0,
+        size: 28,
+        color: source === 'p1' ? '#9CEBFF' : '#FFE875',
+        colorAlt: '#FFFFFF',
+        angle: 0,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+      addFloatingText(
+        state,
+        res === 'waiting_p2' ? 'P1✓' : 'P2✓',
+        origin.x,
+        origin.y + 12,
+        '#FFF09E',
+        0.95,
+        0.72,
+      );
+      state.bannerText = res === 'waiting_p2' ? 'P1 已就绪! 请 P2 按 [/] 双按共鸣!' : 'P2 已就绪! 请 P1 按 [F] 双按共鸣!';
+      state.bannerTimer = 0.72;
+      return false;
+    }
+    coopResonance = res === 'triggered';
+  } else if (!synergyReady) {
     return false;
   }
 
   const partnerId = getPartnerCat(p.activeCat);
   const partnerVital = p.roster[partnerId];
-  const reviveMode = partnerVital.fainted;
+  const reviveMode = state.coop.active ? anyFainted : partnerVital.fainted;
+  const downedVital = state.coop.active
+    ? p.roster.haru.fainted
+      ? p.roster.haru
+      : p.roster.chuyi
+    : partnerVital;
+  const downedName = CAT_CONFIGS[downedVital.id].name;
 
-  // 消耗满额协同值，清理当前硬直与动作缓冲
+  // 消耗满额协同值，清理双方硬直与动作缓冲
   p.synergy = 0;
-  p.attackTimer = 0;
-  resetChargeState(p);
-  p.chargeAttackTimer = 0;
-  p.dodgeTimer = 0;
-  p.ultTimer = 0;
-  p.hurtTimer = 0;
-  p.comboStep = 0;
+  clearDuoResonance(state.coop);
+  state.coop.reviveProgress = 0;
+  state.coop.reviveTarget = null;
+  for (const f of state.coop.active && state.p2 ? [state.player, state.p2] : [state.player]) {
+    f.attackTimer = 0;
+    resetChargeState(f);
+    f.chargeAttackTimer = 0;
+    f.dodgeTimer = 0;
+    f.ultTimer = 0;
+    f.hurtTimer = 0;
+    f.comboStep = 0;
+  }
 
   const duration = reviveMode ? 0.92 : 1.22;
   p.invulnTimer = Math.max(p.invulnTimer, duration + 0.32);
+  if (state.p2) state.p2.invulnTimer = Math.max(state.p2.invulnTimer, duration + 0.32);
   state.ultSpotlightTimer = duration + 0.12;
 
-  // 计算双猫同屏对称阵型中心（安全钳制在地板边界内）
-  const cx = clamp(p.x, ARENA_BOUNDS.left + 44, ARENA_BOUNDS.right - 44);
-  const cy = clamp(p.y, ARENA_BOUNDS.top + 22, ARENA_BOUNDS.bottom - 18);
+  // 计算双猫同屏对称阵型中心（双人存活时取双猫中点）
+  const anchorX = state.coop.active && state.p2 ? (p.x + state.p2.x) * 0.5 : p.x;
+  const anchorY = state.coop.active && state.p2 ? (p.y + state.p2.y) * 0.5 : p.y;
+  const cx = clamp(anchorX, ARENA_BOUNDS.left + 44, ARENA_BOUNDS.right - 44);
+  const cy = clamp(anchorY, ARENA_BOUNDS.top + 22, ARENA_BOUNDS.bottom - 18);
   const spread = 28;
-  const facing: 1 | -1 = Math.cos(p.aimAngle) < -0.05 ? -1 : 1;
+  const refAim = source === 'p2' && state.p2 ? state.p2.aimAngle : p.aimAngle;
+  const facing: 1 | -1 = Math.cos(refAim) < -0.05 ? -1 : 1;
 
   const haruX = cx - facing * spread;
   const chuyiX = cx + facing * spread;
@@ -3176,11 +3470,12 @@ export function castDuoUlt(state: GameState): boolean {
   state.duoUlt = {
     active: true,
     reviveMode,
+    coopResonance,
     timer: duration,
     duration,
     centerX: cx,
     centerY: cy,
-    aimAngle: p.aimAngle,
+    aimAngle: refAim,
     haruX,
     haruY: cy,
     haruJump: 0,
@@ -3196,14 +3491,14 @@ export function castDuoUlt(state: GameState): boolean {
   };
 
   if (reviveMode) {
-    partnerVital.fainted = false;
-    partnerVital.hp = Math.max(1, Math.round(partnerVital.maxHp * 0.4));
-    state.bannerText = `羁绊唤醒! ${CAT_CONFIGS[partnerId].name} 归队!`;
+    downedVital.fainted = false;
+    downedVital.hp = Math.max(1, Math.round(downedVital.maxHp * 0.4));
+    state.bannerText = `羁绊唤醒! ${downedName} 归队!`;
     state.bannerTimer = 1.1;
     emitAudio(state, 'duo_revive', 1);
   } else {
-    state.bannerText = '银霜狮吼交响!';
-    state.bannerTimer = 1.2;
+    state.bannerText = coopResonance ? '双人共鸣 · 银霜狮吼交响!' : '银霜狮吼交响!';
+    state.bannerTimer = 1.25;
     emitAudio(state, 'duo_start', 1);
   }
 
@@ -3227,7 +3522,7 @@ function updateDuoUlt(state: GameState, dt: number): void {
   duo.timer -= dt;
   const elapsed = duo.duration - duo.timer;
   const mods = computeUpgradeMods(state.upgrades);
-  const dmgScale = mods.assistDamageMult;
+  const dmgScale = mods.assistDamageMult * (duo.coopResonance ? COOP_DUO_DAMAGE_MULT : 1);
 
   duo.haruAnimTime += dt;
   duo.chuyiAnimTime += dt;
@@ -3452,7 +3747,14 @@ function updateDuoUlt(state: GameState, dt: number): void {
     p.vy = 0;
     p.anim = 'idle';
     resolvePlayerCollisions(state);
-    if (state.companion.active) {
+    if (state.coop.active && state.p2) {
+      state.p2.x = duo.chuyiX;
+      state.p2.y = duo.chuyiY;
+      state.p2.vx = 0;
+      state.p2.vy = 0;
+      state.p2.anim = p.roster.chuyi.fainted ? 'hurt' : 'idle';
+      resolvePlayerCollisions(state, state.p2);
+    } else if (state.companion.active) {
       const c = state.companion;
       c.catId = getPartnerCat(p.activeCat);
       c.x = c.catId === 'haru' ? duo.haruX : duo.chuyiX;
@@ -3471,6 +3773,14 @@ function updateDuoUlt(state: GameState, dt: number): void {
 
 /** 切换出战猫并触发入场援护技（E/Tab 或伙伴濒危自动接力） */
 export function triggerCatSwap(state: GameState, forced = false): boolean {
+  if (state.coop.active) {
+    if (!forced) {
+      state.bannerText = '双人模式各自操控 Haru / Chuyi';
+      state.bannerTimer = 0.85;
+      emitAudio(state, 'select', 0.65);
+    }
+    return false;
+  }
   const p = state.player;
   const partnerId = getPartnerCat(p.activeCat);
   const partnerVital = p.roster[partnerId];
@@ -3583,10 +3893,17 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   return true;
 }
 
-/** 玩家受击处理（优先消耗「静电蓬毛护盾」挡伤并释放静电脉冲） */
-function damagePlayer(state: GameState, damage: number, fromX: number, fromY: number): void {
-  const p = state.player;
+/** 玩家受击处理（优先消耗「静电蓬毛护盾」挡伤并释放静电脉冲；支持双人 P1/P2 独立判伤与倒地） */
+function damagePlayer(
+  state: GameState,
+  damage: number,
+  fromX: number,
+  fromY: number,
+  actor: PlayerState = state.player,
+): void {
+  const p = actor;
   if (p.invulnTimer > 0 || state.phase !== 'playing') return;
+  if (p.roster[p.activeCat].fainted) return;
 
   if (p.shieldCharges > 0) {
     p.shieldCharges -= 1;
@@ -3626,9 +3943,11 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
-  // 护主战术光环：AI 伙伴近身守卫时为主猫提供 12% 减伤庇护
-  const partnerFainted = p.roster[state.companion.catId].fainted;
-  const guardDr = getCompanionGuardPlayerReduction(state.companion, p, partnerFainted);
+  // 护主战术光环：AI 伙伴近身守卫时为主猫提供 12% 减伤庇护（仅非双人 AI 模式下生效）
+  const partnerFainted = state.player.roster[state.companion.catId].fainted;
+  const guardDr = state.coop.active
+    ? 0
+    : getCompanionGuardPlayerReduction(state.companion, p, partnerFainted);
   const finalDamage = guardDr > 0 ? Math.max(1, Math.round(damage * (1 - guardDr))) : damage;
   const prevHp = vital.hp;
   // 训练道场最低保留 1 HP，让玩家能完整体验受击动画/飞毛与护盾，绝不意外判负
@@ -3701,8 +4020,18 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   if (vital.hp <= 0) {
     vital.fainted = true;
-    // 若另一只猫仍健康，自动接力救场
-    if (triggerCatSwap(state, true)) {
+    // 双人合作模式：若队友仍存活则保留倒地待拉起/唤醒态，不自动切猫
+    if (state.coop.active && state.p2) {
+      const otherCat = getPartnerCat(p.activeCat);
+      if (!state.player.roster[otherCat].fainted) {
+        p.vx = 0;
+        p.vy = 0;
+        state.bannerText = `${cfg.name} 力竭! 靠近拉起或单按合体唤醒!`;
+        state.bannerTimer = 1.45;
+        return;
+      }
+    } else if (triggerCatSwap(state, true)) {
+      // 单人模式：若另一只猫仍健康，自动接力救场
       return;
     }
     // 双猫皆倒下，结算并更新本地最高纪录
@@ -3774,7 +4103,7 @@ function updateCompanion(state: GameState, dt: number): void {
   const p = state.player;
   const partnerId = getPartnerCat(p.activeCat);
 
-  if (!c.enabled) {
+  if (!c.enabled || state.coop.active) {
     c.active = false;
     return;
   }
@@ -4079,20 +4408,77 @@ function updateCompanion(state: GameState, dt: number): void {
   }
 }
 
-/** 更新玩家移动、攻击、闪避、大招与切换 */
-function updatePlayer(state: GameState, input: InputState, dt: number): void {
-  const p = state.player;
+/** 推进双人合作辅助状态（双按共鸣窗口计时、倒地贴身拉起、默契层数衰减） */
+function updateCoopSupport(state: GameState, dt: number): void {
+  if (!state.coop.active || !state.p2) return;
+  tickDuoResonance(state.coop, dt);
+
+  const c = state.companion;
+  if (c.syncTimer > 0) {
+    c.syncTimer = Math.max(0, c.syncTimer - dt);
+    if (c.syncTimer <= 0) c.syncStacks = 0;
+  }
+
+  // 若恰好一方倒下且另一方存活，支持贴身 1.5s 读条拉起
+  const haruDown = state.player.roster.haru.fainted;
+  const chuyiDown = state.player.roster.chuyi.fainted;
+  if (haruDown !== chuyiDown) {
+    const downedCat: CatId = haruDown ? 'haru' : 'chuyi';
+    const downedActor = haruDown ? state.player : state.p2;
+    const rescuer = haruDown ? state.p2 : state.player;
+    const dist = Math.hypot(rescuer.x - downedActor.x, rescuer.y - downedActor.y);
+    if (stepCoopProximityRevive(state.coop, downedCat, dist, dt)) {
+      const vital = state.player.roster[downedCat];
+      vital.fainted = false;
+      vital.hp = Math.max(1, Math.round(vital.maxHp * COOP_REVIVE_HP_RATIO));
+      downedActor.invulnTimer = 1.0;
+      downedActor.hurtTimer = 0;
+      downedActor.anim = 'victory';
+      downedActor.animTime = 0;
+      emitAudio(state, 'duo_revive', 0.9);
+      addFloatingText(state, '已拉起!', downedActor.x, downedActor.y - 26, '#9BFFB8', 1.12, 0.9);
+      state.particles.push({
+        kind: 'heart',
+        x: downedActor.x,
+        y: downedActor.y - 32,
+        vx: 0,
+        vy: -20,
+        size: 7,
+        color: '#FF7D9E',
+        colorAlt: '#FFD4DF',
+        angle: 0,
+        life: 0.95,
+        maxLife: 0.95,
+      });
+    }
+  } else {
+    state.coop.reviveTarget = null;
+    state.coop.reviveProgress = 0;
+  }
+}
+
+/** 更新玩家移动、攻击、闪避、大招与切换（支持双人合作 P1/P2 独立驱动） */
+function updatePlayer(
+  state: GameState,
+  input: InputState,
+  dt: number,
+  actor: PlayerState = state.player,
+): void {
+  const p = actor;
+  const isP2 = actor !== state.player;
   const cfg = CAT_CONFIGS[p.activeCat];
   const mods = computeUpgradeMods(state.upgrades);
 
-  // 离场伙伴缓缓回血（叠加双猫默契羁绊）
-  const partnerId = getPartnerCat(p.activeCat);
-  const partnerVital = p.roster[partnerId];
-  if (!partnerVital.fainted && partnerVital.hp < partnerVital.maxHp) {
-    partnerVital.hp = Math.min(
-      partnerVital.maxHp,
-      partnerVital.hp + BENCH_REGEN_PER_SEC * mods.benchRegenMult * dt,
-    );
+  // 单人模式下离场伙伴缓缓回血（叠加双猫默契羁绊）
+  if (!state.coop.active && !isP2) {
+    const partnerId = getPartnerCat(p.activeCat);
+    const partnerVital = p.roster[partnerId];
+    if (!partnerVital.fainted && partnerVital.hp < partnerVital.maxHp) {
+      partnerVital.hp = Math.min(
+        partnerVital.maxHp,
+        partnerVital.hp + BENCH_REGEN_PER_SEC * mods.benchRegenMult * dt,
+      );
+    }
   }
 
   // 计时器递减
@@ -4104,6 +4490,20 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   p.comboWindowTimer = Math.max(0, p.comboWindowTimer - dt);
   p.catnipTimer = Math.max(0, p.catnipTimer - dt);
   p.counterChargeTimer = Math.max(0, p.counterChargeTimer - dt);
+
+  // 双人模式下若当前猫咪力竭倒下，则原地喘息等待队友靠近拉起/合体唤醒或过波自动归队
+  if (state.coop.active && p.roster[p.activeCat].fainted) {
+    p.vx = 0;
+    p.vy = 0;
+    p.attackTimer = 0;
+    p.dodgeTimer = 0;
+    p.ultTimer = 0;
+    resetChargeState(p);
+    p.chargeAttackTimer = 0;
+    p.anim = 'hurt';
+    p.animTime += dt;
+    return;
+  }
 
   if (p.comboWindowTimer <= 0 && p.attackTimer <= 0) {
     p.comboStep = 0;
@@ -4140,30 +4540,30 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   if (Math.cos(p.aimAngle) < -0.05) p.facing = -1;
   else if (Math.cos(p.aimAngle) > 0.05) p.facing = 1;
 
-  // 切换援护（E / Tab）
-  if (input.swapPressed) {
+  // 切换援护（E / Tab，仅单人模式生效）
+  if (input.swapPressed && !isP2) {
     triggerCatSwap(state, false);
   }
 
-  // 释放双猫合体连携技（F）
+  // 释放双猫合体连携技（F / /）
   if (input.duoUltPressed) {
-    castDuoUlt(state);
+    castDuoUlt(state, isP2 ? 'p2' : 'p1');
     if (state.duoUlt.active) return;
   }
 
-  // 释放专属大招（Q）
+  // 释放专属大招（Q / ;）
   if (input.ultPressed) {
-    castUltimate(state);
+    castUltimate(state, p);
   }
 
   if (p.ultTimer > 0) {
     const prevUltAnim = p.animTime;
-    updateUltimate(state, dt);
+    updateUltimate(state, dt, p);
     p.vx *= Math.pow(0.08, dt);
     p.vy *= Math.pow(0.08, dt);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    resolvePlayerCollisions(state);
+    resolvePlayerCollisions(state, p);
     p.anim = 'ult';
     p.animTime += dt;
     // 大招高潮段补出少量专属着色残影强化气势
@@ -4192,7 +4592,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   // 完美闪避后的瞬时满蓄力反击窗口：即使仍在闪避滑步中也能零延迟取消后摇瞬发二阶反击重击
   if (p.counterChargeTimer > 0 && (input.attackPressed || input.chargeHeld)) {
     p.dodgeTimer = 0;
-    beginChargeAttackRelease(state, 2, true);
+    beginChargeAttackRelease(state, 2, true, p);
     return;
   }
 
@@ -4242,6 +4642,8 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
             0.22,
             false,
             true,
+            true,
+            p.activeCat,
           );
           state.particles.push({
             kind: 'static_arc',
@@ -4286,7 +4688,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         facing: p.facing,
       });
     }
-    resolvePlayerCollisions(state);
+    resolvePlayerCollisions(state, p);
     return;
   }
 
@@ -4299,14 +4701,14 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
     if (!p.chargeAttackHitDone && progress >= 0.3) {
       p.chargeAttackHitDone = true;
-      executeChargeAttackHit(state);
+      executeChargeAttackHit(state, p);
     }
     const damp = Math.pow(0.06, dt);
     p.vx *= damp;
     p.vy *= damp;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    resolvePlayerCollisions(state);
+    resolvePlayerCollisions(state, p);
     p.anim = 'charge';
     p.animTime += dt;
     // 冲刺爆发阶段均匀喷吐高密度着色残影拖尾（反击重击呈现青金双色交替流光）
@@ -4427,7 +4829,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       });
     }
     // 蓄力期间缓慢微调走位（叠加默契层数移速鼓舞）
-    const syncSpdMult = state.companion.active && !p.roster[state.companion.catId].fainted
+    const syncSpdMult = isTandemSynergyActive(state)
       ? computeCompanionSyncMods(state.companion.syncStacks).playerSpeedMult
       : 1;
     const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult * syncSpdMult;
@@ -4436,10 +4838,10 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.vy += (my * cfg.moveSpeed * speedBoost * 0.48 - p.vy) * accel;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    resolvePlayerCollisions(state);
+    resolvePlayerCollisions(state, p);
     // 蓄满超时自动释放防止按死卡住
     if (p.chargeTimer >= CHARGE_AUTO_RELEASE_TIME) {
-      beginChargeAttackRelease(state, 2, false);
+      beginChargeAttackRelease(state, 2, false, p);
       return;
     }
     p.anim = 'charge';
@@ -4450,11 +4852,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     const heldTime = p.chargeTimer;
     resetChargeState(p);
     if (heldTime >= CHARGE_MAX_TIME) {
-      beginChargeAttackRelease(state, 2, false);
+      beginChargeAttackRelease(state, 2, false, p);
     } else if (heldTime >= CHARGE_TIER1_TIME) {
-      beginChargeAttackRelease(state, 1, false);
+      beginChargeAttackRelease(state, 1, false, p);
     } else {
-      beginComboAttack(state);
+      beginComboAttack(state, p);
     }
     return;
   }
@@ -4462,14 +4864,14 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   // 攻击输入缓冲
   if (input.attackPressed || (input.attackHeld && p.attackTimer <= 0.03)) {
     if (p.attackTimer <= 0) {
-      beginComboAttack(state);
+      beginComboAttack(state, p);
     } else if (p.attackTimer < p.attackDuration * 0.6) {
       p.attackBuffered = true;
     }
   }
 
   // 正常移动速度计算（叠加猫薄荷狂暴词条与默契连携移速鼓舞）
-  const syncSpdMult = state.companion.active && !p.roster[state.companion.catId].fainted
+  const syncSpdMult = isTandemSynergyActive(state)
     ? computeCompanionSyncMods(state.companion.syncStacks).playerSpeedMult
     : 1;
   const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult * syncSpdMult;
@@ -4481,7 +4883,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   p.vy += (targetVy - p.vy) * accel;
   p.x += p.vx * dt;
   p.y += p.vy * dt;
-  resolvePlayerCollisions(state);
+  resolvePlayerCollisions(state, p);
 
   // 更新攻击状态
   if (p.attackTimer > 0) {
@@ -4489,12 +4891,12 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     const progress = 1 - p.attackTimer / p.attackDuration;
     if (!p.attackHitDone && progress >= 0.34) {
       p.attackHitDone = true;
-      executeAttackHit(state);
+      executeAttackHit(state, p);
     }
     if (p.attackTimer <= 0) {
       p.attackTimer = 0;
       if (p.attackBuffered || input.attackHeld) {
-        beginComboAttack(state);
+        beginComboAttack(state, p);
       }
     }
   }
@@ -4540,8 +4942,8 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
 }
 
 /** 玩家与墙体、障碍物碰撞修正（闪避撞击可推倒书房小书堆/撞裂阳台花盆，跑动蹭碰会轻晃书堆） */
-function resolvePlayerCollisions(state: GameState): void {
-  const p = state.player;
+function resolvePlayerCollisions(state: GameState, actor: PlayerState = state.player): void {
+  const p = actor;
   let brokeAny = false;
   for (const obs of state.obstacles) {
     const push = resolveCircleObstacle(p.x, p.y, p.radius, obs);
@@ -4593,9 +4995,10 @@ export const GOLEM_STRIKE_RADIUS = 28;
 export const HOUND_CHAIN_LENGTH = 152;
 export const HOUND_LEAP_RADIUS = 50;
 
-/** 生成雷霆魔像的落雷阵目标坐标（首枚锁住玩家当前落点，其余均匀散布） */
+/** 生成雷霆魔像的落雷阵目标坐标（首枚锁住随机存活猫咪落点，其余均匀散布） */
 function buildGolemStrikeTargets(state: GameState, count: number): BossStrikeTarget[] {
-  const p = state.player;
+  const fighters = getActiveFighters(state);
+  const p = fighters[Math.floor(nextRand(state) * fighters.length)] ?? state.player;
   const targets: BossStrikeTarget[] = [
     {
       x: clamp(p.x, ARENA_BOUNDS.left + 28, ARENA_BOUNDS.right - 28),
@@ -4637,7 +5040,6 @@ function updateVacuumGolemBoss(
   nx: number,
   ny: number,
 ): void {
-  const p = state.player;
   const p2 = e.bossPhase === 2;
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
@@ -4690,10 +5092,14 @@ function updateVacuumGolemBoss(
           maxLife: 0.32,
         });
         spawnBurst(state, 'spark', t.x, t.y - 4, 8, '#8CF2FF', '#FFF5B8', 28, 92);
-        if (!playerHit && circlesOverlap(p.x, p.y, p.radius, t.x, t.y, t.radius)) {
-          if (!tryTriggerPerfectDodge(state, t.x, t.y)) {
-            damagePlayer(state, e.damage + (p2 ? 2 : 0), t.x, t.y);
-            playerHit = true;
+        if (!playerHit) {
+          for (const f of getActiveFighters(state)) {
+            if (circlesOverlap(f.x, f.y, f.radius, t.x, t.y, t.radius)) {
+              if (!tryTriggerPerfectDodge(state, t.x, t.y, f)) {
+                damagePlayer(state, e.damage + (p2 ? 2 : 0), t.x, t.y, f);
+                playerHit = f === state.player;
+              }
+            }
           }
         }
         for (const obs of state.obstacles) {
@@ -4723,18 +5129,22 @@ function updateVacuumGolemBoss(
     e.vy *= Math.pow(0.05, dt);
 
     if (e.bossPattern === 'suction') {
-      // 持续负压吸尘：温和牵引玩家与毛线球靠近中心（可跑动抗衡或闪避脱离）
-      const dist = Math.hypot(dx, dy);
-      if (dist > 16 && dist <= GOLEM_SUCTION_RADIUS) {
-        const strength = (1 - dist / GOLEM_SUCTION_RADIUS) * (p2 ? 142 : 112);
-        const pullX = (-dx / dist) * strength;
-        const pullY = (-dy / dist) * strength;
-        if (p.dodgeTimer <= 0 && p.ultTimer <= 0) {
-          p.x += pullX * dt;
-          p.y += pullY * dt;
-          resolvePlayerCollisions(state);
-        } else if (dist <= 78) {
-          tryTriggerPerfectDodge(state, e.x, e.y);
+      // 持续负压吸尘：温和牵引全部存活猫咪与毛线球靠近中心（可跑动抗衡或闪避脱离）
+      for (const f of getActiveFighters(state)) {
+        const fdx = f.x - e.x;
+        const fdy = f.y - e.y;
+        const fdist = Math.hypot(fdx, fdy);
+        if (fdist > 16 && fdist <= GOLEM_SUCTION_RADIUS) {
+          const strength = (1 - fdist / GOLEM_SUCTION_RADIUS) * (p2 ? 142 : 112);
+          const pullX = (-fdx / fdist) * strength;
+          const pullY = (-fdy / fdist) * strength;
+          if (f.dodgeTimer <= 0 && f.ultTimer <= 0) {
+            f.x += pullX * dt;
+            f.y += pullY * dt;
+            resolvePlayerCollisions(state, f);
+          } else if (fdist <= 78) {
+            tryTriggerPerfectDodge(state, e.x, e.y, f);
+          }
         }
       }
       // 牵引客厅小绿毛线球制造有趣互动
@@ -4764,9 +5174,11 @@ function updateVacuumGolemBoss(
           life: 0.36,
           maxLife: 0.36,
         });
-        if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, 56)) {
-          if (!tryTriggerPerfectDodge(state, e.x, e.y)) {
-            damagePlayer(state, Math.max(10, e.damage - 2), e.x, e.y);
+        for (const f of getActiveFighters(state)) {
+          if (circlesOverlap(f.x, f.y, f.radius, e.x, e.y, 56)) {
+            if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+              damagePlayer(state, Math.max(10, e.damage - 2), e.x, e.y, f);
+            }
           }
         }
         e.behavior = 'recover';
@@ -4853,7 +5265,7 @@ function updateMechaHoundBoss(
   nx: number,
   ny: number,
 ): void {
-  const p = state.player;
+  const p = getNearestLivingFighter(state, e.x, e.y);
   const p2 = e.bossPhase === 2;
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
@@ -4928,9 +5340,11 @@ function updateMechaHoundBoss(
           maxLife: 0.44,
         });
         spawnBurst(state, 'dust', e.x, e.y + 4, 14, '#E4D8C8', '#C85A56', 36, 108);
-        if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, e.bossSlamRadius)) {
-          if (!tryTriggerPerfectDodge(state, e.x, e.y)) {
-            damagePlayer(state, e.damage + (p2 ? 3 : 0), e.x, e.y);
+        for (const f of getActiveFighters(state)) {
+          if (circlesOverlap(f.x, f.y, f.radius, e.x, e.y, e.bossSlamRadius)) {
+            if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+              damagePlayer(state, e.damage + (p2 ? 3 : 0), e.x, e.y, f);
+            }
           }
         }
         for (const obs of state.obstacles) {
@@ -4939,12 +5353,13 @@ function updateMechaHoundBoss(
           }
         }
         const orbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        const aimTarget = getNearestLivingFighter(state, e.x, e.y);
         spawnBossPlasmaRing(
           state,
           e.x,
           e.y,
           p2 ? 8 : 6,
-          Math.atan2(p.y - e.y, p.x - e.x),
+          Math.atan2(aimTarget.y - e.y, aimTarget.x - e.x),
           p2 ? 102 : 88,
           orbDmg,
         );
@@ -4961,12 +5376,14 @@ function updateMechaHoundBoss(
 
     if (e.bossPattern === 'chain_lunge') {
       // 精钢锁链线段判定（起点锚定在起跳点，闪避穿越锁链可触发完美闪避）
-      const distToChain = pointToSegmentDist(p.x, p.y - 4, e.bossChainEndX, e.bossChainEndY, e.x, e.y - 6);
-      if (distToChain <= p.radius + 9 && p.dodgeTimer > 0) {
-        tryTriggerPerfectDodge(state, (e.bossChainEndX + e.x) * 0.5, (e.bossChainEndY + e.y) * 0.5);
-      } else if (e.bossLaserHitCd <= 0 && p.invulnTimer <= 0 && distToChain <= p.radius + 4) {
-        damagePlayer(state, Math.max(10, e.damage - 3), e.bossChainEndX, e.bossChainEndY);
-        e.bossLaserHitCd = 0.48;
+      for (const f of getActiveFighters(state)) {
+        const distToChain = pointToSegmentDist(f.x, f.y - 4, e.bossChainEndX, e.bossChainEndY, e.x, e.y - 6);
+        if (distToChain <= f.radius + 9 && f.dodgeTimer > 0) {
+          tryTriggerPerfectDodge(state, (e.bossChainEndX + e.x) * 0.5, (e.bossChainEndY + e.y) * 0.5, f);
+        } else if (e.bossLaserHitCd <= 0 && f.invulnTimer <= 0 && distToChain <= f.radius + 4) {
+          damagePlayer(state, Math.max(10, e.damage - 3), e.bossChainEndX, e.bossChainEndY, f);
+          e.bossLaserHitCd = 0.48;
+        }
       }
 
       if (e.behaviorTimer <= 0) {
@@ -5115,7 +5532,7 @@ function updateBossEnemy(
     updateMechaHoundBoss(state, e, dt, dx, dy, nx, ny);
     return;
   }
-  const p = state.player;
+  const p = getNearestLivingFighter(state, e.x, e.y);
   const p2 = e.bossPhase === 2;
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
@@ -5172,9 +5589,11 @@ function updateBossEnemy(
           maxLife: 0.44,
         });
         spawnBurst(state, 'dust', e.x, e.y + 4, 12, '#DFD7C8', '#FF8B2E', 32, 98);
-        if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, e.bossSlamRadius)) {
-          if (!tryTriggerPerfectDodge(state, e.x, e.y)) {
-            damagePlayer(state, e.damage + (p2 ? 3 : 0), e.x, e.y);
+        for (const f of getActiveFighters(state)) {
+          if (circlesOverlap(f.x, f.y, f.radius, e.x, e.y, e.bossSlamRadius)) {
+            if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+              damagePlayer(state, e.damage + (p2 ? 3 : 0), e.x, e.y, f);
+            }
           }
         }
         // 砸碎落点附近可破坏纸箱
@@ -5184,12 +5603,13 @@ function updateBossEnemy(
           }
         }
         const slamOrbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        const slamTarget = getNearestLivingFighter(state, e.x, e.y);
         spawnBossPlasmaRing(
           state,
           e.x,
           e.y,
           p2 ? 8 : 6,
-          Math.atan2(p.y - e.y, p.x - e.x),
+          Math.atan2(slamTarget.y - e.y, slamTarget.x - e.x),
           p2 ? 96 : 82,
           slamOrbDmg,
         );
@@ -5224,12 +5644,14 @@ function updateBossEnemy(
         const ay = e.y - 8;
         const bx = ax + Math.cos(ang) * BOSS_LASER_LENGTH;
         const by = ay + Math.sin(ang) * BOSS_LASER_LENGTH;
-        const distToBeam = pointToSegmentDist(p.x, p.y - 4, ax, ay, bx, by);
-        if (distToBeam <= p.radius + 9 && p.dodgeTimer > 0) {
-          tryTriggerPerfectDodge(state, (ax + bx) * 0.5, (ay + by) * 0.5);
-        } else if (e.bossLaserHitCd <= 0 && p.invulnTimer <= 0 && distToBeam <= p.radius + 5.5) {
-          damagePlayer(state, Math.max(10, e.damage - 3), e.x, e.y);
-          e.bossLaserHitCd = 0.42;
+        for (const f of getActiveFighters(state)) {
+          const distToBeam = pointToSegmentDist(f.x, f.y - 4, ax, ay, bx, by);
+          if (distToBeam <= f.radius + 9 && f.dodgeTimer > 0) {
+            tryTriggerPerfectDodge(state, (ax + bx) * 0.5, (ay + by) * 0.5, f);
+          } else if (e.bossLaserHitCd <= 0 && f.invulnTimer <= 0 && distToBeam <= f.radius + 5.5) {
+            damagePlayer(state, Math.max(10, e.damage - 3), e.x, e.y, f);
+            e.bossLaserHitCd = 0.42;
+          }
         }
       }
       if (e.behaviorTimer <= 0) {
@@ -5334,8 +5756,9 @@ function updateEnemies(state: GameState, dt: number): void {
       }
     }
 
-    const dx = p.x - e.x;
-    const dy = p.y - e.y;
+    const targetF = getNearestLivingFighter(state, e.x, e.y);
+    const dx = targetF.x - e.x;
+    const dy = targetF.y - e.y;
     const d = Math.hypot(dx, dy) || 1;
     const nx = dx / d;
     const ny = dy / d;
@@ -5373,9 +5796,11 @@ function updateEnemies(state: GameState, dt: number): void {
             life: 0.36,
             maxLife: 0.36,
           });
-          if (circlesOverlap(p.x, p.y, p.radius, e.x, e.y, 46)) {
-            if (!tryTriggerPerfectDodge(state, e.x, e.y)) {
-              damagePlayer(state, e.damage, e.x, e.y);
+          for (const f of getActiveFighters(state)) {
+            if (circlesOverlap(f.x, f.y, f.radius, e.x, e.y, 46)) {
+              if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+                damagePlayer(state, e.damage, e.x, e.y, f);
+              }
             }
           }
           const baseAng = Math.atan2(dy, dx);
@@ -5583,24 +6008,25 @@ function updateEnemies(state: GameState, dt: number): void {
       );
     }
 
-    // 冲刺敌方擦身而过也支持触发完美闪避子弹时间
-    if (
-      p.dodgeTimer > 0 &&
-      e.behavior === 'dash' &&
-      circlesOverlap(p.x, p.y, p.radius + 9, e.x, e.y, e.radius + 2)
-    ) {
-      tryTriggerPerfectDodge(state, e.x, e.y);
-    }
+    // 冲刺敌方擦身而过 & 接触伤害（支持双人合作 P1/P2 独立闪避与受击判定）
+    for (const f of getActiveFighters(state)) {
+      if (
+        f.dodgeTimer > 0 &&
+        e.behavior === 'dash' &&
+        circlesOverlap(f.x, f.y, f.radius + 9, e.x, e.y, e.radius + 2)
+      ) {
+        tryTriggerPerfectDodge(state, e.x, e.y, f);
+      }
 
-    // 与玩家接触伤害（闪避期间允许丝滑掠过敌人不卡身位，前段擦身可触发完美闪避）
-    if (circlesOverlap(p.x, p.y, p.radius - 1, e.x, e.y, e.radius - 1)) {
-      if (p.dodgeTimer > 0) {
-        tryTriggerPerfectDodge(state, e.x, e.y);
-      } else {
-        damagePlayer(state, e.damage, e.x, e.y);
-        separateCircles(p, e, 0.35);
-        clampToArena(p);
-        clampToArena(e);
+      if (circlesOverlap(f.x, f.y, f.radius - 1, e.x, e.y, e.radius - 1)) {
+        if (f.dodgeTimer > 0) {
+          tryTriggerPerfectDodge(state, e.x, e.y, f);
+        } else {
+          damagePlayer(state, e.damage, e.x, e.y, f);
+          separateCircles(f, e, 0.35);
+          clampToArena(f);
+          clampToArena(e);
+        }
       }
     }
 
@@ -5776,28 +6202,36 @@ function updateEnemyOrbs(state: GameState, dt: number): void {
     }
     if (blocked) continue;
 
-    // 闪避前段擦过电球可触发完美闪避子弹时间并无伤穿球而过
-    if (p.dodgeTimer > 0 && circlesOverlap(orb.x, orb.y, orb.radius + 7, p.x, p.y - 2, p.radius + 2)) {
-      tryTriggerPerfectDodge(state, orb.x, orb.y);
-      survivors.push(orb);
-      continue;
+    // 闪避前段擦过电球可触发完美闪避子弹时间并无伤穿球而过（兼容双人 P1/P2）
+    let orbConsumed = false;
+    let orbDodged = false;
+    for (const f of getActiveFighters(state)) {
+      if (f.dodgeTimer > 0 && circlesOverlap(orb.x, orb.y, orb.radius + 7, f.x, f.y - 2, f.radius + 2)) {
+        tryTriggerPerfectDodge(state, orb.x, orb.y, f);
+        orbDodged = true;
+        continue;
+      }
+      if (f.invulnTimer <= 0 && circlesOverlap(orb.x, orb.y, orb.radius, f.x, f.y - 2, f.radius - 1)) {
+        damagePlayer(state, orb.damage, orb.x, orb.y, f);
+        const isPlasma = orb.kind === 'plasma_orb';
+        spawnBurst(
+          state,
+          'spark',
+          orb.x,
+          orb.y,
+          6,
+          isPlasma ? '#FF5A4E' : '#6CE5FF',
+          isPlasma ? '#FFE58F' : '#FFF275',
+          22,
+          74,
+        );
+        orbConsumed = true;
+        break;
+      }
     }
-
-    // 仅在玩家未处于无敌帧时判定受击，保证闪避可干脆穿越电球/尘球
-    if (p.invulnTimer <= 0 && circlesOverlap(orb.x, orb.y, orb.radius, p.x, p.y - 2, p.radius - 1)) {
-      damagePlayer(state, orb.damage, orb.x, orb.y);
-      const isPlasma = orb.kind === 'plasma_orb';
-      spawnBurst(
-        state,
-        'spark',
-        orb.x,
-        orb.y,
-        6,
-        isPlasma ? '#FF5A4E' : '#6CE5FF',
-        isPlasma ? '#FFE58F' : '#FFF275',
-        22,
-        74,
-      );
+    if (orbConsumed) continue;
+    if (orbDodged) {
+      survivors.push(orb);
       continue;
     }
 
@@ -5831,10 +6265,8 @@ function updateEnemyOrbs(state: GameState, dt: number): void {
   state.enemyOrbs = survivors;
 }
 
-/** 更新掉落道具吸附与拾取 */
+/** 更新掉落道具吸附与拾取（双人模式下任意存活猫咪均可拾取并惠及队友） */
 function updatePickups(state: GameState, dt: number): void {
-  const p = state.player;
-  const vital = p.roster[p.activeCat];
   const mods = computeUpgradeMods(state.upgrades);
   const alive = [];
 
@@ -5843,6 +6275,8 @@ function updatePickups(state: GameState, dt: number): void {
     item.bobPhase += dt * 4.5;
     if (item.life <= 0) continue;
 
+    const p = getNearestLivingFighter(state, item.x, item.y);
+    const vital = p.roster[p.activeCat];
     const dx = p.x - item.x;
     const dy = p.y - item.y;
     const d = Math.hypot(dx, dy);
@@ -5858,8 +6292,8 @@ function updatePickups(state: GameState, dt: number): void {
       if (item.kind === 'fish') {
         const heal = Math.round(16 * mods.healMult);
         vital.hp = Math.min(vital.maxHp, vital.hp + heal);
-        if (state.companion.active) {
-          const partnerVital = p.roster[state.companion.catId];
+        if (state.companion.active || state.coop.active) {
+          const partnerVital = p.roster[getPartnerCat(p.activeCat)];
           if (!partnerVital.fainted) {
             partnerVital.hp = Math.min(partnerVital.maxHp, partnerVital.hp + Math.round(heal * 0.35));
           }
@@ -6034,21 +6468,26 @@ function updateDecorBall(state: GameState, dt: number): void {
     b.y = p.y + ny * minP;
   }
 
-  // AI 伙伴猫经过时也会开心轻踢毛线球
-  if (state.companion.active && !p.roster[state.companion.catId].fainted) {
-    const c = state.companion;
-    const cdx = b.x - c.x;
-    const cdy = b.y - c.y;
+  // 双人 P2 或 AI 伙伴猫经过时也会开心轻踢毛线球
+  const secondCat =
+    state.coop.active && state.p2 && !p.roster[state.p2.activeCat].fainted
+      ? state.p2
+      : state.companion.active && !p.roster[state.companion.catId].fainted
+        ? state.companion
+        : null;
+  if (secondCat) {
+    const cdx = b.x - secondCat.x;
+    const cdy = b.y - secondCat.y;
     const cd = Math.hypot(cdx, cdy);
-    const minC = b.radius + c.radius;
+    const minC = b.radius + secondCat.radius;
     if (cd < minC && cd > 0.01) {
       const nx = cdx / cd;
       const ny = cdy / cd;
-      const kick = Math.max(70, Math.hypot(c.vx, c.vy) * 1.25);
-      b.vx = nx * kick + c.vx * 0.3;
-      b.vy = ny * kick + c.vy * 0.3;
-      b.x = c.x + nx * minC;
-      b.y = c.y + ny * minC;
+      const kick = Math.max(70, Math.hypot(secondCat.vx, secondCat.vy) * 1.25);
+      b.vx = nx * kick + secondCat.vx * 0.3;
+      b.vy = ny * kick + secondCat.vy * 0.3;
+      b.x = secondCat.x + nx * minC;
+      b.y = secondCat.y + ny * minC;
     }
   }
 
@@ -6133,6 +6572,9 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   // 每波自动补满「静电蓬毛护盾」
   const mods = computeUpgradeMods(state.upgrades);
   state.player.shieldCharges = mods.maxShields;
+  if (state.p2) {
+    state.p2.shieldCharges = mods.maxShields;
+  }
 
   // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9
   // 每日挑战从当日预设场景出发，每 5 波按顺序轮换至下一场景
@@ -6216,6 +6658,9 @@ export function chooseUpgrade(state: GameState, upgradeId: UpgradeId): boolean {
     }
   } else if (upgradeId === 'static_fluff') {
     state.player.shieldCharges = Math.max(state.player.shieldCharges, state.upgrades.static_fluff);
+    if (state.p2) {
+      state.p2.shieldCharges = Math.max(state.p2.shieldCharges, state.upgrades.static_fluff);
+    }
   }
 
   const newlyActivated = getActiveSynergies(state.upgrades).filter((s) => !prevSyns.has(s.id));
@@ -6326,7 +6771,20 @@ function updateWaves(state: GameState, dt: number): void {
         addSynergy(state, 20);
       } else {
         vital.hp = Math.min(vital.maxHp, vital.hp + 15);
-        if (state.companion.active) {
+        if (state.coop.active && state.p2) {
+          for (const id of ['haru', 'chuyi'] as const) {
+            const v = state.player.roster[id];
+            if (v.fainted) {
+              v.fainted = false;
+              v.hp = Math.max(1, Math.round(v.maxHp * COOP_WAVE_REVIVE_HP_RATIO));
+            } else if (id !== state.player.activeCat) {
+              v.hp = Math.min(v.maxHp, v.hp + 15);
+            }
+          }
+          clearDuoResonance(state.coop);
+          state.coop.reviveProgress = 0;
+          state.coop.reviveTarget = null;
+        } else if (state.companion.active) {
           const pv = state.player.roster[state.companion.catId];
           if (pv.fainted) {
             pv.fainted = false;
@@ -6384,10 +6842,16 @@ function updateWaves(state: GameState, dt: number): void {
 /**
  * 推进游戏世界一帧（纯函数风格就地更新 state）
  * @param state 游戏状态
- * @param input 本帧输入快照
+ * @param input P1 输入快照
  * @param rawDt 帧间隔（秒），内部钳制到 0.05s 防止切屏爆炸
+ * @param p2Input 可选 P2 输入快照（仅本地双人同屏合作模式下生效）
  */
-export function tickGame(state: GameState, input: InputState, rawDt: number): void {
+export function tickGame(
+  state: GameState,
+  input: InputState,
+  rawDt: number,
+  p2Input?: InputState,
+): void {
   const dt = clamp(rawDt, 0, 0.05);
   state.time += dt;
 
@@ -6405,7 +6869,10 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     }
     const prevAnim = state.player.animTime;
     state.player.animTime += dt;
-    if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
+    if (state.coop.active && state.p2 && !state.player.roster[state.p2.activeCat].fainted) {
+      state.p2.anim = 'victory';
+      state.p2.animTime += dt;
+    } else if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
       state.companion.anim = 'victory';
       state.companion.animTime += dt;
     }
@@ -6430,10 +6897,13 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   }
   if (state.phase === 'paused' || state.phase === 'gameover') {
     if (state.phase === 'gameover' && state.victory) {
-      // 胜利结算画面保留主角与在场 AI 伙伴踩奶撒娇动画循环
+      // 胜利结算画面保留主角与在场 P2 / AI 伙伴踩奶撒娇动画循环
       state.player.anim = 'victory';
       state.player.animTime += dt;
-      if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
+      if (state.coop.active && state.p2 && !state.player.roster[state.p2.activeCat].fainted) {
+        state.p2.anim = 'victory';
+        state.p2.animTime += dt;
+      } else if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
         state.companion.anim = 'victory';
         state.companion.animTime += dt;
       }
@@ -6469,6 +6939,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   // 双猫合体连携演出期间：双猫同步表演，敌人与电球慢动作受控，共鸣波全速飞散
   if (state.duoUlt.active) {
     state.player.invulnTimer = Math.max(state.player.invulnTimer, dt + 0.05);
+    if (state.p2) state.p2.invulnTimer = Math.max(state.p2.invulnTimer, dt + 0.05);
     updateDuoUlt(state, dt);
     updateProjectiles(state, dt);
     updateEnemies(state, dt * 0.25);
@@ -6486,8 +6957,13 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   const enemyDtScale = state.bulletTimeTimer > 0 ? BULLET_TIME_ENEMY_SCALE : 1;
   const effectDtScale = state.bulletTimeTimer > 0 ? 0.62 : 1;
 
-  updatePlayer(state, input, dt);
-  updateCompanion(state, dt);
+  updatePlayer(state, input, dt, state.player);
+  if (state.coop.active && state.p2) {
+    updatePlayer(state, p2Input ?? createEmptyP2Input(), dt, state.p2);
+    updateCoopSupport(state, dt);
+  } else {
+    updateCompanion(state, dt);
+  }
   updateProjectiles(state, dt);
   updateEnemies(state, dt * enemyDtScale);
   updateEnemyOrbs(state, dt * enemyDtScale);

@@ -6,6 +6,7 @@
  */
 
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
+import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
 import {
   BULLET_TIME_DURATION,
@@ -159,6 +160,50 @@ function drawPixelAiBadge(
   ctx.fillRect(ix, ay, 3, 1);
   ctx.fillRect(ix + 1, ay + 1, 1, 3);
   ctx.fillRect(ix, ay + 4, 3, 1);
+}
+
+/** 绘制绝对锐利的 1px 像素点阵「P1 / P2」小徽标（双人同屏合作标识） */
+function drawPixelPlayerBadge(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  topY: number,
+  playerNum: 1 | 2,
+  fgColor: string,
+  bgColor = '#121018',
+  borderColor?: string,
+): void {
+  const bx = Math.round(centerX - 6);
+  const by = Math.round(topY);
+  const bw = 13;
+  const bh = 9;
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(bx, by, bw, bh);
+  if (borderColor) {
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+  }
+  ctx.fillStyle = fgColor;
+  const ay = by + 2;
+  // 字母 P (3×5, 偏移 x+2)
+  const px = bx + 2;
+  ctx.fillRect(px, ay, 1, 5);
+  ctx.fillRect(px, ay, 3, 1);
+  ctx.fillRect(px + 2, ay + 1, 1, 1);
+  ctx.fillRect(px, ay + 2, 3, 1);
+  // 数字 1 / 2 (3×5, 偏移 x+7)
+  const nx = bx + 7;
+  if (playerNum === 1) {
+    ctx.fillRect(nx + 1, ay, 1, 4);
+    ctx.fillRect(nx, ay + 1, 1, 1);
+    ctx.fillRect(nx, ay + 4, 3, 1);
+  } else {
+    ctx.fillRect(nx, ay, 3, 1);
+    ctx.fillRect(nx + 2, ay + 1, 1, 1);
+    ctx.fillRect(nx, ay + 2, 3, 1);
+    ctx.fillRect(nx, ay + 3, 1, 1);
+    ctx.fillRect(nx, ay + 4, 3, 1);
+  }
 }
 
 /** 带清晰深色描边的像素文本绘制 */
@@ -329,7 +374,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.25',
+      versionLabel: 'v0.26',
     });
   }
 
@@ -551,139 +596,216 @@ export class GameRenderer {
           ),
       });
     } else {
-      drawList.push({
-        sortY: state.player.y,
-        draw: () => {
-          const p = state.player;
-          // Haru 震地大招前半段跃起动画偏移
-          let jumpOffset = 0;
-          if (p.ultTimer > 0 && p.activeCat === 'haru') {
-            const elapsed = CAT_CONFIGS.haru.ultDuration - p.ultTimer;
-            if (elapsed < 0.22) {
-              jumpOffset = Math.round(Math.sin((elapsed / 0.22) * Math.PI) * 18);
+      const fighters: { actor: GameState['player']; num: 1 | 2 }[] =
+        state.coop.active && state.p2
+          ? [
+              { actor: state.player, num: 1 },
+              { actor: state.p2, num: 2 },
+            ]
+          : [{ actor: state.player, num: 1 }];
+
+      // 双人模式下的「心意相通」连线与双按共鸣待命连线
+      if (state.coop.active && state.p2) {
+        const p1 = state.player;
+        const p2 = state.p2;
+        const bothAlive = !p1.roster.haru.fainted && !p1.roster.chuyi.fainted;
+        const waitingDuo = state.coop.p1PressTimer > 0 || state.coop.p2PressTimer > 0;
+        const syncInSync = bothAlive && computeCompanionSyncMods(state.companion.syncStacks).inSync;
+        if (bothAlive && (syncInSync || waitingDuo)) {
+          drawList.push({
+            sortY: 0,
+            draw: () => {
+              ctx.save();
+              const pulse = this.accessibility.reduceFlash ? 0.72 : 0.52 + Math.sin(state.time * 10) * 0.25;
+              ctx.strokeStyle = waitingDuo
+                ? `rgba(156, 235, 255, ${pulse})`
+                : `rgba(255, 228, 130, ${pulse})`;
+              ctx.lineWidth = waitingDuo ? 2 : 1;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(Math.round(p1.x), Math.round(p1.y + 3));
+              ctx.lineTo(Math.round(p2.x), Math.round(p2.y + 3));
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            },
+          });
+        }
+      }
+
+      for (const { actor: p, num } of fighters) {
+        const isCoopDowned = state.coop.active && p.roster[p.activeCat].fainted;
+        drawList.push({
+          sortY: p.y,
+          draw: () => {
+            // 双人模式下为双方脚底绘制冰蓝/琥珀金光环区分站位
+            if (state.coop.active) {
+              ctx.save();
+              ctx.strokeStyle = isCoopDowned
+                ? 'rgba(180, 160, 195, 0.42)'
+                : num === 1
+                  ? 'rgba(143, 212, 255, 0.62)'
+                  : 'rgba(255, 224, 130, 0.62)';
+              ctx.lineWidth = 1;
+              ctx.setLineDash(isCoopDowned ? [2, 2] : []);
+              ctx.beginPath();
+              ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 11, 5, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
             }
-          }
-          // 无敌闪烁（减少闪烁模式下改为稳定半透明，杜绝高频隐身闪动）
-          const reduceFlash = this.accessibility.reduceFlash;
-          const invulnActive = p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0;
-          const blinkSkip = !reduceFlash && invulnActive && Math.floor(state.time * 22) % 2 === 0;
-          if (blinkSkip) return;
-          const playerAlpha = reduceFlash && invulnActive ? 0.62 : 1;
 
-          // 猫薄荷狂暴脚下光环
-          if (p.catnipTimer > 0) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(130, 245, 130, 0.72)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 13, 6, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // 完美闪避瞬发满蓄力反击提示圈
-          if (p.counterChargeTimer > 0 && !p.chargeActive && p.chargeAttackTimer <= 0) {
-            const flash = reduceFlash ? true : Math.floor(state.time * 16) % 2 === 0;
-            ctx.save();
-            ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.92)' : 'rgba(255, 232, 138, 0.92)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 15, 7, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // 蓄力聚气脚下脉冲光环
-          if (p.chargeActive) {
-            const isFull = p.chargeTimer >= CHARGE_MAX_TIME;
-            const isT1 = p.chargeTimer >= CHARGE_TIER1_TIME;
-            const ringCol = isFull
-              ? !reduceFlash && Math.floor(state.time * 18) % 2 === 0
-                ? '#FFFFFF'
-                : p.activeCat === 'haru'
-                  ? '#AEEBFF'
-                  : '#FFE97D'
-              : isT1
-                ? p.activeCat === 'haru'
-                  ? '#DCE8F7'
-                  : '#FFD56B'
-                : 'rgba(255, 244, 204, 0.65)';
-            const shrink = Math.max(0, 1 - Math.min(1, p.chargeTimer / CHARGE_MAX_TIME));
-            ctx.save();
-            ctx.strokeStyle = ringCol;
-            ctx.lineWidth = isFull ? 2 : 1;
-            ctx.beginPath();
-            ctx.ellipse(
-              Math.round(p.x),
-              Math.round(p.y + 3),
-              Math.round(12 + shrink * 9),
-              Math.round(6 + shrink * 4),
-              0,
-              0,
-              Math.PI * 2,
-            );
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // 计算独立蓄力帧映射（0/1 蹲伏聚气，2/3 重击爆发）
-          let catFrameTime = p.animTime;
-          if (p.anim === 'charge') {
-            if (p.chargeAttackTimer > 0) {
-              const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
-              catFrameTime = progress < 0.5 ? 2 : 3;
-            } else {
-              catFrameTime = p.chargeTimer >= CHARGE_TIER1_TIME ? 1 : 0;
+            // Haru 震地大招前半段跃起动画偏移
+            let jumpOffset = 0;
+            if (!isCoopDowned && p.ultTimer > 0 && p.activeCat === 'haru') {
+              const elapsed = CAT_CONFIGS.haru.ultDuration - p.ultTimer;
+              if (elapsed < 0.22) {
+                jumpOffset = Math.round(Math.sin((elapsed / 0.22) * Math.PI) * 18);
+              }
             }
-          }
+            // 无敌闪烁（减少闪烁模式下改为稳定半透明，杜绝高频隐身闪动）
+            const reduceFlash = this.accessibility.reduceFlash;
+            const invulnActive = !isCoopDowned && p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0;
+            const blinkSkip = !reduceFlash && invulnActive && Math.floor(state.time * 22) % 2 === 0;
+            if (blinkSkip) return;
+            const playerAlpha = isCoopDowned ? 0.56 : reduceFlash && invulnActive ? 0.62 : 1;
 
-          // 蓄力满阶本体后叠一层极轻呼吸偏移光影，增强爆发蓄势张力
-          if (p.chargeActive && p.chargeTimer >= CHARGE_MAX_TIME) {
-            const sway = Math.sin(state.time * 24) > 0 ? 2 : -2;
-            const auraCol = p.activeCat === 'haru' ? '#B8F2FF' : '#FFE97D';
+            // 猫薄荷狂暴脚下光环
+            if (!isCoopDowned && p.catnipTimer > 0) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(130, 245, 130, 0.72)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 13, 6, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // 完美闪避瞬发满蓄力反击提示圈
+            if (!isCoopDowned && p.counterChargeTimer > 0 && !p.chargeActive && p.chargeAttackTimer <= 0) {
+              const flash = reduceFlash ? true : Math.floor(state.time * 16) % 2 === 0;
+              ctx.save();
+              ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.92)' : 'rgba(255, 232, 138, 0.92)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(Math.round(p.x), Math.round(p.y + 3), 15, 7, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // 蓄力聚气脚下脉冲光环
+            if (!isCoopDowned && p.chargeActive) {
+              const isFull = p.chargeTimer >= CHARGE_MAX_TIME;
+              const isT1 = p.chargeTimer >= CHARGE_TIER1_TIME;
+              const ringCol = isFull
+                ? !reduceFlash && Math.floor(state.time * 18) % 2 === 0
+                  ? '#FFFFFF'
+                  : p.activeCat === 'haru'
+                    ? '#AEEBFF'
+                    : '#FFE97D'
+                : isT1
+                  ? p.activeCat === 'haru'
+                    ? '#DCE8F7'
+                    : '#FFD56B'
+                  : 'rgba(255, 244, 204, 0.65)';
+              const shrink = Math.max(0, 1 - Math.min(1, p.chargeTimer / CHARGE_MAX_TIME));
+              ctx.save();
+              ctx.strokeStyle = ringCol;
+              ctx.lineWidth = isFull ? 2 : 1;
+              ctx.beginPath();
+              ctx.ellipse(
+                Math.round(p.x),
+                Math.round(p.y + 3),
+                Math.round(12 + shrink * 9),
+                Math.round(6 + shrink * 4),
+                0,
+                0,
+                Math.PI * 2,
+              );
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // 计算独立蓄力帧映射（0/1 蹲伏聚气，2/3 重击爆发）
+            let catFrameTime = p.animTime;
+            if (p.anim === 'charge') {
+              if (p.chargeAttackTimer > 0) {
+                const progress = 1 - p.chargeAttackTimer / Math.max(0.05, p.chargeAttackDuration);
+                catFrameTime = progress < 0.5 ? 2 : 3;
+              } else {
+                catFrameTime = p.chargeTimer >= CHARGE_TIER1_TIME ? 1 : 0;
+              }
+            }
+
+            // 蓄力满阶本体后叠一层极轻呼吸偏移光影，增强爆发蓄势张力
+            if (!isCoopDowned && p.chargeActive && p.chargeTimer >= CHARGE_MAX_TIME) {
+              const sway = Math.sin(state.time * 24) > 0 ? 2 : -2;
+              const auraCol = p.activeCat === 'haru' ? '#B8F2FF' : '#FFE97D';
+              this.drawCatSprite(
+                p.activeCat,
+                p.x + sway,
+                p.y,
+                p.facing,
+                p.anim,
+                catFrameTime,
+                p.comboStep,
+                true,
+                0.34,
+                jumpOffset,
+                false,
+                auraCol,
+              );
+            }
+
             this.drawCatSprite(
               p.activeCat,
-              p.x + sway,
+              p.x,
               p.y,
               p.facing,
-              p.anim,
-              catFrameTime,
+              isCoopDowned ? 'hurt' : p.anim,
+              isCoopDowned ? 0.25 : catFrameTime,
               p.comboStep,
-              true,
-              0.34,
+              p.flashTimer > 0,
+              playerAlpha,
               jumpOffset,
-              false,
-              auraCol,
+              true,
             );
-          }
 
-          this.drawCatSprite(
-            p.activeCat,
-            p.x,
-            p.y,
-            p.facing,
-            p.anim,
-            catFrameTime,
-            p.comboStep,
-            p.flashTimer > 0,
-            playerAlpha,
-            jumpOffset,
-            true,
-          );
+            // 双人模式下绘制锐利像素 P1 / P2 徽标、倒地 ZZZ 与靠近拉起进度条
+            if (state.coop.active) {
+              const tagY = Math.round(p.y - 44 - jumpOffset);
+              if (isCoopDowned) {
+                const bob = Math.round(Math.sin(state.time * 4) * 1.5);
+                drawOutlinedText(ctx, 'ZZZ', p.x, tagY + bob - 3, '#E8C8FF', 6, 'center');
+                if (state.coop.reviveTarget === p.activeCat && state.coop.reviveProgress > 0) {
+                  const bw = 26;
+                  const bx = Math.round(p.x - bw / 2);
+                  const by = tagY + 4;
+                  ctx.fillStyle = '#121018';
+                  ctx.fillRect(bx, by, bw, 4);
+                  ctx.fillStyle = '#7CE8A6';
+                  ctx.fillRect(bx + 1, by + 1, Math.round((bw - 2) * state.coop.reviveProgress), 2);
+                }
+              } else {
+                const borderCol = num === 1 ? '#8FD4FF' : '#FFE082';
+                const fgCol = num === 1 ? '#E6F5FF' : '#FFF6CC';
+                drawPixelPlayerBadge(ctx, p.x, tagY - 2, num, fgCol, '#111520', borderCol);
+              }
+            }
 
-          // 蓄力中头顶紧凑两段像素蓄力条
-          if (p.chargeActive) {
-            this.drawChargeBar(p.x, p.y - 38 - jumpOffset, p.chargeTimer, p.activeCat, state.time);
-          } else if (p.counterChargeTimer > 0 && p.chargeAttackTimer <= 0) {
-            drawOutlinedText(ctx, '反击!', p.x, p.y - 42 - jumpOffset, '#8CF2FF', 7, 'center');
-          }
+            // 蓄力中头顶紧凑两段像素蓄力条
+            if (!isCoopDowned && p.chargeActive) {
+              this.drawChargeBar(p.x, p.y - 38 - jumpOffset, p.chargeTimer, p.activeCat, state.time);
+            } else if (!isCoopDowned && p.counterChargeTimer > 0 && p.chargeAttackTimer <= 0) {
+              drawOutlinedText(ctx, '反击!', p.x, p.y - 42 - jumpOffset, '#8CF2FF', 7, 'center');
+            }
 
-          // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
-          if (p.shieldCharges > 0) {
-            this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
-          }
-        },
-      });
+            // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
+            if (!isCoopDowned && p.shieldCharges > 0) {
+              this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
+            }
+          },
+        });
+      }
 
       // 智能猫咪 AI 援护跟随伙伴（同屏 Y-sort 实景作战，含战术色光环、心意相通连线、迷你血条与 16×16 切令徽章）
       if (state.companion.active) {
@@ -2521,8 +2643,283 @@ export class GameRenderer {
     ctx.fillRect(x, y, 1, 1);
   }
 
+  /** 绘制双人同屏合作模式专属对称双血条 HUD */
+  private drawCoopHud(state: GameState): void {
+    const ctx = this.ctx;
+    const p1 = state.player;
+    const p2 = state.p2!;
+    const haruVital = p1.roster.haru;
+    const chuyiVital = p1.roster.chuyi;
+    const reduceFlash = this.accessibility.reduceFlash;
+    const isTraining = state.training.active;
+    const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
+
+    // 绘制单个对称角色卡片（左侧 P1 Haru / 右侧 P2 Chuyi）
+    const drawCatCard = (
+      x: number,
+      catId: CatId,
+      vital: GameState['player']['roster']['haru'],
+      shields: number,
+      ultKeyLabel: string,
+      alignRight: boolean,
+    ) => {
+      const cfg = CAT_CONFIGS[catId];
+      const borderCol = vital.fainted ? '#5A4A5F' : catId === 'haru' ? '#8FD4FF' : '#FFE082';
+      ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
+      ctx.fillRect(x, 6, 132, 38);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, 6.5, 131, 37);
+
+      const portX = alignRight ? x + 101 : x + 3;
+      const basePort = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+      const port = this.skinCache.getPortraitCanvas(
+        catId,
+        catId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
+        basePort,
+      );
+      ctx.save();
+      if (vital.fainted) ctx.globalAlpha = 0.42;
+      ctx.drawImage(port, 0, 0, 64, 64, portX, 11, 28, 28);
+      ctx.restore();
+      drawPixelPlayerBadge(ctx, portX + 14, 3, catId === 'haru' ? 1 : 2, '#FFFFFF', '#111520', borderCol);
+
+      const barX = alignRight ? x + 6 : x + 34;
+      const barW = 92;
+      const titleText = catId === 'haru' ? 'P1 Haru' : 'P2 Chuyi';
+      drawOutlinedText(
+        ctx,
+        vital.fainted ? `${titleText} KO` : titleText,
+        alignRight ? barX + barW : barX,
+        8,
+        vital.fainted ? '#E0B8FF' : cfg.accentLight,
+        7,
+        alignRight ? 'right' : 'left',
+      );
+      if (shields > 0 && !vital.fainted) {
+        drawOutlinedText(
+          ctx,
+          `盾×${shields}`,
+          alignRight ? barX : barX + barW,
+          8,
+          '#8CF2FF',
+          6,
+          alignRight ? 'left' : 'right',
+        );
+      }
+
+      // HP 条
+      const hpPct = vital.fainted ? 0 : Math.max(0, vital.hp / vital.maxHp);
+      ctx.fillStyle = '#141010';
+      ctx.fillRect(barX, 20, barW, 8);
+      ctx.fillStyle = hpPct > 0.35 ? (catId === 'haru' ? '#E05A5A' : '#E68A3E') : '#FF3838';
+      ctx.fillRect(barX + 1, 21, Math.round((barW - 2) * hpPct), 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(barX + 1, 21, Math.round((barW - 2) * hpPct), 2);
+      drawOutlinedText(
+        ctx,
+        vital.fainted ? '靠近拉起/唤醒' : `${Math.ceil(vital.hp)}/${vital.maxHp}`,
+        barX + barW / 2,
+        19,
+        '#FFFFFF',
+        6,
+        'center',
+      );
+
+      // SP 条
+      const enPct = Math.max(0, vital.energy / vital.maxEnergy);
+      const ultReady = !vital.fainted && enPct >= 1;
+      ctx.fillStyle = '#141010';
+      ctx.fillRect(barX, 31, barW, 7);
+      ctx.fillStyle = ultReady
+        ? reduceFlash || Math.floor(state.time * 10) % 2 === 0
+          ? '#FFF176'
+          : '#F5B041'
+        : catId === 'haru'
+          ? '#8EA6C2'
+          : '#E6A84C';
+      ctx.fillRect(barX + 1, 32, Math.round((barW - 2) * enPct), 5);
+      drawOutlinedText(
+        ctx,
+        ultReady ? `[${ultKeyLabel}] 大招就绪!` : 'SP',
+        barX + barW / 2,
+        30,
+        ultReady ? '#1B1614' : '#F4ECE0',
+        6,
+        'center',
+        ultReady ? '#FFE97D' : '#141010',
+      );
+    };
+
+    drawCatCard(6, 'haru', haruVital, p1.shieldCharges, 'Q', false);
+    drawCatCard(342, 'chuyi', chuyiVital, p2.shieldCharges, ';', true);
+
+    // 顶部中央偏左：波次/模式 + 分数（或道场 DPS）
+    const remain = state.enemies.length + state.pendingSpawns.length;
+    const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
+    const waveLabel = isTraining
+      ? `2P道场 · ${themeShort}`
+      : getModeWaveLabel(state.mode, state.wave, themeShort);
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
+    ctx.fillRect(142, 6, 96, 32);
+    ctx.strokeStyle = isTraining ? '#7CE8A6' : ARENA_THEMES[state.arenaTheme].accentColor;
+    ctx.strokeRect(142.5, 6.5, 95, 31);
+    drawOutlinedText(ctx, waveLabel, 190, 9, isTraining ? '#B6FFCE' : '#FFE59B', 7, 'center');
+    const infoLine = isTraining
+      ? `DPS ${state.training.currentDps} · 峰${state.training.peakHit}`
+      : `${state.score.toString().padStart(6, '0')} · 剩${remain}`;
+    drawOutlinedText(ctx, infoLine, 190, 22, '#DCE2EA', 6, 'center');
+
+    // 顶部中央偏右：双人合体共鸣槽（双按判定 + 3 颗默契点）
+    const synPct = Math.max(0, Math.min(1, p1.synergy / p1.maxSynergy));
+    const synReady = synPct >= 1;
+    const anyDown = haruVital.fainted || chuyiVital.fainted;
+    const waitP2 = state.coop.p1PressTimer > 0;
+    const waitP1 = state.coop.p2PressTimer > 0;
+    const synBlink = reduceFlash ? true : Math.floor(state.time * 10) % 2 === 0;
+    ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
+    ctx.fillRect(242, 6, 96, 38);
+    ctx.strokeStyle = waitP1 || waitP2 ? '#8CF2FF' : synReady ? (synBlink ? '#FFE97D' : '#9CEBFF') : '#8A7058';
+    ctx.strokeRect(242.5, 6.5, 95, 37);
+    ctx.drawImage(this.assets.duoEmblem, 0, 0, 24, 24, 245, 9, 16, 16);
+    const synText = waitP2
+      ? '等P2按[/]!'
+      : waitP1
+        ? '等P1按[F]!'
+        : synReady
+          ? anyDown
+            ? '单按唤醒!'
+            : 'F+/ 双按!'
+          : `合体 ${Math.floor(p1.synergy)}%`;
+    drawOutlinedText(
+      ctx,
+      synText,
+      299,
+      8,
+      waitP1 || waitP2 ? '#9CEBFF' : synReady ? '#FFE97D' : '#F4ECE0',
+      6,
+      'center',
+    );
+    ctx.fillStyle = '#141010';
+    ctx.fillRect(264, 20, 68, 6);
+    const fw = Math.round(66 * synPct);
+    if (fw > 0) {
+      ctx.fillStyle = waitP1 || waitP2 ? '#8CF2FF' : synReady && synBlink ? '#FFF5B8' : '#F5D376';
+      ctx.fillRect(265, 21, fw, 4);
+    }
+    // 下方默契连携进度 3 点与连击缩写
+    drawOutlinedText(ctx, '默契', 252, 30, '#D4C9B8', 6, 'left');
+    for (let i = 0; i < 3; i++) {
+      const px = 278 + i * 10;
+      const py = 33;
+      ctx.fillStyle = '#120E14';
+      ctx.fillRect(px - 1, py - 1, 7, 5);
+      ctx.fillStyle =
+        i < state.companion.syncStacks
+          ? i === 0
+            ? '#9CE2FF'
+            : i === 1
+              ? '#FFE07A'
+              : '#FFF8B8'
+          : '#3B343E';
+      ctx.fillRect(px, py, 5, 3);
+    }
+    if (state.combo >= 2) {
+      const pulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
+      drawOutlinedText(ctx, `${state.combo}H`, 333, 30, pulse, 6, 'right');
+    }
+
+    // 强化词条徽章栏与羁绊条
+    const activeUpgrades = getActiveUpgrades(state.upgrades);
+    if (activeUpgrades.length > 0) {
+      const step = activeUpgrades.length > 9 ? 19 : 20;
+      let bx = activeBoss ? 14 : 8;
+      const by = activeBoss ? 231 : 47;
+      for (const { def, stacks } of activeUpgrades.slice(0, 12)) {
+        ctx.fillStyle = 'rgba(24, 18, 16, 0.86)';
+        ctx.fillRect(bx, by, 18, 18);
+        ctx.strokeStyle = def.rarity === 'rare' ? '#6CE5FF' : '#9C7B52';
+        ctx.strokeRect(bx + 0.5, by + 0.5, 17, 17);
+        ctx.drawImage(this.assets.upgradesSheet, def.iconIndex * 16, 0, 16, 16, bx + 1, by + 1, 16, 16);
+        if (stacks > 1) {
+          drawOutlinedText(ctx, `${stacks}`, bx + 17, by + 11, '#FFE478', 6, 'right');
+        }
+        bx += step;
+      }
+    }
+    const activeSynergies = getActiveSynergies(state.upgrades);
+    if (activeSynergies.length > 0) {
+      let sxPos = activeBoss ? 14 : 8;
+      const syPos = activeBoss ? 216 : activeUpgrades.length > 0 ? 67 : 47;
+      for (const syn of activeSynergies) {
+        const w = 44;
+        ctx.fillStyle = 'rgba(20, 14, 18, 0.9)';
+        ctx.fillRect(sxPos, syPos, w, 12);
+        ctx.strokeStyle = syn.accentColor;
+        ctx.strokeRect(sxPos + 0.5, syPos + 0.5, w - 1, 11);
+        drawOutlinedText(ctx, syn.shortLabel, sxPos + w / 2, syPos + 2, syn.accentColor, 6, 'center');
+        sxPos += w + 4;
+      }
+    }
+
+    if (isTraining) {
+      this.drawTrainingDrillStrip(state);
+    }
+
+    if (activeBoss) {
+      const p2Phase = activeBoss.bossPhase === 2;
+      const isGolem = activeBoss.kind === 'boss_vacuum_golem';
+      const isHound = activeBoss.kind === 'boss_mecha_hound';
+      const bw = 256;
+      const bx = 112;
+      const by = 48;
+      const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
+      ctx.fillStyle = 'rgba(20, 12, 16, 0.92)';
+      ctx.fillRect(bx, by, bw, 22);
+      ctx.strokeStyle = p2Phase ? '#FFE58F' : isGolem ? '#6CE5FF' : isHound ? '#E6A43E' : '#E0A638';
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
+      const badge = isGolem ? this.assets.bossGolemIcon : isHound ? this.assets.bossHoundIcon : this.assets.bossIcon;
+      ctx.drawImage(badge, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
+      drawOutlinedText(ctx, activeBoss.bossName, bx + 25, by + 2, p2Phase ? '#FFE58F' : '#F4ECE0', 7, 'left');
+      drawOutlinedText(ctx, `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`, bx + bw - 5, by + 2, '#DCE2EA', 6, 'right');
+      ctx.fillStyle = '#120A0E';
+      ctx.fillRect(bx + 25, by + 12, bw - 30, 7);
+      ctx.fillStyle = isGolem ? (p2Phase ? '#9B5CF6' : '#3ABFE0') : isHound ? '#D62832' : '#E05A4A';
+      ctx.fillRect(bx + 26, by + 13, Math.round((bw - 32) * hpPct), 5);
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(bx + 25 + Math.round((bw - 30) * 0.5), by + 11, 1, 9);
+    }
+
+    // 中央瞬时横幅
+    if (state.bannerTimer > 0 && state.bannerText) {
+      const alpha = Math.min(1, state.bannerTimer * 2.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = 'bold 10px "Courier New", "Microsoft YaHei", monospace';
+      const boxW = Math.max(220, Math.min(390, Math.ceil(ctx.measureText(state.bannerText).width) + 28));
+      const boxX = Math.round((CANVAS_WIDTH - boxW) / 2);
+      ctx.fillStyle = 'rgba(24, 18, 16, 0.84)';
+      ctx.fillRect(boxX, 88, boxW, 22);
+      ctx.strokeStyle = '#FFE082';
+      ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
+      drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 10, 'center');
+      ctx.restore();
+    }
+
+    // 底部双人紧凑键位提示
+    if (!this.touchMode && !isTraining) {
+      ctx.fillStyle = 'rgba(24, 18, 16, 0.78)';
+      ctx.fillRect(6, 253, 468, 13);
+      drawOutlinedText(ctx, COOP_HUD_CONTROLS_LINE, 240, 256, '#E8DCCB', 5.5, 'center');
+    }
+  }
+
   /** 绘制顶部复古街机像素 HUD */
   private drawHud(state: GameState): void {
+    if (state.coop.active && state.p2) {
+      this.drawCoopHud(state);
+      return;
+    }
     const ctx = this.ctx;
     const p = state.player;
     const activeVital = p.roster[p.activeCat];

@@ -45,6 +45,7 @@ import {
   COMPANION_COMMAND_DEFS,
   COMPANION_COMMAND_ORDER,
 } from '../game/companion-ai';
+import { COOP_TITLE_CONTROLS_HINT } from '../game/coop';
 import {
   DAILY_BIAS_PRESETS,
   getBossShortCode,
@@ -115,6 +116,7 @@ export interface OverlayCallbacks {
   onCycleTouchMode: () => TouchControlMode;
   onToggleCompanionAi: () => boolean;
   onSetCompanionCommand: (cmd: CompanionCommand) => CompanionCommand;
+  onToggleCoopMode: () => boolean;
   onSetShakeIntensity: (value: number) => AccessibilitySettings;
   onToggleReduceFlash: () => AccessibilitySettings;
   onToggleHighContrastTelegraph: () => AccessibilitySettings;
@@ -251,6 +253,7 @@ export class UiOverlay {
   private touchActive = false;
   private companionEnabled = false;
   private companionCommand: CompanionCommand = 'guard';
+  private coopEnabled = false;
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
   private settingsOpen = false;
@@ -514,6 +517,11 @@ export class UiOverlay {
         this.callbacks.onStartTraining(active ?? 'haru');
       } else if (action === 'toggle-companion') {
         this.companionEnabled = this.callbacks.onToggleCompanionAi();
+        if (this.companionEnabled) this.coopEnabled = false;
+        this.lastKey = '';
+      } else if (action === 'toggle-coop') {
+        this.coopEnabled = this.callbacks.onToggleCoopMode();
+        if (this.coopEnabled) this.companionEnabled = false;
         this.lastKey = '';
       } else if (action === 'set-companion-cmd') {
         const cmd = actionBtn.dataset.cmd as CompanionCommand | undefined;
@@ -640,9 +648,19 @@ export class UiOverlay {
         this.renderSettingsModal();
       } else if (action === 'toggle-companion') {
         this.companionEnabled = this.callbacks.onToggleCompanionAi();
+        if (this.companionEnabled) this.coopEnabled = false;
         this.settingsNotice = this.companionEnabled
           ? '已开启「AI 伙伴协战（实验）」：另一只猫咪将实时伴飞作战，按 [G] 切换护主/突袭/风筝！'
           : '已关闭「AI 伙伴协战」，恢复经典单猫控场与援护切换玩法';
+        this.settingsNoticeKind = 'ok';
+        this.lastKey = '';
+        this.renderSettingsModal();
+      } else if (action === 'toggle-coop') {
+        this.coopEnabled = this.callbacks.onToggleCoopMode();
+        if (this.coopEnabled) this.companionEnabled = false;
+        this.settingsNotice = this.coopEnabled
+          ? '已开启「本地双人合作」：P1 操控 Haru（WASD），P2 操控 Chuyi（↑↓←→），与 AI 协战互斥！'
+          : '已关闭「本地双人合作」，恢复单人操控模式';
         this.settingsNoticeKind = 'ok';
         this.lastKey = '';
         this.renderSettingsModal();
@@ -872,8 +890,8 @@ export class UiOverlay {
 
         <div class="companion-settings-bar">
           <div class="companion-settings-copy">
-            <strong>AI 伙伴协战 <span class="exp-badge">实验</span></strong>
-            <span>交替命中触发「默契连携」叠满 3 层心意相通；[G] 实时切令 · [E] 换猫 · [F] 唤醒</span>
+            <strong>双猫协同模式 <span class="exp-badge">实验</span></strong>
+            <span>2P合作与 AI 协战互斥；交替命中触发「默契连携」与满层心意相通</span>
           </div>
           <div class="companion-settings-controls">
             <div class="tactic-chip-row" role="group" aria-label="AI 伙伴战术指令">
@@ -893,10 +911,18 @@ export class UiOverlay {
             </div>
             <button
               type="button"
+              class="toggle-chip coop ${this.coopEnabled ? 'on' : ''}"
+              data-settings-action="toggle-coop"
+              aria-pressed="${this.coopEnabled ? 'true' : 'false'}"
+              title="本地双人同屏合作：P1 Haru（WASD）与 P2 Chuyi（↑↓←→），开启时自动关闭 AI 协战"
+            >${this.coopEnabled ? '2P:开' : '2P:关'}</button>
+            <button
+              type="button"
               class="toggle-chip companion ${this.companionEnabled ? 'on' : ''}"
               data-settings-action="toggle-companion"
               aria-pressed="${this.companionEnabled ? 'true' : 'false'}"
-            >${this.companionEnabled ? '已开启' : '已关闭'}</button>
+              title="智能 AI 伙伴协战：由 AI 托管另一只猫咪同屏并肩作战"
+            >${this.companionEnabled ? 'AI:开' : 'AI:关'}</button>
           </div>
         </div>
 
@@ -1357,6 +1383,7 @@ export class UiOverlay {
     this.latestHistoryRef = state.battleHistory;
     this.companionEnabled = state.companion.enabled;
     this.companionCommand = state.companion.command;
+    this.coopEnabled = state.coop.enabled;
     // 实时同步招式训练道场左下角快捷操作栏
     const showDojoBar = state.training.active && state.phase === 'playing';
     this.dojoBar.hidden = !showDojoBar;
@@ -1400,6 +1427,7 @@ export class UiOverlay {
             this.touchMode,
             state.companion.enabled ? 1 : 0,
             state.companion.command,
+            state.coop.enabled ? 1 : 0,
             getAccessibilitySignature(this.accessibilitySettings),
             codexSig,
             metaSig,
@@ -1585,7 +1613,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.25</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.26</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1619,6 +1647,13 @@ export class UiOverlay {
             <div class="title-start-actions">
               <button
                 type="button"
+                class="secondary-btn coop-entry-btn ${state.coop.enabled ? 'on' : ''}"
+                data-action="toggle-coop"
+                aria-pressed="${state.coop.enabled ? 'true' : 'false'}"
+                title="本地双人同屏合作：P1 Haru（WASD/J/L/空格/Q/F）与 P2 Chuyi（↑↓←→/,/./RShift/;//）；满协同槽双按共鸣释放强化合体技"
+              >${state.coop.enabled ? '2P合作 开' : '2P 关'}</button>
+              <button
+                type="button"
                 class="secondary-btn companion-entry-btn ${state.companion.enabled ? `on cmd-${state.companion.command}` : ''}"
                 data-action="toggle-companion"
                 aria-pressed="${state.companion.enabled ? 'true' : 'false'}"
@@ -1629,7 +1664,7 @@ export class UiOverlay {
             </div>
           </div>
           <div class="controls-hint">
-            ${formatTitleControlsHint(this.accessibilitySettings.keyBindings)} · 移动端自动启用虚拟摇杆
+            ${state.coop.enabled ? COOP_TITLE_CONTROLS_HINT : `${formatTitleControlsHint(this.accessibilitySettings.keyBindings)} · 移动端自动启用虚拟摇杆`}
           </div>
         </div>
       `;
@@ -1687,6 +1722,7 @@ export class UiOverlay {
                 `
                 : ''
             }
+            <button type="button" class="secondary-btn" data-action="toggle-coop">双人同屏合作：${state.coop.enabled ? '开启中' : '已关闭'}</button>
             <button type="button" class="secondary-btn" data-action="toggle-companion">AI 伙伴协战：${state.companion.enabled ? '开启中' : '已关闭'}</button>
             ${
               state.companion.enabled

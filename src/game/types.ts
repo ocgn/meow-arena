@@ -419,6 +419,8 @@ export interface DuoUltState {
   active: boolean;
   /** 伙伴阵亡时触发的绝境「羁绊唤醒」模式 */
   reviveMode: boolean;
+  /** 是否为双人同屏合作模式下双按共鸣触发的强化合体技 */
+  coopResonance?: boolean;
   timer: number;
   duration: number;
   centerX: number;
@@ -887,6 +889,22 @@ export interface CompanionState {
   tandemCount: number;
 }
 
+/** 本地双人同屏合作模式运行时状态（P1 固定 Haru，P2 固定 Chuyi；默认关闭） */
+export interface CoopState {
+  /** 是否开启双人同屏合作模式（与 AI 伙伴实验开关互斥） */
+  enabled: boolean;
+  /** 当前对局是否处于双人同屏实战中 */
+  active: boolean;
+  /** P1（Haru）按下合体键后等待 P2 双按共鸣的剩余秒数 */
+  p1PressTimer: number;
+  /** P2（Chuyi）按下合体键后等待 P1 双按共鸣的剩余秒数 */
+  p2PressTimer: number;
+  /** 存活方贴近倒下队友时的读条拉起进度（0..1） */
+  reviveProgress: number;
+  /** 当前正在拉起的倒下队友猫咪 ID */
+  reviveTarget: CatId | null;
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
@@ -984,6 +1002,10 @@ export interface GameState {
   trainingDummies: TrainingDummy[];
   /** 智能猫咪 AI 援护跟随伙伴状态（实验开关，默认关闭） */
   companion: CompanionState;
+  /** 本地双人同屏合作模式状态（默认关闭；与 AI 伙伴互斥） */
+  coop: CoopState;
+  /** 双人合作模式下 P2（Chuyi）的独立角色状态（未开启双人时为 null） */
+  p2: PlayerState | null;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

@@ -3152,6 +3152,43 @@ body[data-reduce-flash='true'] .keybind-btn.listening {
   white-space: nowrap;
 }
 
+.coop-entry-btn {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe3c4;
+  background: #2f2321;
+  border-color: #9e7361;
+  white-space: nowrap;
+}
+
+.coop-entry-btn:hover {
+  background: #42302c;
+  border-color: #ffc58f;
+  color: #ffffff;
+}
+
+.coop-entry-btn.on {
+  color: #2b1608;
+  background: linear-gradient(180deg, #ffe799 0%, #ffa86b 100%);
+  border-color: #fff6d4;
+  box-shadow: 0 2px 0 #4d2614;
+}
+
+.coop-entry-btn.on:hover {
+  background: linear-gradient(180deg, #fff0ba 0%, #ffb985 100%);
+  color: #1f0e04;
+}
+
+.toggle-chip.coop.on {
+  color: #2b1608;
+  background: linear-gradient(180deg, #ffe799 0%, #ffa86b 100%);
+  border-color: #fff6d4;
+}
+
 .companion-entry-btn:hover {
   background: #2e364a;
   border-color: #9ecbff;

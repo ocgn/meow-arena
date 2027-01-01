@@ -54,6 +54,13 @@ import {
   normalizeCompanionEnabled,
 } from './game/companion-ai';
 import {
+  COOP_STORAGE_KEY,
+  createEmptyP2Input,
+  isP2ControlCode,
+  normalizeCoopEnabled,
+  P2_KEY_MAP,
+} from './game/coop';
+import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
@@ -69,11 +76,13 @@ import {
   selectStartTheme,
   setCompanionAiEnabled,
   setCompanionCommand,
+  setCoopEnabled,
   setDailyChallenge,
   startNewGame,
   startTrainingDojo,
   tickGame,
   toggleCompanionAi,
+  toggleCoopMode,
   togglePause,
   toggleTrainingAutoRefill,
   toggleTrainingSparring,
@@ -317,6 +326,24 @@ function saveCompanionCommand(cmd: CompanionCommand): void {
   }
 }
 
+/** 读取本地双人同屏合作模式开关偏好 */
+function loadCoopEnabled(): boolean {
+  try {
+    return normalizeCoopEnabled(window.localStorage.getItem(COOP_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+/** 写入本地双人同屏合作模式开关偏好 */
+function saveCoopEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(COOP_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -364,6 +391,10 @@ async function bootstrap(): Promise<void> {
   // 应用持久化的智能 AI 伙伴实验开关与战术指令偏好（默认关闭 / 护主）
   setCompanionAiEnabled(state, loadCompanionEnabled());
   setCompanionCommand(state, loadCompanionCommand(), false);
+  // 若玩家上次启用了双人同屏合作模式，则优先生效并关闭 AI 协战
+  if (loadCoopEnabled()) {
+    setCoopEnabled(state, true);
+  }
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -491,12 +522,20 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         const next = toggleCompanionAi(state);
         saveCompanionEnabled(next);
+        saveCoopEnabled(state.coop.enabled);
         return next;
       },
       onSetCompanionCommand: (cmd: CompanionCommand) => {
         audio.unlock();
         const next = setCompanionCommand(state, cmd, true);
         saveCompanionCommand(next);
+        return next;
+      },
+      onToggleCoopMode: () => {
+        audio.unlock();
+        const next = toggleCoopMode(state);
+        saveCoopEnabled(next);
+        saveCompanionEnabled(state.companion.enabled);
         return next;
       },
       onSetShakeIntensity: (value: number) =>
@@ -556,6 +595,7 @@ async function bootstrap(): Promise<void> {
   // -------------------- 输入监听 --------------------
   const keys = new Set<string>();
   const pendingInput: InputState = createEmptyInput();
+  const pendingP2Input: InputState = createEmptyP2Input();
   let mouseLeftDown = false;
   let mouseMiddleDown = false;
   let mouseLogicPos: { x: number; y: number } | null = null;
@@ -629,8 +669,10 @@ async function bootstrap(): Promise<void> {
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
+      code === 'Slash' ||
       codeMatchesAction(kb, code, 'dodge') ||
-      codeMatchesAction(kb, code, 'swap')
+      codeMatchesAction(kb, code, 'swap') ||
+      (state.coop.active && isP2ControlCode(code))
     ) {
       ev.preventDefault();
     }
@@ -691,6 +733,29 @@ async function bootstrap(): Promise<void> {
 
     if (state.phase !== 'playing') return;
 
+    // 双人同屏合作模式：P2 专用键位严格独立分发给 Chuyi，与 P1 Haru 零冲突
+    if (state.coop.active) {
+      if ((P2_KEY_MAP.attack as readonly string[]).includes(code)) {
+        pendingP2Input.attackPressed = true;
+        return;
+      }
+      if ((P2_KEY_MAP.dodge as readonly string[]).includes(code)) {
+        pendingP2Input.dodgePressed = true;
+        return;
+      }
+      if ((P2_KEY_MAP.ult as readonly string[]).includes(code)) {
+        pendingP2Input.ultPressed = true;
+        return;
+      }
+      if ((P2_KEY_MAP.duoUlt as readonly string[]).includes(code)) {
+        pendingP2Input.duoUltPressed = true;
+        return;
+      }
+      if ((P2_KEY_MAP.charge as readonly string[]).includes(code)) {
+        return;
+      }
+    }
+
     if (codeMatchesAction(kb, code, 'attack')) pendingInput.attackPressed = true;
     if (codeMatchesAction(kb, code, 'dodge')) pendingInput.dodgePressed = true;
     if (codeMatchesAction(kb, code, 'ult')) pendingInput.ultPressed = true;
@@ -724,26 +789,35 @@ async function bootstrap(): Promise<void> {
     while (accumulator >= FIXED_DT) {
       const kb = accessibility.keyBindings;
       const touchSnap = touchControls.consumeInput();
+      const coopOn = state.coop.active;
       let mx = touchSnap.moveX;
       let my = touchSnap.moveY;
-      if (isAnyActionKeyHeld(kb, keys, 'moveLeft')) mx -= 1;
-      if (isAnyActionKeyHeld(kb, keys, 'moveRight')) mx += 1;
-      if (isAnyActionKeyHeld(kb, keys, 'moveUp')) my -= 1;
-      if (isAnyActionKeyHeld(kb, keys, 'moveDown')) my += 1;
+      // 双人模式下 P1 仅使用主键（默认 WASD），将方向键完整留给 P2 Chuyi
+      if (coopOn) {
+        if (keys.has(kb.moveLeft)) mx -= 1;
+        if (keys.has(kb.moveRight)) mx += 1;
+        if (keys.has(kb.moveUp)) my -= 1;
+        if (keys.has(kb.moveDown)) my += 1;
+      } else {
+        if (isAnyActionKeyHeld(kb, keys, 'moveLeft')) mx -= 1;
+        if (isAnyActionKeyHeld(kb, keys, 'moveRight')) mx += 1;
+        if (isAnyActionKeyHeld(kb, keys, 'moveUp')) my -= 1;
+        if (isAnyActionKeyHeld(kb, keys, 'moveDown')) my += 1;
+      }
       const clampedLen = Math.hypot(mx, my);
       if (clampedLen > 1) {
         mx /= clampedLen;
         my /= clampedLen;
       }
 
-      // 触控输入活跃时暂忽略旧鼠标瞄准坐标，启用最近敌人智能自瞄
+      // 触控输入活跃或双人同屏键盘共斗时禁用旧鼠标覆盖，确保键鼠与纯键盘都顺手
       const useTouchAutoAim = touchSnap.anyActive;
       const stepInput: InputState = {
         moveX: mx,
         moveY: my,
         aimX: pendingInput.aimX,
         aimY: pendingInput.aimY,
-        hasAim: useTouchAutoAim ? false : pendingInput.hasAim,
+        hasAim: useTouchAutoAim || coopOn ? false : pendingInput.hasAim,
         attackPressed: pendingInput.attackPressed || touchSnap.attackPressed,
         attackHeld: mouseLeftDown || isAnyActionKeyHeld(kb, keys, 'attack') || touchSnap.attackHeld,
         chargeHeld: mouseMiddleDown || isAnyActionKeyHeld(kb, keys, 'charge') || touchSnap.chargeHeld,
@@ -751,16 +825,50 @@ async function bootstrap(): Promise<void> {
         ultPressed: pendingInput.ultPressed || touchSnap.ultPressed,
         swapPressed: pendingInput.swapPressed || touchSnap.swapPressed,
         duoUltPressed: pendingInput.duoUltPressed || touchSnap.duoUltPressed,
-        autoAim: useTouchAutoAim,
+        autoAim: useTouchAutoAim || coopOn,
       };
-      // 消耗边沿触发位
+      // 消耗 P1 边沿触发位
       pendingInput.attackPressed = false;
       pendingInput.dodgePressed = false;
       pendingInput.ultPressed = false;
       pendingInput.swapPressed = false;
       pendingInput.duoUltPressed = false;
 
-      tickGame(state, stepInput, FIXED_DT);
+      let p2StepInput: InputState | undefined;
+      if (coopOn) {
+        let p2mx = 0;
+        let p2my = 0;
+        if (P2_KEY_MAP.moveLeft.some((c) => keys.has(c))) p2mx -= 1;
+        if (P2_KEY_MAP.moveRight.some((c) => keys.has(c))) p2mx += 1;
+        if (P2_KEY_MAP.moveUp.some((c) => keys.has(c))) p2my -= 1;
+        if (P2_KEY_MAP.moveDown.some((c) => keys.has(c))) p2my += 1;
+        const p2Len = Math.hypot(p2mx, p2my);
+        if (p2Len > 1) {
+          p2mx /= p2Len;
+          p2my /= p2Len;
+        }
+        p2StepInput = {
+          moveX: p2mx,
+          moveY: p2my,
+          aimX: 0,
+          aimY: 0,
+          hasAim: false,
+          attackPressed: pendingP2Input.attackPressed,
+          attackHeld: P2_KEY_MAP.attack.some((c) => keys.has(c)),
+          chargeHeld: P2_KEY_MAP.charge.some((c) => keys.has(c)),
+          dodgePressed: pendingP2Input.dodgePressed,
+          ultPressed: pendingP2Input.ultPressed,
+          swapPressed: false,
+          duoUltPressed: pendingP2Input.duoUltPressed,
+          autoAim: true,
+        };
+        pendingP2Input.attackPressed = false;
+        pendingP2Input.dodgePressed = false;
+        pendingP2Input.ultPressed = false;
+        pendingP2Input.duoUltPressed = false;
+      }
+
+      tickGame(state, stepInput, FIXED_DT, p2StepInput);
       accumulator -= FIXED_DT;
     }
 
