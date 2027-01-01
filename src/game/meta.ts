@@ -6,6 +6,10 @@
 
 import { ARENA_THEME_ORDER } from './arena';
 import { BOSS_CODEX_ORDER, createEmptyBossCodex } from './codex';
+import {
+  normalizeDisplayedToybox,
+  normalizeToyboxList,
+} from './toybox';
 import type {
   AccessoryId,
   AccessorySlot,
@@ -853,6 +857,9 @@ export function createEmptyMetaProgress(): MetaProgressData {
       visitedThemes: ['living'],
       totalBalancedDuoRuns: 0,
       totalFlawlessClears: 0,
+      totalEventsCompleted: 0,
+      totalPatrolClears: 0,
+      totalCatnipEvents: 0,
     },
     enemyCodex,
     achievements,
@@ -866,6 +873,8 @@ export function createEmptyMetaProgress(): MetaProgressData {
     equippedHaruAccessories: createEmptyEquippedAccessories(),
     equippedChuyiAccessories: createEmptyEquippedAccessories(),
     equippedTitle: 'newcomer',
+    unlockedToybox: [],
+    displayedToybox: [],
   };
 }
 
@@ -898,6 +907,9 @@ export function normalizeMetaProgress(
       out.stats.totalChargeAttacks = nonNeg(s.totalChargeAttacks);
       out.stats.totalBalancedDuoRuns = nonNeg(s.totalBalancedDuoRuns);
       out.stats.totalFlawlessClears = nonNeg(s.totalFlawlessClears);
+      out.stats.totalEventsCompleted = nonNeg(s.totalEventsCompleted);
+      out.stats.totalPatrolClears = nonNeg(s.totalPatrolClears);
+      out.stats.totalCatnipEvents = nonNeg(s.totalCatnipEvents);
       if (Array.isArray(s.visitedThemes)) {
         const validThemes = new Set<ArenaThemeId>();
         for (const t of s.visitedThemes) {
@@ -964,6 +976,8 @@ export function normalizeMetaProgress(
     if (raw.equippedTitle && TITLE_ORDER.includes(raw.equippedTitle)) {
       out.equippedTitle = raw.equippedTitle;
     }
+    out.unlockedToybox = normalizeToyboxList(raw.unlockedToybox);
+    out.displayedToybox = normalizeDisplayedToybox(raw.displayedToybox, out.unlockedToybox);
   }
 
   // 与旧版 Boss 图鉴同步，老玩家升级不丢失已击败的 MK-V / G-IX 记录
@@ -1131,5 +1145,10 @@ export function getMetaSignature(meta: MetaProgressData): string {
     `${meta.equippedHaruAccessories.head ?? '-'}:${meta.equippedHaruAccessories.neck ?? '-'}:${meta.equippedHaruAccessories.face ?? '-'}`,
     `${meta.equippedChuyiAccessories.head ?? '-'}:${meta.equippedChuyiAccessories.neck ?? '-'}:${meta.equippedChuyiAccessories.face ?? '-'}`,
     meta.equippedTitle,
+    meta.unlockedToybox.join('.'),
+    meta.displayedToybox.join('.'),
+    s.totalEventsCompleted,
+    s.totalPatrolClears,
+    s.totalCatnipEvents,
   ].join('|');
 }

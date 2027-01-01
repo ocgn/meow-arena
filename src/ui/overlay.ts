@@ -112,6 +112,13 @@ import {
 } from '../game/upgrades';
 import { getTrainingSignature } from '../game/training';
 import {
+  countUnlockedToybox,
+  MAX_DISPLAYED_TOYBOX,
+  TOYBOX_DEFS,
+  TOYBOX_ORDER,
+  type ToyboxItemId,
+} from '../game/toybox';
+import {
   getAccessoriesSheetUrl,
   getAchievementsSheetUrl,
   getAffixesSheetUrl,
@@ -119,10 +126,11 @@ import {
   getModeIconsSheetUrl,
   getNestDecorSheetUrl,
   getSpriteUrl,
+  getToyboxSheetUrl,
   getUpgradesSheetUrl,
 } from '../render/assets';
 
-export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest' | 'wardrobe';
+export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest' | 'wardrobe' | 'toybox';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -149,6 +157,9 @@ export interface OverlayCallbacks {
   onBuyOrToggleAccessory: (catId: CatId, accessoryId: AccessoryId) => void;
   onClearAccessories: (catId: CatId) => void;
   onEquipTitle: (titleId: TitleId) => void;
+  onToggleToyboxDisplay: (itemId: ToyboxItemId) => void;
+  onClearToyboxDisplay: () => void;
+  onAutoFillToyboxDisplay: () => void;
   onCycleTouchMode: () => TouchControlMode;
   onToggleCompanionAi: () => boolean;
   onSetCompanionCommand: (cmd: CompanionCommand) => CompanionCommand;
@@ -595,6 +606,14 @@ export class UiOverlay {
         return;
       }
 
+      const toyBtn = target.closest<HTMLElement>('[data-toybox-id]');
+      if (toyBtn) {
+        const itemId = toyBtn.dataset.toyboxId as ToyboxItemId;
+        this.callbacks.onToggleToyboxDisplay(itemId);
+        this.lastKey = '';
+        return;
+      }
+
       const exportHistoryBtn = target.closest<HTMLElement>('[data-export-history]');
       if (exportHistoryBtn) {
         const targetId = Number(exportHistoryBtn.dataset.exportHistory);
@@ -616,6 +635,7 @@ export class UiOverlay {
               nestDecor: this.latestStateRef.meta.equippedNest,
               equippedTitle: this.latestStateRef.meta.equippedTitle,
               totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
+              displayedToybox: this.latestStateRef.meta.displayedToybox,
             },
             Date.now(),
           );
@@ -677,6 +697,12 @@ export class UiOverlay {
       } else if (action === 'wardrobe-clear') {
         this.callbacks.onClearAccessories(this.wardrobeCat);
         this.lastKey = '';
+      } else if (action === 'toybox-clear') {
+        this.callbacks.onClearToyboxDisplay();
+        this.lastKey = '';
+      } else if (action === 'toybox-auto') {
+        this.callbacks.onAutoFillToyboxDisplay();
+        this.lastKey = '';
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
         this.lastKey = '';
@@ -697,6 +723,7 @@ export class UiOverlay {
             nestDecor: this.latestStateRef.meta.equippedNest,
             equippedTitle: this.latestStateRef.meta.equippedTitle,
             totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
+            displayedToybox: this.latestStateRef.meta.displayedToybox,
           },
           Date.now(),
         );
@@ -1753,6 +1780,100 @@ export class UiOverlay {
     `;
   }
 
+  /** 渲染「喵星玩具箱」4×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
+  private renderToyboxTab(state: GameState): string {
+    const toyUrl = getToyboxSheetUrl();
+    const unlockedSet = new Set<ToyboxItemId>(state.meta.unlockedToybox);
+    const displayed = state.meta.displayedToybox;
+    const unlockedCount = countUnlockedToybox(state.meta);
+
+    const slotPills = Array.from({ length: MAX_DISPLAYED_TOYBOX }, (_, idx) => {
+      const id = displayed[idx];
+      if (!id || !TOYBOX_DEFS[id]) {
+        return `
+          <div class="toybox-pedestal empty">
+            <span class="toybox-slot-num">${idx + 1}</span>
+            <span class="toybox-slot-empty">空陈列位</span>
+          </div>
+        `;
+      }
+      const def = TOYBOX_DEFS[id];
+      const offsetX = -def.iconIndex * 64;
+      return `
+        <button
+          type="button"
+          class="toybox-pedestal filled rarity-${def.rarity}"
+          data-toybox-id="${id}"
+          title="点击撤下「${def.name}」"
+        >
+          <span class="toybox-slot-num">${idx + 1}</span>
+          <span
+            class="toybox-mini-preview"
+            style="background-image:url('${toyUrl}');background-position:${Math.round(offsetX / 2)}px 0;"
+            aria-hidden="true"
+          ></span>
+          <strong style="color:${def.accentColor}">${def.name}</strong>
+        </button>
+      `;
+    }).join('');
+
+    const cards = TOYBOX_ORDER.map((id) => {
+      const def = TOYBOX_DEFS[id];
+      const unlocked = unlockedSet.has(id);
+      const displayIdx = displayed.indexOf(id);
+      const isDisplayed = displayIdx >= 0;
+      const offsetX = -def.iconIndex * 64;
+      const pill = isDisplayed
+        ? `陈列中 #${displayIdx + 1}`
+        : unlocked
+          ? displayed.length >= MAX_DISPLAYED_TOYBOX
+            ? '替换陈列'
+            : '摆上展示'
+          : '未收藏';
+      return `
+        <button
+          type="button"
+          class="toybox-card rarity-${def.rarity} ${isDisplayed ? 'displayed' : unlocked ? 'unlocked' : 'locked'}"
+          data-toybox-id="${id}"
+          ${unlocked ? '' : 'disabled'}
+          title="${unlocked ? `${def.name}：${def.story}` : `解锁条件：${def.unlockText}`}"
+        >
+          <div class="toybox-card-top">
+            <span class="toybox-cat-tag">${def.categoryLabel}</span>
+            ${isDisplayed ? `<span class="toybox-pin-badge">★ ${displayIdx + 1}</span>` : ''}
+          </div>
+          <div class="toybox-cubby">
+            <span
+              class="toybox-sprite ${unlocked ? '' : 'silhouette'}"
+              style="background-image:url('${toyUrl}');background-position:${offsetX}px 0;"
+              aria-hidden="true"
+            ></span>
+            <span class="toybox-shelf-plank" aria-hidden="true"></span>
+          </div>
+          <div class="toybox-nameplate">
+            <strong style="color:${unlocked ? def.accentColor : '#8A7B6D'}">${unlocked ? def.name : '？？？'}</strong>
+          </div>
+          <div class="toybox-cond">${unlocked ? def.story : def.unlockText}</div>
+          <span class="shop-btn-pill toybox-pill">${pill}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="toybox-header-bar">
+        <div class="toybox-pedestal-row">${slotPills}</div>
+        <div class="toybox-header-actions">
+          <button type="button" class="mini-auto-btn" data-action="toybox-auto" ${unlockedCount > 0 ? '' : 'disabled'}>自动陈列</button>
+          <button type="button" class="mini-clear-btn" data-action="toybox-clear" ${displayed.length > 0 ? '' : 'disabled'}>清空</button>
+        </div>
+      </div>
+      <div class="section-label toybox-sec-note">
+        <span>纪念品陈列柜（已收藏 ${unlockedCount}/${TOYBOX_ORDER.length} · 最多同时陈列 ${MAX_DISPLAYED_TOYBOX} 件至猫窝旁与拍立得木架）</span>
+      </div>
+      <div class="toybox-shelf-grid">${cards}</div>
+    `;
+  }
+
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
     this.latestStateRef = state;
@@ -1816,6 +1937,7 @@ export class UiOverlay {
             state.newBossUnlocks.join(','),
             state.newAchievements.join(','),
             state.newTitles.join(','),
+            state.newToyboxUnlocks.join(','),
             state.newModeRecord ? 1 : 0,
             state.runCansEarned,
             state.score,
@@ -1849,6 +1971,7 @@ export class UiOverlay {
       const bossCount = countDefeatedBosses(state.bossCodex);
       const enemyCount = countDefeatedEnemies(state.meta);
       const achCount = countUnlockedAchievements(state.meta);
+      const toyCount = countUnlockedToybox(state.meta);
       const codexBonus = computeCodexBonuses(state.bossCodex);
 
       if (this.archiveOpen) {
@@ -1863,14 +1986,16 @@ export class UiOverlay {
                   ? this.renderHistoryTab(state)
                   : this.archiveTab === 'wardrobe'
                     ? this.renderWardrobeTab(state)
-                    : this.renderNestTab(state);
+                    : this.archiveTab === 'toybox'
+                      ? this.renderToyboxTab(state)
+                      : this.renderNestTab(state);
 
         this.phaseSlot.innerHTML = `
           <div class="panel archive-panel">
             <div class="archive-top-header">
               <div class="archive-heading">
                 <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
-                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 小窝 · 配饰称号</h2>
+                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 小窝 · 配饰 · 玩具箱</h2>
               </div>
               <div class="can-wallet" title="累计可用局外猫罐头">
                 ${renderCanIconHtml(18)}
@@ -1880,22 +2005,25 @@ export class UiOverlay {
             </div>
             <div class="archive-tabs" role="tablist">
               <button type="button" class="archive-tab ${this.archiveTab === 'boss' ? 'active' : ''}" data-archive-tab="boss">
-                Boss 图鉴 (${bossCount}/${BOSS_CODEX_ORDER.length})
+                Boss (${bossCount}/${BOSS_CODEX_ORDER.length})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'enemy' ? 'active' : ''}" data-archive-tab="enemy">
-                敌人图鉴 (${enemyCount}/${ENEMY_CODEX_ORDER.length})
+                敌人 (${enemyCount}/${ENEMY_CODEX_ORDER.length})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'ach' ? 'active' : ''}" data-archive-tab="ach">
-                成就徽章 (${achCount}/${ACHIEVEMENT_ORDER.length})
+                成就 (${achCount}/${ACHIEVEMENT_ORDER.length})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'history' ? 'active' : ''}" data-archive-tab="history">
-                战绩回顾 (${state.battleHistory.length}/${MAX_BATTLE_HISTORY})
+                战绩 (${state.battleHistory.length}/${MAX_BATTLE_HISTORY})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'nest' ? 'active' : ''}" data-archive-tab="nest">
                 小窝皮肤
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'wardrobe' ? 'active' : ''}" data-archive-tab="wardrobe">
                 配饰称号
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'toybox' ? 'active' : ''}" data-archive-tab="toybox">
+                玩具箱 (${toyCount}/${TOYBOX_ORDER.length})
               </button>
             </div>
             <div class="archive-scroll-body">${bodyHtml}</div>
@@ -2037,7 +2165,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.33</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.34</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2233,6 +2361,12 @@ export class UiOverlay {
               .map((id) => `「${TITLE_DEFS[id].name}」`)
               .join('、')}（前往配饰称号墙佩戴）</div>`
           : '';
+      const toyboxNote =
+        state.newToyboxUnlocks.length > 0
+          ? `<div class="unlock-banner toybox-banner">★ 新收藏纪念品：${state.newToyboxUnlocks
+              .map((id) => `「${TOYBOX_DEFS[id].name}」`)
+              .join('、')}（前往玩具箱陈列）</div>`
+          : '';
       const recordNote = state.newModeRecord
         ? `<div class="unlock-banner mode-record-banner">★ 刷新「${modeDef.name}」最佳纪录${report.victory ? ` · 用时 ${report.formattedDuration}` : ''}</div>`
         : '';
@@ -2311,6 +2445,7 @@ export class UiOverlay {
           ${unlockNote}
           ${achNote}
           ${titleNote}
+          ${toyboxNote}
           <div class="summary-grid report-kpi-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>

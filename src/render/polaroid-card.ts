@@ -14,6 +14,7 @@
 
 import { ARENA_THEMES } from '../game/arena';
 import { CHUYI_SKINS, HARU_SKINS, NEST_DECORS, TITLE_DEFS } from '../game/meta';
+import { TOYBOX_DEFS } from '../game/toybox';
 import {
   formatAccessorySummary,
   formatFilmDateStamp,
@@ -272,7 +273,7 @@ export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.33' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.34' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;
@@ -485,16 +486,69 @@ export function renderPolaroidCanvas(
   ctx.drawImage(haruFrame, 0, 0, 48, 48, haruCenterX - 96, catFootY - 168, 192, 192);
   ctx.drawImage(chuyiFrame, 0, 0, 48, 48, chuyiCenterX - 96, catFootY - 168, 192, 192);
 
-  // 3.3 情绪像素贴纸与双猫合体共鸣星辉（错开旗杆、台灯与猫耳）
+  // 3.3 玩具箱悬浮陈列木架（仅在玩家摆出了至少 1 件纪念品时呈现，32×32 精确 2× → 64×64）
+  const displayedToys = (snapshot.displayedToybox ?? []).filter((id) => Boolean(TOYBOX_DEFS[id])).slice(0, 3);
+  if (displayedToys.length > 0) {
+    const slotStep = 68;
+    const shelfW = displayedToys.length * slotStep + 16;
+    const shelfX = Math.round(photoX + 320 - shelfW / 2);
+    const shelfY = photoY + 230;
+    // 墙面投影与木托架
+    ctx.fillStyle = 'rgba(20, 12, 16, 0.34)';
+    ctx.fillRect(shelfX + 4, shelfY + 6, shelfW, 12);
+    ctx.fillRect(shelfX + 18, shelfY + 12, 8, 12);
+    ctx.fillRect(shelfX + shelfW - 26, shelfY + 12, 8, 12);
+    // 黄铜支撑角码
+    ctx.fillStyle = '#996A22';
+    ctx.fillRect(shelfX + 16, shelfY + 10, 8, 11);
+    ctx.fillRect(shelfX + shelfW - 24, shelfY + 10, 8, 11);
+    ctx.fillStyle = '#FFE082';
+    ctx.fillRect(shelfX + 18, shelfY + 10, 4, 8);
+    ctx.fillRect(shelfX + shelfW - 22, shelfY + 10, 4, 8);
+    // 胡桃木厚搁板（三层像素倒角）
+    ctx.fillStyle = '#2B1912';
+    ctx.fillRect(shelfX - 2, shelfY - 2, shelfW + 4, 14);
+    ctx.fillStyle = '#734427';
+    ctx.fillRect(shelfX, shelfY, shelfW, 10);
+    ctx.fillStyle = '#B57949';
+    ctx.fillRect(shelfX, shelfY, shelfW, 3);
+    ctx.fillStyle = '#4A2B18';
+    ctx.fillRect(shelfX, shelfY + 8, shelfW, 2);
+
+    // 逐件摆上纪念品（严格 2× 最近邻无模糊放大）
+    for (let i = 0; i < displayedToys.length; i++) {
+      const def = TOYBOX_DEFS[displayedToys[i]];
+      const tx = shelfX + 10 + i * slotStep;
+      const ty = shelfY - 60;
+      // 柔和贴架小椭圆影
+      ctx.fillStyle = 'rgba(20, 12, 16, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(tx + 32, shelfY - 1, 20, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(
+        assets.toyboxSheet,
+        def.iconIndex * 32,
+        0,
+        32,
+        32,
+        tx,
+        ty,
+        64,
+        64,
+      );
+    }
+  }
+
+  // 3.4 情绪像素贴纸与双猫合体共鸣星辉（错开木架、旗杆、台灯与猫耳）
   if (snapshot.pose === 'victory') {
-    drawPixelHeart(ctx, photoX + 302, photoY + 148, 5, '#FF7C9C', '#FFD0DE');
+    drawPixelHeart(ctx, photoX + 302, displayedToys.length > 0 ? photoY + 120 : photoY + 148, 5, '#FF7C9C', '#FFD0DE');
     drawPixelNote(ctx, photoX + 106, photoY + 158, 4, '#FFE27A');
     drawPixelNote(ctx, photoX + 516, photoY + 154, 4, '#FFE27A');
     drawPixelSparkle(ctx, photoX + 66, photoY + 196, 4, '#8CF2FF');
     drawPixelSparkle(ctx, photoX + 572, photoY + 194, 4, '#FFE082');
-    drawPixelSparkle(ctx, photoX + 320, photoY + 108, 4, '#FFE88A');
+    drawPixelSparkle(ctx, photoX + 320, displayedToys.length > 0 ? photoY + 88 : photoY + 108, 4, '#FFE88A');
   } else {
-    drawPixelSparkle(ctx, photoX + 320, photoY + 152, 4, '#9DC4EB');
+    drawPixelSparkle(ctx, photoX + 320, displayedToys.length > 0 ? photoY + 124 : photoY + 152, 4, '#9DC4EB');
   }
 
   // 双猫合体徽章悬停于上方墙面正中（24×24 → 48×48）

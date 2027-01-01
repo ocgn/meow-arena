@@ -256,6 +256,8 @@ export type TitleId =
   | 'flawless_legend'
   | 'meow_emperor';
 
+import type { ToyboxItemId } from './toybox';
+
 /** 累计生涯统计 */
 export interface LifetimeStats {
   totalRuns: number;
@@ -272,9 +274,15 @@ export interface LifetimeStats {
   totalBalancedDuoRuns: number;
   /** 在挑战模式中零承伤通关胜利的次数 */
   totalFlawlessClears: number;
+  /** 累计完成的竞技场随机小事件次数（解锁「毛线逗猫棒」） */
+  totalEventsCompleted: number;
+  /** 累计限时全歼「突袭发条巡逻队」次数（解锁「发条小鱼」） */
+  totalPatrolClears: number;
+  /** 累计完成「黄金猫薄荷狂欢」次数（解锁「黄金猫薄荷罐」） */
+  totalCatnipEvents: number;
 }
 
-/** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤与小窝装扮） */
+/** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤、小窝装扮与玩具箱纪念品） */
 export interface MetaProgressData {
   cans: number;
   totalCansEarned: number;
@@ -295,6 +303,10 @@ export interface MetaProgressData {
   equippedChuyiAccessories: EquippedAccessories;
   /** 当前佩戴的胜场称号 */
   equippedTitle: TitleId;
+  /** 已解锁的「喵星玩具箱」像素纪念品列表 */
+  unlockedToybox: ToyboxItemId[];
+  /** 当前摆上猫窝旁胡桃木陈列垫与拍立得悬浮架的纪念品（最多 3 件） */
+  displayedToybox: ToyboxItemId[];
 }
 
 /** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段 / O-IV 三段） */
@@ -917,11 +929,12 @@ export interface BattleHistoryEntry {
   dailyBiasName?: string;
   /** 可选：本局激活的进阶 Boss 挑战词缀快照 */
   affixes?: BossAffixId[];
-  /** 可选：结算时刻佩戴的胜场称号、双猫配饰与小窝装扮快照（供战绩卡与拍立得合照 PNG 复原） */
+  /** 可选：结算时刻佩戴的胜场称号、双猫配饰、小窝装扮与陈列纪念品快照（供战绩卡与拍立得合照 PNG 复原） */
   equippedTitle?: TitleId;
   haruAccessories?: EquippedAccessories;
   chuyiAccessories?: EquippedAccessories;
   nestDecor?: NestDecorId;
+  displayedToybox?: ToyboxItemId[];
 }
 
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
@@ -1162,6 +1175,8 @@ export interface GameState {
   newAchievements: AchievementId[];
   /** 本局新解锁的胜场称号 ID（供结算界面庆祝） */
   newTitles: TitleId[];
+  /** 本局新解锁的「喵星玩具箱」像素纪念品 ID（供结算界面庆祝） */
+  newToyboxUnlocks: ToyboxItemId[];
   /** 本局累计获得的局外猫罐头 */
   runCansEarned: number;
   /** 本局精细战斗简报统计 */

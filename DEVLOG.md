@@ -2,6 +2,23 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 02:51（北京时间）· v0.34.0 可收集「喵星玩具箱」像素纪念品与实景/拍立得双端陈列
+
+- **本次目标**：推进阶段十第二项——上线 **「喵星玩具箱」8 件可收集精细像素纪念品与木质展示柜**，打通 **随机事件 / 四位 Boss 击破 / 每日挑战** 解锁闭环，支持最多 **3 件** 同时陈列至 **竞技场猫窝旁胡桃木陈列垫** 与 **`800×960` 拍立得合照悬浮木架**，并兼容老玩家存档静默补发。
+- **像素美术与资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_toybox_sheet()` 与 `build_toybox_mini_sheet()`，输出 `public/assets/sprites/toybox_sheet.png`（`256×32`，8 枚 `32×32` 透明底精细模型）与 `public/assets/sprites/toybox_mini_sheet.png`（`128×16`，8 枚 `16×16` 原生迷你模型）：涵盖 **毛线逗猫棒、发条小鱼、暴走防撞轮、雷霆电弧铃、犬王指挥哨、星辉羽毛、黄金猫薄荷罐、破晓八音盒**。
+  - 经放大目检完成两轮精雕：修复发条小鱼双耳镂空钥匙深棕内孔、重构暴走防撞轮十字机械轮辐、精修雷霆电弧铃清晰 Z 字白青分叉闪电、将存在歧义的骨哨重绘为辨识度极高的 **犬王指挥哨（圆腔精钢哨 + 赤金犬牌）**、分离黄金猫薄荷罐双叶与破晓八音盒顶部独立 `♪` 金音符，并修正迷你八音盒弯月避免类似机器人双眼。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增猫窝旁胡桃木酒红绒布陈列垫（原生 `16×16` 零缩放糊边，金色稀有品偶发 1px 星芒且兼容 `reduceFlash`）；在 [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts) 新增双猫之间墙面胡桃木黄铜角码悬浮架（`32×32` 精确 `2×` → `64×64`），仅在非空陈列时绘制并自动抬高爱心贴纸避让。
+- **核心逻辑、存档兼容与 UI 亮点**：
+  - 新增零依赖、无循环引用的纯逻辑模块 [`src/game/toybox.ts`](src/game/toybox.ts)：提供 `TOYBOX_ORDER`/`TOYBOX_DEFS`/`MAX_DISPLAYED_TOYBOX`、`normalizeToyboxList`/`normalizeDisplayedToybox`、`meetsToyboxCondition`/`evaluateToyboxUnlocks`、`toggleToyboxDisplayList`（满 3 件时平滑顶替最早放置件）、`pickAutoDisplayToybox`（金 > 稀 > 普排序）与 `formatToyboxSummary`。
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `LifetimeStats` 事件三项统计、`MetaProgressData.unlockedToybox`/`displayedToybox`、`BattleHistoryEntry.displayedToybox`、`GameState.newToyboxUnlocks`）、[`src/game/meta.ts`](src/game/meta.ts)（归一化与 `getMetaSignature` 持久化）、[`src/game/modes.ts`](src/game/modes.ts)（历史战报快照与旧档回退）、[`src/game/polaroid.ts`](src/game/polaroid.ts)（拍立得合照快照往返）及 [`src/game/simulation.ts`](src/game/simulation.ts) / [`src/main.ts`](src/main.ts)（接入 Boss 击破、空投/黄金薄荷/巡逻截击事件结算、道场严格隔离、`syncToyboxFromProgress` 老存档启动静默补发与三项陈列操作）。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 扩展 **「喵星档案 → 玩具箱」第 7 标签页**（精简标签字样与微调面板宽至 `868px`，实测全部 **7 枚页签严格单行齐平**），含顶部 3 槽实景陈列台、`自动陈列`/`清空` 按钮、4×2 暖胡桃木凹格展示柜（`64×64` 精确 `2×` 像素精灵、黄铜铭牌、柔暖灰褐锁定剪影）与结算页新收藏横幅；全端版本标签统一对齐至 **`v0.34`**。
+- **实机校验与两轮微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.34`，`534 === 534`）、玩具箱标签页（`tabCount: 7`, `allTabsOneRow: true`, `633 === 633`, `467 === 467`, `backgroundSize: 512px 64px`）、导出 `800×960` 拍立得合照 PNG（悬浮木架三件纪念品无重叠）与实战客厅画面（猫窝旁陈列垫）逐帧截图目检，控制台 **0 报错**；依据首轮目检将竞技场陈列垫左移 `-6px`（夹紧 `>= 24`）留足与上排纸箱的清晰间距，并提亮未解锁纪念品剪影以柔和提示轮廓。
+- **测试覆盖与校验**：新增 [`tests/toybox.test.ts`](tests/toybox.test.ts)（5 项测试，覆盖 8 件定义与旧档归一化、3 槽切换/顶替/自动按稀有度陈列、幂等解锁与签名、随机事件/巡逻截击解锁与道场隔离、老存档静默补发及战报/拍立得 `displayedToybox` 往返）；修复模块循环依赖后，全套 **32 文件 / 161 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.34.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十第三项——新增竞技场第 5 套主题（雨夜窗台咖啡角，含雨滴斜掠玻璃、暖黄咖啡灯晕、可碎陶瓷马克杯与配套舒缓芯片风 Lo-fi BGM）。
+
 ## 2027-01-02 01:52（北京时间）· v0.33.0 开场 / Boss 击败 / 凯旋像素双猫对话气泡小剧场（阶段十开启）
 
 - **本次目标**：正式开启阶段十第一项——上线 **「开场 / Boss 击败 / 凯旋像素双猫对话气泡小剧场」**（非阻塞演出、支持点击推进与 `[X]` 一键跳过、默认开启且可在设置中切换），生动呈现 **Haru（银渐层英短 · 严肃冷幽默）** 与 **Chuyi（金棕虎斑长毛 · 蓬松元气狮吼）** 的反差人设。

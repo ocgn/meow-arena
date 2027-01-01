@@ -19,6 +19,7 @@ import {
 } from './meta';
 import { ARENA_THEME_ORDER } from './arena';
 import { GAME_MODE_DEFS } from './modes';
+import { normalizeDisplayedToybox, type ToyboxItemId } from './toybox';
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
@@ -53,6 +54,7 @@ export interface PolaroidSnapshot {
   chuyiSkin: ChuyiSkinId;
   haruAccessories: EquippedAccessories;
   chuyiAccessories: EquippedAccessories;
+  displayedToybox: ToyboxItemId[];
   /** 拍摄时间戳（毫秒，<=0 时回退显示无日期纯文案） */
   capturedAt: number;
   /** 累计胜场（portrait 模式下显示于铭牌角标） */
@@ -137,6 +139,7 @@ export function buildPolaroidFromHistory(
     nestDecor: NestDecorId;
     equippedTitle: TitleId;
     totalWins?: number;
+    displayedToybox?: readonly ToyboxItemId[];
   },
   nowMs = 0,
 ): PolaroidSnapshot {
@@ -171,6 +174,9 @@ export function buildPolaroidFromHistory(
     chuyiSkin,
     haruAccessories: normalizeEquippedAccessories(entry.haruAccessories),
     chuyiAccessories: normalizeEquippedAccessories(entry.chuyiAccessories),
+    displayedToybox: Array.isArray(entry.displayedToybox)
+      ? entry.displayedToybox.slice(0, 3)
+      : normalizeDisplayedToybox(fallback.displayedToybox, fallback.displayedToybox ?? []),
     capturedAt: entry.endedAt > 0 ? entry.endedAt : nowMs,
     totalWins: Math.max(0, Math.floor(fallback.totalWins ?? 0)),
     mode: entry.mode,
@@ -215,6 +221,7 @@ export function buildPolaroidFromState(state: GameState, nowMs = 0): PolaroidSna
       : 'classic',
     haruAccessories: normalizeEquippedAccessories(state.meta.equippedHaruAccessories),
     chuyiAccessories: normalizeEquippedAccessories(state.meta.equippedChuyiAccessories),
+    displayedToybox: normalizeDisplayedToybox(state.meta.displayedToybox, state.meta.unlockedToybox),
     capturedAt: nowMs,
     totalWins,
   };

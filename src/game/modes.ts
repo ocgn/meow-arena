@@ -13,6 +13,7 @@ import {
   normalizeEquippedAccessories,
   TITLE_ORDER,
 } from './meta';
+import { normalizeDisplayedToybox, type ToyboxItemId } from './toybox';
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
@@ -459,6 +460,9 @@ export function createBattleHistoryEntry(
     haruAccessories: { ...state.meta.equippedHaruAccessories },
     chuyiAccessories: { ...state.meta.equippedChuyiAccessories },
     nestDecor: state.meta.equippedNest,
+    ...(state.meta.displayedToybox.length > 0
+      ? { displayedToybox: [...state.meta.displayedToybox] }
+      : {}),
   };
 }
 
@@ -609,6 +613,14 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
         : {}),
       ...(rec.nestDecor && NEST_DECOR_ORDER.includes(rec.nestDecor as NestDecorId)
         ? { nestDecor: rec.nestDecor as NestDecorId }
+        : {}),
+      ...(Array.isArray(rec.displayedToybox) && rec.displayedToybox.length > 0
+        ? {
+            displayedToybox: normalizeDisplayedToybox(
+              rec.displayedToybox,
+              rec.displayedToybox as ToyboxItemId[],
+            ),
+          }
         : {}),
     });
     if (out.length >= limit) break;

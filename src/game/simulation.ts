@@ -179,6 +179,13 @@ import {
   normalizeModeRecords,
 } from './modes';
 import {
+  evaluateToyboxUnlocks,
+  pickAutoDisplayToybox,
+  TOYBOX_DEFS,
+  toggleToyboxDisplayList,
+  type ToyboxItemId,
+} from './toybox';
+import {
   type AccessoryId,
   ARENA_BOUNDS,
   type ArenaEventId,
@@ -483,6 +490,7 @@ export function createGameState(
     meta: normalizedMeta,
     newAchievements: [],
     newTitles: [],
+    newToyboxUnlocks: [],
     runCansEarned: 0,
     runStats: createEmptyRunStats('haru'),
     modeRecords: normalizedModes,
@@ -570,6 +578,84 @@ function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
       state.bannerTimer = 1.65;
     }
   }
+}
+
+/** 实时检测并解锁「喵星玩具箱」像素纪念品（训练道场严禁解锁） */
+function checkAndUnlockToybox(state: GameState, showBanner = true): ToyboxItemId[] {
+  if (state.training.active) return [];
+  const newly = evaluateToyboxUnlocks(state.meta, {
+    dailyClears: state.dailyRecord.totalDailyClears,
+    dailyBestStreak: state.dailyRecord.bestStreak,
+  });
+  if (newly.length === 0) return [];
+
+  for (const id of newly) {
+    const def = TOYBOX_DEFS[id];
+    if (!state.newToyboxUnlocks.includes(id)) {
+      state.newToyboxUnlocks.push(id);
+    }
+    addFloatingText(
+      state,
+      `玩具箱: ${def.name}!`,
+      state.player.x,
+      Math.max(54, state.player.y - 54),
+      def.accentColor,
+      1.0,
+      1.35,
+    );
+  }
+  if (showBanner && state.phase === 'playing') {
+    const first = TOYBOX_DEFS[newly[0]];
+    if (!state.bannerText.includes('图鉴解锁') || state.bannerTimer <= 0) {
+      state.bannerText =
+        newly.length > 1
+          ? `玩具箱收藏! ${first.name} 等 ${newly.length} 件`
+          : `玩具箱收藏! ${first.name}`;
+      state.bannerTimer = 1.6;
+    }
+  }
+  return newly;
+}
+
+/** 启动时静默补发老存档已满足条件的玩具箱纪念品（不写入本局新解锁提示） */
+export function syncToyboxFromProgress(state: GameState): ToyboxItemId[] {
+  return evaluateToyboxUnlocks(
+    state.meta,
+    {
+      dailyClears: state.dailyRecord.totalDailyClears,
+      dailyBestStreak: state.dailyRecord.bestStreak,
+    },
+    true,
+  );
+}
+
+/** 切换某件已解锁纪念品在胡桃木陈列垫与拍立得上的陈列状态 */
+export function toggleToyboxDisplay(state: GameState, itemId: ToyboxItemId): boolean {
+  const { next, action } = toggleToyboxDisplayList(
+    state.meta.displayedToybox,
+    state.meta.unlockedToybox,
+    itemId,
+  );
+  if (action === 'ignored') return false;
+  state.meta.displayedToybox = next;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
+/** 清空全部桌面陈列纪念品 */
+export function clearToyboxDisplay(state: GameState): void {
+  if (state.meta.displayedToybox.length === 0) return;
+  state.meta.displayedToybox = [];
+  emitAudio(state, 'select', 0.8);
+}
+
+/** 自动挑选最多 3 件最高稀有度纪念品陈列上桌 */
+export function autoFillToyboxDisplay(state: GameState): boolean {
+  const auto = pickAutoDisplayToybox(state.meta.unlockedToybox);
+  if (auto.length === 0) return false;
+  state.meta.displayedToybox = auto;
+  emitAudio(state, 'skin_equip', 0.95);
+  return true;
 }
 
 /** 兑换解锁指定猫咪配色皮肤（余额充足且尚未拥有时成功并自动穿戴） */
@@ -904,6 +990,7 @@ function finalizeRunEnd(state: GameState, cleared: boolean, titlesBefore?: Title
     state.meta.stats.totalFlawlessClears += 1;
   }
   checkAndUnlockAchievements(state, false);
+  checkAndUnlockToybox(state, false);
   const afterTitles = getUnlockedTitles(state.meta, buildTitleSnapshot(state));
   for (const tid of afterTitles) {
     if (!beforeSet.has(tid) && !state.newTitles.includes(tid)) {
@@ -1136,6 +1223,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.newBossUnlocks = [];
   state.newAchievements = [];
   state.newTitles = [];
+  state.newToyboxUnlocks = [];
   state.runCansEarned = 0;
   state.liveDps = createEmptyLiveDpsState();
   state.training = createEmptyTrainingState();
@@ -1235,6 +1323,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.newBossUnlocks = [];
   state.newAchievements = [];
   state.newTitles = [];
+  state.newToyboxUnlocks = [];
   state.runCansEarned = 0;
   state.runStats = createEmptyRunStats(chosen);
   state.time = 0;
@@ -2352,6 +2441,7 @@ function handleEnemyDefeated(
     if (isBossKind(enemy.kind)) {
       startSkit(state.skit, selectBossKoSkitScript(enemy.kind));
     }
+    checkAndUnlockToybox(state, false);
     state.particles.push({
       kind: 'boss_ring',
       x: enemy.x,
@@ -7599,6 +7689,10 @@ function updateArenaEvent(state: GameState, dt: number): void {
     }
     if (ev.timer <= 0 && ev.airdropsRemaining <= 0) {
       ev.completedCount += 1;
+      if (!state.training.active) {
+        state.meta.stats.totalEventsCompleted += 1;
+        checkAndUnlockToybox(state, true);
+      }
       ev.activeId = null;
       ev.duration = 0;
     }
@@ -7632,6 +7726,11 @@ function updateArenaEvent(state: GameState, dt: number): void {
     }
     if (ev.timer <= 0) {
       ev.completedCount += 1;
+      if (!state.training.active) {
+        state.meta.stats.totalEventsCompleted += 1;
+        state.meta.stats.totalCatnipEvents += 1;
+        checkAndUnlockToybox(state, true);
+      }
       ev.activeId = null;
       ev.duration = 0;
     }
@@ -7664,6 +7763,11 @@ function updateArenaEvent(state: GameState, dt: number): void {
       state.bannerText = '巡逻队截击成功! 奖励金枪鱼罐头!';
       state.bannerTimer = 1.65;
       ev.completedCount += 1;
+      if (!state.training.active) {
+        state.meta.stats.totalEventsCompleted += 1;
+        state.meta.stats.totalPatrolClears += 1;
+        checkAndUnlockToybox(state, false);
+      }
       ev.activeId = null;
       ev.duration = 0;
       ev.patrolTotal = 0;

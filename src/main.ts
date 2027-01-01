@@ -65,10 +65,13 @@ import {
   P2_KEY_MAP,
 } from './game/coop';
 import { getSkitHitZone } from './game/skit';
+import type { ToyboxItemId } from './game/toybox';
 import {
   advanceSkit,
+  autoFillToyboxDisplay,
   chooseUpgrade,
   clearCatAccessories,
+  clearToyboxDisplay,
   createEmptyInput,
   createGameState,
   cycleCompanionCommand,
@@ -93,11 +96,13 @@ import {
   skipSkit,
   startNewGame,
   startTrainingDojo,
+  syncToyboxFromProgress,
   tickGame,
   toggleCatAccessory,
   toggleCompanionAi,
   toggleCoopMode,
   togglePause,
+  toggleToyboxDisplay,
   toggleSelectedAffix,
   toggleTrainingAutoRefill,
   toggleTrainingSparring,
@@ -437,6 +442,8 @@ async function bootstrap(): Promise<void> {
   }
   // 恢复进阶 Boss 挑战词缀偏好（默认全部关闭）
   setSelectedAffixes(state, loadSelectedAffixes());
+  // 静默补发老存档已达成的「喵星玩具箱」纪念品（兼容既有 Boss 击破与每日通关记录）
+  syncToyboxFromProgress(state);
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -574,6 +581,18 @@ async function bootstrap(): Promise<void> {
       onEquipTitle: (titleId: TitleId) => {
         audio.unlock();
         equipTitle(state, titleId);
+      },
+      onToggleToyboxDisplay: (itemId: ToyboxItemId) => {
+        audio.unlock();
+        toggleToyboxDisplay(state, itemId);
+      },
+      onClearToyboxDisplay: () => {
+        audio.unlock();
+        clearToyboxDisplay(state);
+      },
+      onAutoFillToyboxDisplay: () => {
+        audio.unlock();
+        autoFillToyboxDisplay(state);
       },
       onCycleTouchMode: () => {
         audio.unlock();

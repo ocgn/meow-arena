@@ -6144,6 +6144,568 @@ def build_events_sheet() -> Image.Image:
     return sheet
 
 
+def _auto_outline(cv: PixelCanvas, outline_col: RGBA) -> None:
+    """为透明背景上的像素造型自动补一圈 4 邻域选择性深色轮廓线。"""
+    w, h = cv.w, cv.h
+    px = cv.img.load()
+    to_draw = []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] != 0:
+                continue
+            has_neighbor = False
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and px[nx, ny][3] > 0:
+                    has_neighbor = True
+                    break
+            if has_neighbor:
+                to_draw.append((x, y))
+    for x, y in to_draw:
+        cv.set(x, y, outline_col)
+
+
+def _fill_rect(cv: PixelCanvas, x0: int, y0: int, w: int, h: int, col: RGBA) -> None:
+    for y in range(y0, y0 + h):
+        for x in range(x0, x0 + w):
+            cv.set(x, y, col)
+
+
+def _fill_ellipse(
+    cv: PixelCanvas,
+    cx: float,
+    cy: float,
+    rx: float,
+    ry: float,
+    col_fn,
+) -> None:
+    for y in range(max(0, int(cy - ry - 1)), min(cv.h, int(cy + ry + 2))):
+        for x in range(max(0, int(cx - rx - 1)), min(cv.w, int(cx + rx + 2))):
+            nx = (x - cx) / rx
+            ny = (y - cy) / ry
+            if nx * nx + ny * ny <= 1.0:
+                cv.set(x, y, col_fn(x, y, nx, ny))
+
+
+def build_toybox_sheet() -> Image.Image:
+    """
+    可收集「喵星玩具箱」像素纪念品陈列图（256×32，8 枚 32×32 透明底精细像素模型）：
+    0: yarn_wand（毛线逗猫棒）— 随机事件通用解锁
+    1: windup_fish（发条小鱼）— 突袭巡逻队截击成功解锁
+    2: turbo_wheel（暴走防撞轮）— 击破 MK-V 扫地机解锁
+    3: tesla_bell（雷霆电弧铃）— 击破 G-IX 魔像解锁
+    4: bone_whistle（铁骨口哨）— 击破 K-9 机械狗王解锁
+    5: star_feather（星辉羽毛）— 击破 O-IV 星辉夜鹰解锁
+    6: catnip_jar（黄金猫薄荷罐）— 黄金猫薄荷狂欢 / 每日挑战解锁
+    7: dawn_music_box（破晓星辰八音盒）— 每日挑战连签/累计 2 次解锁
+    """
+    sheet = Image.new("RGBA", (256, 32), (0, 0, 0, 0))
+
+    # --- 0: yarn_wand（毛线逗猫棒）---
+    cv0 = PixelCanvas(32, 32)
+    wd_hi = hex_rgba("#D69E66")
+    wd_md = hex_rgba("#A86E3E")
+    wd_dk = hex_rgba("#6E4424")
+    br_hi = hex_rgba("#FFE58F")
+    br_md = hex_rgba("#E0A838")
+    br_dk = hex_rgba("#996A1E")
+    for i in range(18):
+        x = 5 + i
+        y = 26 - i
+        cv0.set(x, y, wd_hi)
+        cv0.set(x + 1, y, wd_md)
+        cv0.set(x + 1, y + 1, wd_dk)
+        if i in (0, 1):
+            cv0.set(x, y, hex_rgba("#F2E5CF"))
+            cv0.set(x + 1, y, hex_rgba("#CBB493"))
+    _fill_rect(cv0, 21, 7, 3, 3, br_md)
+    cv0.set(21, 7, br_hi)
+    cv0.set(23, 9, br_dk)
+    cord = hex_rgba("#F7EEE0")
+    cord_sh = hex_rgba("#CCB89A")
+    for px_c, py_c in [(23, 10), (24, 11), (25, 12), (25, 13), (24, 14), (24, 15)]:
+        cv0.set(px_c, py_c, cord if (px_c + py_c) % 2 == 0 else cord_sh)
+    _fill_rect(cv0, 23, 15, 3, 3, br_md)
+    cv0.set(23, 15, br_hi)
+    cv0.set(24, 17, hex_rgba("#3B2410"))
+    pom_hi = hex_rgba("#FF9BB0")
+    pom_md = hex_rgba("#E04F68")
+    pom_dk = hex_rgba("#9E2941")
+    pom_gd = hex_rgba("#FFE07A")
+    _fill_ellipse(
+        cv0, 23.5, 21.0, 4.4, 4.0,
+        lambda x, y, nx, ny: pom_hi if (nx < -0.1 and ny < -0.1) else (pom_dk if (nx > 0.35 or ny > 0.45) else pom_md),
+    )
+    for fx, fy in [(20, 21), (22, 20), (24, 21), (25, 22)]:
+        cv0.set(fx, fy, pom_hi if fx < 23 else pom_dk)
+    for fx, fy in [(20, 25), (19, 26), (18, 27)]:
+        cv0.set(fx, fy, pom_gd if fx > 18 else br_md)
+    for fx, fy in [(23, 25), (23, 26), (22, 27), (22, 28)]:
+        cv0.set(fx, fy, pom_hi if fy < 27 else pom_md)
+    for fx, fy in [(26, 24), (27, 25), (28, 26)]:
+        cv0.set(fx, fy, hex_rgba("#9CEBFF") if fy < 26 else hex_rgba("#4CA6CC"))
+    cv0.set(14, 7, br_hi)
+    cv0.set(13, 8, br_hi)
+    cv0.set(14, 8, hex_rgba("#FFFDF2"))
+    cv0.set(15, 8, br_hi)
+    cv0.set(14, 9, br_hi)
+    _auto_outline(cv0, hex_rgba("#2B1A12"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # --- 1: windup_fish（发条小鱼）---
+    cv1 = PixelCanvas(32, 32)
+    key_hi = hex_rgba("#FFF0A3")
+    key_md = hex_rgba("#E0A838")
+    key_dk = hex_rgba("#8F5E16")
+    key_hole = hex_rgba("#3B2814")
+    _fill_rect(cv1, 13, 9, 2, 4, key_md)
+    cv1.set(13, 9, key_hi)
+    # 镂空双耳发条钥匙（显式深棕内孔，避免被透明填充忽略）
+    _fill_rect(cv1, 7, 4, 6, 6, key_md)
+    _fill_rect(cv1, 9, 6, 2, 2, key_hole)
+    _fill_rect(cv1, 8, 4, 4, 1, key_hi)
+    cv1.set(12, 9, key_dk)
+    cv1.set(11, 8, key_dk)
+    _fill_rect(cv1, 15, 4, 6, 6, key_md)
+    _fill_rect(cv1, 17, 6, 2, 2, key_hole)
+    _fill_rect(cv1, 16, 4, 4, 1, key_hi)
+    cv1.set(20, 9, key_dk)
+    cv1.set(19, 8, key_dk)
+    fin_hi = hex_rgba("#FFB87D")
+    fin_md = hex_rgba("#E86A42")
+    fin_dk = hex_rgba("#A33920")
+    for row in range(-6, 7):
+        span = abs(row) // 2 + 1
+        y = 18 + row
+        for dx in range(span + 2):
+            x = 7 - dx
+            if x < 2:
+                continue
+            col = fin_hi if row < -2 else (fin_dk if row > 2 else fin_md)
+            cv1.set(x, y, col)
+    for x in range(11, 18):
+        h_fin = 2 if 12 <= x <= 16 else 1
+        for dy in range(h_fin):
+            cv1.set(x, 12 - dy, fin_hi if dy == h_fin - 1 else fin_md)
+    b_hi = hex_rgba("#C8F2FF")
+    b_lt = hex_rgba("#7BD0EA")
+    b_md = hex_rgba("#3B92B8")
+    b_dk = hex_rgba("#21577A")
+    _fill_ellipse(
+        cv1, 16.5, 18.0, 9.8, 6.2,
+        lambda x, y, nx, ny: (
+            b_hi if ny < -0.52 and (x + y) % 2 == 0
+            else b_lt if ny < -0.15
+            else b_md if (ny < 0.35 or (x + y) % 2 == 0)
+            else b_dk
+        ),
+    )
+    for sx in (11, 14, 17):
+        for sy in (16, 19):
+            cv1.set(sx, sy, b_hi if sy == 16 else b_lt)
+            cv1.set(sx + 1, sy + 1, b_dk)
+    for y in range(15, 22):
+        cv1.set(20, y, b_dk)
+    _fill_rect(cv1, 14, 21, 4, 3, fin_md)
+    cv1.set(14, 21, fin_hi)
+    _fill_rect(cv1, 22, 16, 3, 3, hex_rgba("#FFFDF6"))
+    _fill_rect(cv1, 23, 17, 2, 2, hex_rgba("#1A2430"))
+    cv1.set(23, 16, hex_rgba("#FFFFFF"))
+    cv1.set(25, 19, b_dk)
+    cv1.set(24, 20, b_dk)
+    cv1.set(10, 18, key_hi)
+    _auto_outline(cv1, hex_rgba("#152536"))
+    sheet.alpha_composite(cv1.img, (32, 0))
+
+    # --- 2: turbo_wheel（暴走防撞轮）---
+    cv2 = PixelCanvas(32, 32)
+    _fill_rect(cv2, 13, 3, 6, 4, hex_rgba("#E83B3B"))
+    _fill_rect(cv2, 14, 3, 3, 2, hex_rgba("#FF9E8A"))
+    cv2.set(14, 3, hex_rgba("#FFF2CC"))
+    _fill_rect(cv2, 12, 6, 8, 2, hex_rgba("#525866"))
+    cv2.set(10, 4, hex_rgba("#FFE57F"))
+    cv2.set(21, 4, hex_rgba("#FFE57F"))
+
+    def wheel_outer(x: int, y: int, nx: float, ny: float) -> RGBA:
+        dist = nx * nx + ny * ny
+        stripe = ((x + y) // 3) % 2 == 0
+        if dist > 0.72:
+            if stripe:
+                return hex_rgba("#FFE05A") if ny < 0.1 else hex_rgba("#D6A222")
+            return hex_rgba("#38353D") if ny < 0.1 else hex_rgba("#232028")
+        if dist > 0.56:
+            return hex_rgba("#C88A44") if ny < 0 else hex_rgba("#6E441E")
+        if dist > 0.22:
+            # 十字机械轮辐明暗分层
+            if abs(nx) < 0.14 or abs(ny) < 0.14:
+                return hex_rgba("#D0D8E2") if (nx + ny) < 0.1 else hex_rgba("#76808F")
+            return hex_rgba("#4A515E") if (nx + ny) < 0 else hex_rgba("#2D323B")
+        return hex_rgba("#FF8B6A") if ny < -0.15 else (hex_rgba("#D6302E") if ny < 0.35 else hex_rgba("#8E1A1E"))
+
+    _fill_ellipse(cv2, 15.5, 17.5, 10.6, 10.4, wheel_outer)
+    for bx, by in [(15, 11), (16, 11), (15, 24), (16, 24), (9, 17), (9, 18), (22, 17), (22, 18)]:
+        cv2.set(bx, by, hex_rgba("#FFE58F"))
+    # 中心电子眼与弧光
+    _fill_rect(cv2, 14, 16, 4, 2, hex_rgba("#FFF2B8"))
+    cv2.set(15, 16, hex_rgba("#FFFFFF"))
+    cv2.set(15, 18, hex_rgba("#FFE57F"))
+    cv2.set(16, 18, hex_rgba("#FFE57F"))
+    _fill_rect(cv2, 10, 27, 12, 2, hex_rgba("#3B3438"))
+    _auto_outline(cv2, hex_rgba("#1A1318"))
+    sheet.alpha_composite(cv2.img, (64, 0))
+
+    # --- 3: tesla_bell（雷霆电弧铃）---
+    cv3 = PixelCanvas(32, 32)
+    gd_hi = hex_rgba("#FFF0A3")
+    gd_md = hex_rgba("#E0AA38")
+    gd_dk = hex_rgba("#8E5D1A")
+    _fill_rect(cv3, 14, 3, 4, 2, gd_hi)
+    cv3.set(10, 5, gd_hi); cv3.set(9, 6, gd_md); cv3.set(10, 6, gd_hi); cv3.set(11, 6, gd_md)
+    cv3.set(21, 5, gd_hi); cv3.set(20, 6, gd_md); cv3.set(21, 6, gd_hi); cv3.set(22, 6, gd_md)
+    gl_hi = hex_rgba("#E8FCFF")
+    gl_lt = hex_rgba("#6EBCE8")
+    gl_md = hex_rgba("#2E5299")
+    gl_dk = hex_rgba("#1E285C")
+    _fill_ellipse(
+        cv3, 15.5, 15.0, 9.0, 8.8,
+        lambda x, y, nx, ny: (
+            gl_hi if (nx < -0.58 and -0.45 < ny < 0.15)
+            else gl_lt if (nx < -0.32 and ny < 0.35)
+            else gl_dk if (nx > 0.3 or ny > 0.45)
+            else gl_md
+        ),
+    )
+    # 清晰 Z 字型分叉白青电弧
+    bolt_main = [
+        (17, 8), (16, 9), (15, 10), (14, 11), (13, 12),
+        (14, 12), (15, 12), (16, 12), (17, 12), (18, 12),
+        (17, 13), (16, 14), (15, 15), (14, 16), (13, 17), (14, 18), (15, 19),
+    ]
+    for bx, by in bolt_main:
+        cv3.set(bx, by, hex_rgba("#FFFFFF"))
+    for gx, gy in [(18, 8), (13, 11), (19, 12), (18, 14), (12, 17), (16, 19)]:
+        cv3.set(gx, gy, hex_rgba("#8CF2FF"))
+    cv3.set(19, 15, hex_rgba("#C4A0FF"))
+    cv3.set(12, 13, hex_rgba("#C4A0FF"))
+    _fill_rect(cv3, 6, 20, 20, 3, gd_md)
+    _fill_rect(cv3, 7, 20, 14, 1, gd_hi)
+    _fill_rect(cv3, 6, 22, 20, 1, gd_dk)
+    _fill_rect(cv3, 9, 23, 14, 3, hex_rgba("#4A357A"))
+    _fill_rect(cv3, 10, 23, 12, 1, hex_rgba("#8A6CE0"))
+    _fill_rect(cv3, 7, 26, 18, 3, hex_rgba("#6E4B2D"))
+    _fill_rect(cv3, 8, 26, 14, 1, hex_rgba("#B88856"))
+    _fill_rect(cv3, 14, 24, 4, 2, gd_hi)
+    cv3.set(4, 12, hex_rgba("#9CF5FF"))
+    cv3.set(27, 11, hex_rgba("#C9A6FF"))
+    _auto_outline(cv3, hex_rgba("#16142B"))
+    sheet.alpha_composite(cv3.img, (96, 0))
+
+    # --- 4: bone_whistle（铁骨口哨 · K-9 机械犬徽章哨）---
+    cv4 = PixelCanvas(32, 32)
+    st_hi = hex_rgba("#EFF4FA")
+    st_lt = hex_rgba("#BCC9D8")
+    st_md = hex_rgba("#707D91")
+    st_dk = hex_rgba("#3B4352")
+    rd_hi = hex_rgba("#FF9B70")
+    rd_md = hex_rgba("#D63832")
+    rd_dk = hex_rgba("#7D1B1C")
+    gd_hi = hex_rgba("#FFF0A3")
+    gd_md = hex_rgba("#E0A838")
+    # 红色挂绳（左上垂绕）
+    for cx, cy in [(6, 11), (7, 9), (9, 8), (11, 9), (12, 11)]:
+        cv4.set(cx, cy, rd_hi if cy <= 9 else rd_md)
+    # 经典圆腔战术哨（左侧大圆音腔 + 右上宽吹嘴）
+    _fill_ellipse(
+        cv4, 13.0, 14.5, 6.4, 6.2,
+        lambda x, y, nx, ny: (
+            st_hi if (nx < -0.25 and ny < -0.35)
+            else st_lt if ny < 0.05
+            else st_md if ny < 0.48
+            else st_dk
+        ),
+    )
+    # 右伸吹嘴与深色出声槽
+    _fill_rect(cv4, 16, 9, 10, 5, st_lt)
+    _fill_rect(cv4, 16, 9, 10, 1, st_hi)
+    _fill_rect(cv4, 16, 13, 10, 1, st_md)
+    _fill_rect(cv4, 19, 11, 5, 2, hex_rgba("#1C1A20"))
+    # 音腔中心赤金犬王旋涡纹章
+    _fill_ellipse(cv4, 12.5, 14.8, 3.0, 3.0, lambda x, y, nx, ny: rd_hi if ny < -0.1 else rd_md)
+    cv4.set(12, 14, gd_hi); cv4.set(13, 14, gd_hi)
+    cv4.set(12, 15, gd_md); cv4.set(13, 15, hex_rgba("#FFE07A"))
+    # 下挂 K-9 尖刺赤金骨牌吊坠
+    cv4.set(13, 21, gd_hi); cv4.set(13, 22, gd_md)
+    _fill_rect(cv4, 8, 23, 12, 5, rd_md)
+    _fill_rect(cv4, 9, 23, 10, 1, gd_hi)
+    _fill_rect(cv4, 9, 27, 10, 1, rd_dk)
+    # 两侧小金铆钉角形成清晰盾形狗牌
+    cv4.set(7, 24, gd_md); cv4.set(7, 26, gd_md)
+    cv4.set(20, 24, gd_md); cv4.set(20, 26, gd_md)
+    _fill_rect(cv4, 11, 25, 6, 1, gd_hi)
+    # 吹口声波亮星
+    cv4.set(27, 8, gd_hi); cv4.set(28, 10, hex_rgba("#FF9B70"))
+    cv4.set(27, 12, hex_rgba("#FF7A2E"))
+    _auto_outline(cv4, hex_rgba("#211214"))
+    sheet.alpha_composite(cv4.img, (128, 0))
+
+    # --- 5: star_feather（星辉羽毛）---
+    cv5 = PixelCanvas(32, 32)
+    f_hi = hex_rgba("#A8F2FF")
+    f_lt = hex_rgba("#63B4F5")
+    f_md = hex_rgba("#3B64B8")
+    f_dk = hex_rgba("#26397A")
+    f_gd = hex_rgba("#FFE58F")
+    f_mg = hex_rgba("#FF6BB5")
+    for i in range(22):
+        t = i / 21.0
+        cx = 7 + i * 0.85
+        cy = 24 - i * 0.85
+        width = 0.8 + 4.4 * (1 - abs(t - 0.56) * 1.8)
+        if t < 0.2:
+            width = 0.8
+        for d in range(-5, 6):
+            if abs(d) > width:
+                continue
+            if t > 0.28 and i % 5 == 0 and abs(d) >= width - 1.1 and d > 0:
+                continue
+            xx = round(cx + d * 0.7)
+            yy = round(cy + d * 0.7)
+            if abs(d) < 0.9:
+                col = hex_rgba("#E8FDFF") if t > 0.3 else f_gd
+            elif d < 0:
+                col = f_hi if (i + abs(d)) % 3 == 0 else f_lt
+            else:
+                col = f_md if (i + abs(d)) % 2 == 0 else f_dk
+            cv5.set(xx, yy, col)
+    cv5.set(25, 6, f_gd)
+    cv5.set(26, 5, hex_rgba("#FFF9D6"))
+    _fill_rect(cv5, 5, 24, 3, 3, hex_rgba("#E0A838"))
+    cv5.set(5, 24, f_gd)
+    cv5.set(11, 8, f_mg)
+    cv5.set(10, 9, f_mg)
+    cv5.set(11, 9, hex_rgba("#FFF2FA"))
+    cv5.set(12, 9, f_mg)
+    cv5.set(11, 10, f_mg)
+    cv5.set(24, 17, f_hi)
+    cv5.set(24, 16, hex_rgba("#E8FDFF"))
+    cv5.set(23, 17, f_hi)
+    cv5.set(25, 17, f_hi)
+    cv5.set(24, 18, f_hi)
+    _auto_outline(cv5, hex_rgba("#121329"))
+    sheet.alpha_composite(cv5.img, (160, 0))
+
+    # --- 6: catnip_jar（黄金猫薄荷罐）---
+    cv6 = PixelCanvas(32, 32)
+    _fill_rect(cv6, 12, 4, 8, 4, hex_rgba("#C8965E"))
+    _fill_rect(cv6, 12, 4, 5, 2, hex_rgba("#E5BB84"))
+    _fill_rect(cv6, 12, 7, 8, 1, hex_rgba("#8A5E34"))
+    _fill_rect(cv6, 10, 8, 12, 2, hex_rgba("#B8844A"))
+    _fill_rect(cv6, 11, 8, 10, 1, hex_rgba("#F2D29B"))
+    _fill_ellipse(
+        cv6, 15.5, 18.5, 8.8, 9.2,
+        lambda x, y, nx, ny: (
+            hex_rgba("#C4EFE6") if (nx < -0.68 and -0.45 < ny < 0.45)
+            else hex_rgba("#183E2B") if ny > 0.1
+            else hex_rgba("#265B40")
+        ),
+    )
+    _fill_rect(cv6, 9, 25, 14, 3, hex_rgba("#1A4230"))
+    _fill_rect(cv6, 10, 26, 11, 1, hex_rgba("#7CE0A8"))
+    lf_hi = hex_rgba("#FFE97A")
+    lf_lt = hex_rgba("#7CE86A")
+    lf_md = hex_rgba("#3B9E48")
+    lf_dk = hex_rgba("#1F592C")
+    # 两枚轮廓清晰分离的薄荷叶 + 一瓣金叶芽
+    _fill_ellipse(cv6, 12.6, 19.6, 3.0, 4.4, lambda x, y, nx, ny: lf_lt if ny < 0.1 else lf_md)
+    for y in range(16, 23):
+        cv6.set(12, y, lf_dk if y > 20 else lf_hi)
+    _fill_ellipse(cv6, 18.4, 19.8, 3.0, 4.3, lambda x, y, nx, ny: lf_lt if ny < -0.15 else (lf_md if nx < 0.35 else lf_dk))
+    for y in range(16, 23):
+        cv6.set(18, y, lf_dk if y > 20 else lf_hi)
+    _fill_ellipse(cv6, 15.5, 14.8, 2.3, 3.2, lambda x, y, nx, ny: lf_hi if ny < -0.2 else lf_lt)
+    for sx, sy in [(11, 13), (20, 14), (15, 22), (16, 24), (19, 23)]:
+        cv6.set(sx, sy, hex_rgba("#FFE566"))
+    for y in range(13, 21):
+        cv6.set(9, y, hex_rgba("#EAFFF8"))
+    _fill_rect(cv6, 21, 10, 5, 6, hex_rgba("#F7ECD6"))
+    _fill_rect(cv6, 22, 12, 3, 1, hex_rgba("#C88E4A"))
+    _fill_rect(cv6, 22, 14, 2, 1, hex_rgba("#C88E4A"))
+    cv6.set(20, 9, hex_rgba("#D6B47C"))
+    cv6.set(21, 10, hex_rgba("#D6B47C"))
+    _auto_outline(cv6, hex_rgba("#16241B"))
+    sheet.alpha_composite(cv6.img, (192, 0))
+
+    # --- 7: dawn_music_box（破晓星辰八音盒）---
+    cv7 = PixelCanvas(32, 32)
+    # 独立悬停金色八分音符 ♪（不粘连盒盖）
+    n_col = hex_rgba("#FFE57F")
+    n_hi = hex_rgba("#FFFDE0")
+    for nx, ny in [(24, 3), (25, 3), (26, 4), (27, 5), (24, 4), (24, 5), (24, 6), (24, 7), (22, 7), (23, 7), (22, 8), (23, 8)]:
+        cv7.set(nx, ny, n_hi if ny <= 4 else n_col)
+    wood_hi = hex_rgba("#C87A4A")
+    wood_md = hex_rgba("#8E482A")
+    wood_dk = hex_rgba("#542516")
+    gold_hi = hex_rgba("#FFF0A3")
+    gold_md = hex_rgba("#E0A838")
+    _fill_rect(cv7, 5, 7, 15, 10, wood_md)
+    _fill_rect(cv7, 5, 7, 15, 1, wood_hi)
+    _fill_rect(cv7, 7, 9, 11, 6, hex_rgba("#1F2B5E"))
+    _fill_rect(cv7, 7, 13, 11, 2, hex_rgba("#5E4C8A"))
+    cv7.set(10, 10, gold_hi); cv7.set(9, 11, gold_hi); cv7.set(9, 12, gold_md); cv7.set(10, 13, gold_md)
+    cv7.set(15, 10, hex_rgba("#FFFDF2")); cv7.set(14, 12, hex_rgba("#9CEBFF"))
+    _fill_rect(cv7, 5, 17, 19, 3, hex_rgba("#4A2620"))
+    _fill_rect(cv7, 6, 17, 17, 2, hex_rgba("#F2E6D0"))
+    _fill_rect(cv7, 7, 18, 14, 1, gold_md)
+    _fill_rect(cv7, 12, 15, 2, 3, gold_hi)
+    cv7.set(11, 16, gold_md)
+    _fill_rect(cv7, 5, 20, 19, 8, wood_md)
+    _fill_rect(cv7, 5, 20, 19, 1, gold_hi)
+    _fill_rect(cv7, 5, 27, 19, 1, wood_dk)
+    _fill_rect(cv7, 5, 22, 19, 1, wood_dk)
+    _fill_rect(cv7, 13, 21, 3, 4, gold_md)
+    cv7.set(14, 21, gold_hi)
+    cv7.set(14, 23, hex_rgba("#3B1A12"))
+    _fill_rect(cv7, 24, 22, 2, 2, gold_md)
+    _fill_rect(cv7, 26, 20, 2, 6, gold_hi)
+    cv7.set(27, 25, gold_md)
+    _auto_outline(cv7, hex_rgba("#24110D"))
+    sheet.alpha_composite(cv7.img, (224, 0))
+
+    return sheet
+
+
+def build_toybox_mini_sheet() -> Image.Image:
+    """
+    竞技场实景陈列垫用「喵星玩具箱」迷你像素精灵表（128×16，8 枚 16×16 透明底）：
+    原生 1× 摆放于猫窝旁胡桃木陈列垫上，保证 480×270 下 100% 锐利零缩放模糊。
+    """
+    sheet = Image.new("RGBA", (128, 16), (0, 0, 0, 0))
+
+    # 0: yarn_wand
+    cv0 = PixelCanvas(16, 16)
+    for i in range(9):
+        cv0.set(3 + i, 12 - i, hex_rgba("#C88E56"))
+        cv0.set(4 + i, 12 - i, hex_rgba("#8C562C"))
+    cv0.set(12, 4, hex_rgba("#FFE58F"))
+    cv0.set(12, 5, hex_rgba("#F2E5CF"))
+    cv0.set(11, 6, hex_rgba("#FFE066"))
+    _fill_rect(cv0, 9, 8, 4, 4, hex_rgba("#E04F68"))
+    cv0.set(10, 8, hex_rgba("#FF9BB0"))
+    cv0.set(12, 11, hex_rgba("#9E2941"))
+    cv0.set(9, 12, hex_rgba("#FFE07A"))
+    cv0.set(12, 12, hex_rgba("#9CEBFF"))
+    _auto_outline(cv0, hex_rgba("#2B1A12"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # 1: windup_fish
+    cv1 = PixelCanvas(16, 16)
+    _fill_rect(cv1, 5, 3, 3, 3, hex_rgba("#FFE58F"))
+    cv1.set(6, 4, hex_rgba("#3B2814"))
+    _fill_rect(cv1, 9, 3, 3, 3, hex_rgba("#E0A838"))
+    cv1.set(10, 4, hex_rgba("#3B2814"))
+    _fill_rect(cv1, 8, 5, 1, 2, hex_rgba("#E0A838"))
+    _fill_rect(cv1, 2, 7, 2, 5, hex_rgba("#E86A42"))
+    _fill_rect(cv1, 4, 7, 9, 5, hex_rgba("#3B92B8"))
+    _fill_rect(cv1, 5, 7, 7, 2, hex_rgba("#7BD0EA"))
+    cv1.set(6, 7, hex_rgba("#C8F2FF"))
+    _fill_rect(cv1, 10, 8, 2, 2, hex_rgba("#FFFFFF"))
+    cv1.set(11, 9, hex_rgba("#1A2430"))
+    _fill_rect(cv1, 6, 11, 3, 2, hex_rgba("#E86A42"))
+    _auto_outline(cv1, hex_rgba("#152536"))
+    sheet.alpha_composite(cv1.img, (16, 0))
+
+    # 2: turbo_wheel
+    cv2 = PixelCanvas(16, 16)
+    _fill_rect(cv2, 6, 2, 4, 2, hex_rgba("#FF5252"))
+    cv2.set(7, 2, hex_rgba("#FFF2CC"))
+    _fill_ellipse(
+        cv2, 7.5, 8.5, 5.2, 5.0,
+        lambda x, y, nx, ny: (
+            hex_rgba("#FFE05A") if (nx * nx + ny * ny > 0.58 and (x + y) % 2 == 0)
+            else hex_rgba("#2B2830") if nx * nx + ny * ny > 0.58
+            else hex_rgba("#8A94A3") if nx * nx + ny * ny > 0.22
+            else hex_rgba("#FF5A40")
+        ),
+    )
+    _auto_outline(cv2, hex_rgba("#1A1318"))
+    sheet.alpha_composite(cv2.img, (32, 0))
+
+    # 3: tesla_bell
+    cv3 = PixelCanvas(16, 16)
+    cv3.set(7, 2, hex_rgba("#FFF0A3")); cv3.set(8, 2, hex_rgba("#FFF0A3"))
+    cv3.set(5, 3, hex_rgba("#FFE066")); cv3.set(10, 3, hex_rgba("#FFE066"))
+    _fill_ellipse(
+        cv3, 7.5, 7.5, 4.4, 4.4,
+        lambda x, y, nx, ny: hex_rgba("#8EE6FA") if nx < -0.2 else hex_rgba("#3A6BB8"),
+    )
+    for bx, by in [(8, 4), (7, 6), (8, 7), (7, 9)]:
+        cv3.set(bx, by, hex_rgba("#FFFFFF"))
+    _fill_rect(cv3, 3, 10, 10, 2, hex_rgba("#E0AA38"))
+    _fill_rect(cv3, 4, 12, 8, 2, hex_rgba("#6E4B2D"))
+    _auto_outline(cv3, hex_rgba("#16142B"))
+    sheet.alpha_composite(cv3.img, (48, 0))
+
+    # 4: bone_whistle（圆腔战术哨 + 赤金犬牌）
+    cv4 = PixelCanvas(16, 16)
+    _fill_ellipse(cv4, 6.2, 6.8, 3.0, 2.8, lambda x, y, nx, ny: hex_rgba("#DCE6F2") if ny < 0 else hex_rgba("#707D91"))
+    _fill_rect(cv4, 8, 4, 5, 3, hex_rgba("#BCC9D8"))
+    _fill_rect(cv4, 10, 5, 2, 1, hex_rgba("#1C1A20"))
+    cv4.set(6, 7, hex_rgba("#D63832"))
+    cv4.set(6, 6, hex_rgba("#FFE07A"))
+    cv4.set(6, 10, hex_rgba("#E0A838"))
+    _fill_rect(cv4, 4, 11, 6, 3, hex_rgba("#D63832"))
+    _fill_rect(cv4, 5, 11, 4, 1, hex_rgba("#FFE07A"))
+    _auto_outline(cv4, hex_rgba("#211214"))
+    sheet.alpha_composite(cv4.img, (64, 0))
+
+    # 5: star_feather
+    cv5 = PixelCanvas(16, 16)
+    for i in range(10):
+        x = 3 + i
+        y = 12 - i
+        cv5.set(x, y, hex_rgba("#E8FDFF") if i > 2 else hex_rgba("#E0A838"))
+        if i >= 2:
+            cv5.set(x - 1, y, hex_rgba("#63B4F5"))
+            cv5.set(x, y + 1, hex_rgba("#3B64B8"))
+        if 3 <= i <= 7:
+            cv5.set(x - 2, y, hex_rgba("#A8F2FF"))
+            cv5.set(x, y + 2, hex_rgba("#26397A"))
+    cv5.set(12, 2, hex_rgba("#FFE58F"))
+    cv5.set(4, 4, hex_rgba("#FF6BB5"))
+    _auto_outline(cv5, hex_rgba("#121329"))
+    sheet.alpha_composite(cv5.img, (80, 0))
+
+    # 6: catnip_jar
+    cv6 = PixelCanvas(16, 16)
+    _fill_rect(cv6, 6, 2, 4, 2, hex_rgba("#C8965E"))
+    _fill_rect(cv6, 5, 4, 6, 1, hex_rgba("#F2D29B"))
+    _fill_rect(cv6, 4, 5, 8, 8, hex_rgba("#255A3E"))
+    _fill_rect(cv6, 4, 6, 1, 5, hex_rgba("#D8F7F0"))
+    _fill_rect(cv6, 6, 7, 3, 4, hex_rgba("#8BF076"))
+    _fill_rect(cv6, 8, 8, 3, 3, hex_rgba("#48AD52"))
+    cv6.set(7, 6, hex_rgba("#FFF29A"))
+    cv6.set(10, 7, hex_rgba("#FFE566"))
+    _auto_outline(cv6, hex_rgba("#16241B"))
+    sheet.alpha_composite(cv6.img, (96, 0))
+
+    # 7: dawn_music_box
+    cv7 = PixelCanvas(16, 16)
+    _fill_rect(cv7, 2, 4, 9, 4, hex_rgba("#8E482A"))
+    _fill_rect(cv7, 3, 5, 7, 2, hex_rgba("#1F2B5E"))
+    # 弯月曲线替代“双眼”方块，避免像小机器人
+    cv7.set(5, 5, hex_rgba("#FFF0A3")); cv7.set(4, 6, hex_rgba("#FFE066")); cv7.set(5, 6, hex_rgba("#FFE066"))
+    cv7.set(8, 5, hex_rgba("#9CEBFF"))
+    _fill_rect(cv7, 2, 8, 10, 5, hex_rgba("#A85A34"))
+    _fill_rect(cv7, 2, 8, 10, 1, hex_rgba("#FFF0A3"))
+    _fill_rect(cv7, 6, 9, 2, 2, hex_rgba("#FFE066"))
+    cv7.set(12, 10, hex_rgba("#FFE57F")); cv7.set(13, 9, hex_rgba("#FFE57F"))
+    cv7.set(12, 2, hex_rgba("#FFFDE0")); cv7.set(13, 3, hex_rgba("#FFE57F")); cv7.set(12, 3, hex_rgba("#FFE57F")); cv7.set(12, 4, hex_rgba("#FFE57F")); cv7.set(11, 5, hex_rgba("#FFE57F"))
+    _auto_outline(cv7, hex_rgba("#24110D"))
+    sheet.alpha_composite(cv7.img, (112, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -6262,6 +6824,8 @@ def main() -> None:
         "accessories_portrait_sheet.png": build_accessories_portrait_sheet(),
         "affixes_sheet.png": build_affixes_sheet(),
         "events_sheet.png": build_events_sheet(),
+        "toybox_sheet.png": build_toybox_sheet(),
+        "toybox_mini_sheet.png": build_toybox_mini_sheet(),
     }
 
     for name, img in assets.items():

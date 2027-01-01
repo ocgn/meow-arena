@@ -36,6 +36,8 @@ export interface SpriteAssets {
   accessoriesPortraitSheet: HTMLImageElement;
   affixesSheet: HTMLImageElement;
   eventsSheet: HTMLImageElement;
+  toyboxSheet: HTMLImageElement;
+  toyboxMiniSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -105,6 +107,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     accessoriesPortraitSheet,
     affixesSheet,
     eventsSheet,
+    toyboxSheet,
+    toyboxMiniSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -138,6 +142,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}accessories_portrait_sheet.png`),
     loadImage(`${base}affixes_sheet.png`),
     loadImage(`${base}events_sheet.png`),
+    loadImage(`${base}toybox_sheet.png`),
+    loadImage(`${base}toybox_mini_sheet.png`),
   ]);
 
   return {
@@ -173,6 +179,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     accessoriesPortraitSheet,
     affixesSheet,
     eventsSheet,
+    toyboxSheet,
+    toyboxMiniSheet,
   };
 }
 
@@ -224,4 +232,9 @@ export function getAccessoriesSheetUrl(): string {
 /** 获取进阶 Boss 挑战词缀像素图标表 URL（48×16，3 枚 16×16） */
 export function getAffixesSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/affixes_sheet.png`;
+}
+
+/** 获取「喵星玩具箱」像素纪念品陈列图 URL（256×32，8 枚 32×32） */
+export function getToyboxSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/toybox_sheet.png`;
 }

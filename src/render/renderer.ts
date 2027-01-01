@@ -38,6 +38,7 @@ import {
 } from '../game/simulation';
 import { TRAINING_DRILL_DEFS, TRAINING_DRILL_ORDER } from '../game/training';
 import { NEST_DECORS } from '../game/meta';
+import { TOYBOX_DEFS } from '../game/toybox';
 import {
   type ArenaThemeId,
   CANVAS_HEIGHT,
@@ -404,7 +405,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.33',
+      versionLabel: 'v0.34',
     });
   }
 
@@ -415,7 +416,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.33',
+      versionLabel: 'v0.34',
     });
   }
 
@@ -425,7 +426,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.33',
+      versionLabel: 'v0.34',
     });
   }
 
@@ -502,6 +503,55 @@ export class GameRenderer {
       48,
       40,
     );
+
+    // 2.1 猫窝旁「喵星玩具箱」胡桃木陈列垫（最多 3 件原生 16×16 零缩放糊边纪念品，避开全部障碍与 HUD）
+    const displayedToys = (state.meta.displayedToybox ?? [])
+      .filter((id) => Boolean(TOYBOX_DEFS[id]))
+      .slice(0, 3);
+    if (displayedToys.length > 0) {
+      const slotW = 18;
+      const matW = displayedToys.length * slotW + 6;
+      const matX = Math.max(24, Math.round(bed.x - matW / 2 - 6));
+      const matY = Math.round(bed.y + 15);
+      // 贴地投影 + 胡桃木浅托边 + 暗酒红绒布面
+      ctx.fillStyle = 'rgba(20, 14, 18, 0.28)';
+      ctx.fillRect(matX + 1, matY + 2, matW, 10);
+      ctx.fillStyle = '#332018';
+      ctx.fillRect(matX - 1, matY - 1, matW + 2, 11);
+      ctx.fillStyle = '#8A5A36';
+      ctx.fillRect(matX, matY, matW, 9);
+      ctx.fillStyle = '#B88456';
+      ctx.fillRect(matX, matY, matW, 1);
+      ctx.fillStyle = '#6E2832';
+      ctx.fillRect(matX + 2, matY + 2, matW - 4, 5);
+      ctx.fillStyle = '#9C3B48';
+      ctx.fillRect(matX + 3, matY + 3, matW - 6, 3);
+      for (let i = 0; i < displayedToys.length; i++) {
+        const def = TOYBOX_DEFS[displayedToys[i]];
+        const tx = matX + 4 + i * slotW;
+        const ty = matY - 10;
+        ctx.drawImage(
+          this.assets.toyboxMiniSheet,
+          def.iconIndex * 16,
+          0,
+          16,
+          16,
+          tx,
+          ty,
+          16,
+          16,
+        );
+        // 稀有金色纪念品偶发 1px 星芒（减少闪烁模式停用脉冲）
+        if (
+          def.rarity === 'gold' &&
+          !this.accessibility.reduceFlash &&
+          Math.floor(state.time * 2.5 + i * 1.3) % 4 === 0
+        ) {
+          ctx.fillStyle = '#FFF7C2';
+          ctx.fillRect(tx + 12, ty + 1, 1, 1);
+        }
+      }
+    }
 
     // 3. 扫地机器人、精英怪与 Boss 攻击预警/旋风吸尘场（贴地绘制）
     for (const enemy of state.enemies) {

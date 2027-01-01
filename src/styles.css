@@ -1066,7 +1066,7 @@ body {
 }
 
 .archive-panel {
-  width: min(95%, 850px);
+  width: min(96%, 868px);
   max-height: 94%;
   display: flex;
   flex-direction: column;
@@ -1116,13 +1116,14 @@ body {
 }
 
 .archive-tab {
-  padding: 4px 10px;
+  padding: 4px 8px;
   font-size: 11px;
   font-weight: 800;
   color: #cfc0ad;
   background: #2b201b;
   border: 2px solid #574133;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .archive-tab:hover {
@@ -4209,4 +4210,296 @@ body[data-touch-active='true'] .dojo-bar {
 
 .skit-replay-btn:hover {
   filter: brightness(1.15);
+}
+
+/* ---------- v0.34 喵星玩具箱 · 4×2 像素胡桃木展示柜 ---------- */
+.toybox-banner {
+  border-color: #8cf2ff;
+  color: #d8fbff;
+  background: rgba(24, 52, 66, 0.72);
+}
+
+.toybox-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, #3c281c 0%, #2b1c14 100%);
+  border: 2px solid #785234;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 168, 0.16);
+}
+
+.toybox-pedestal-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+}
+
+.toybox-pedestal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 2px 7px;
+  background: #20150f;
+  border: 2px solid #543a28;
+  color: #b8a58e;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: left;
+}
+
+.toybox-pedestal.empty {
+  border-style: dashed;
+  border-color: #5a4230;
+  color: #857260;
+  cursor: default;
+}
+
+.toybox-pedestal.filled {
+  background: linear-gradient(180deg, #3b261c 0%, #241812 100%);
+  border-color: #d9b25f;
+}
+
+.toybox-pedestal.filled.rarity-gold {
+  border-color: #ffe066;
+}
+
+.toybox-pedestal.filled.rarity-rare {
+  border-color: #7bd0ea;
+}
+
+.toybox-pedestal.filled:hover {
+  filter: brightness(1.12);
+}
+
+.toybox-slot-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #24160e;
+  background: #d9b25f;
+  border: 1px solid #fff2b8;
+}
+
+.toybox-pedestal.empty .toybox-slot-num {
+  color: #9e8a75;
+  background: #2e2119;
+  border-color: #5a4230;
+}
+
+.toybox-mini-preview {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-size: 256px 32px;
+  image-rendering: pixelated;
+}
+
+.toybox-slot-empty {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.toybox-header-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mini-auto-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #1f140d;
+  background: #f0c975;
+  border: 1px solid #fff0b8;
+  cursor: pointer;
+}
+
+.mini-auto-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toybox-sec-note {
+  margin: 5px 0 4px;
+}
+
+.toybox-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.toybox-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px 6px;
+  background: linear-gradient(180deg, #3a261a 0%, #261811 100%);
+  border: 2px solid #66452d;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.12);
+  color: #ede1cf;
+  text-align: center;
+  cursor: pointer;
+}
+
+.toybox-card.unlocked.rarity-rare {
+  border-color: #5ca2c7;
+}
+
+.toybox-card.unlocked.rarity-gold {
+  border-color: #cfa443;
+}
+
+.toybox-card.displayed {
+  border-color: #82f09a;
+  box-shadow:
+    inset 0 0 0 1px rgba(130, 240, 154, 0.35),
+    0 0 10px rgba(130, 240, 154, 0.2);
+}
+
+.toybox-card.locked {
+  opacity: 0.78;
+  cursor: not-allowed;
+  border-color: #463226;
+  background: linear-gradient(180deg, #271b15 0%, #1c130f 100%);
+}
+
+.toybox-card:not(:disabled):hover {
+  filter: brightness(1.1);
+}
+
+.toybox-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 14px;
+}
+
+.toybox-cat-tag {
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #d9c5a8;
+  background: rgba(20, 14, 10, 0.65);
+  border: 1px solid #634835;
+}
+
+.toybox-pin-badge {
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #142819;
+  background: #82f09a;
+  border: 1px solid #d7ffe0;
+}
+
+.toybox-cubby {
+  position: relative;
+  width: 100%;
+  height: 74px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 224, 158, 0.14), rgba(20, 12, 10, 0.55) 72%);
+  border: 1px solid #4d3221;
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.toybox-card.displayed .toybox-cubby {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 232, 140, 0.28), rgba(28, 18, 14, 0.5) 72%);
+}
+
+.toybox-card.locked .toybox-cubby {
+  background: rgba(16, 11, 10, 0.72);
+}
+
+.toybox-sprite {
+  position: relative;
+  z-index: 1;
+  width: 64px;
+  height: 64px;
+  background-repeat: no-repeat;
+  background-size: 512px 64px;
+  image-rendering: pixelated;
+}
+
+.toybox-sprite.silhouette {
+  filter: brightness(0) saturate(0) invert(0.36) sepia(0.18) opacity(0.38);
+}
+
+.toybox-shelf-plank {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  background: linear-gradient(180deg, #b57c4b 0%, #804f2c 45%, #4d2e19 100%);
+  border-top: 1px solid #e3b278;
+}
+
+.toybox-nameplate {
+  width: 100%;
+  padding: 1px 4px;
+  font-size: 11px;
+  background: #21150f;
+  border: 1px solid #8c6638;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toybox-card.locked .toybox-nameplate {
+  border-color: #463226;
+}
+
+.toybox-cond {
+  width: 100%;
+  min-height: 26px;
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: #cab9a3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.toybox-pill {
+  margin-top: 1px;
+}
+
+.toybox-card.displayed .toybox-pill {
+  color: #102415;
+  background: #82f09a;
+  border-color: #d6ffe0;
+}
+
+@media (max-width: 720px) {
+  .toybox-shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .toybox-header-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .toybox-header-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
 }
