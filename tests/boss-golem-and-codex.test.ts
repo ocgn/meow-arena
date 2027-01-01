@@ -26,7 +26,7 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励', () => {
-  it('每 5 波按 MK-V → G-IX → K-9 三位 Boss 轮换压轴', () => {
+  it('每 5 波按 MK-V → G-IX → K-9 → O-IV 四位 Boss 轮换压轴', () => {
     expect(buildWaveQueue(5)).toContain('boss_robovac');
     expect(buildWaveQueue(5)).not.toContain('boss_vacuum_golem');
 
@@ -34,9 +34,11 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(buildWaveQueue(10)).not.toContain('boss_robovac');
 
     expect(buildWaveQueue(15)).toContain('boss_mecha_hound');
-    expect(buildWaveQueue(20)).toContain('boss_robovac');
-    expect(buildWaveQueue(25)).toContain('boss_vacuum_golem');
-    expect(buildWaveQueue(30)).toContain('boss_mecha_hound');
+    expect(buildWaveQueue(20)).toContain('boss_nighthawk_drone');
+    expect(buildWaveQueue(25)).toContain('boss_robovac');
+    expect(buildWaveQueue(30)).toContain('boss_vacuum_golem');
+    expect(buildWaveQueue(35)).toContain('boss_mecha_hound');
+    expect(buildWaveQueue(40)).toContain('boss_nighthawk_drone');
   });
 
   it('G-IX 三段招式（旋风吸尘、落雷阵、电弧螺旋弹）与轻重击打断规则正常运转', () => {
@@ -140,13 +142,14 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(boss.bossStrikeTargets.length).toBe(5);
   });
 
-  it('Boss 图鉴首次击破解锁永久奖励并在开局立即生效，三 Boss 制霸叠加能量与生命奖励', () => {
+  it('Boss 图鉴首次击破解锁永久奖励并在开局立即生效，四 Boss 制霸叠加能量、移速与生命奖励', () => {
     const codex = createEmptyBossCodex();
     expect(countDefeatedBosses(codex)).toBe(0);
     expect(computeCodexBonuses(codex)).toEqual({
       startSynergyBonus: 0,
       startShieldBonus: 0,
       startMaxHpBonus: 0,
+      startMoveSpeedBonus: 0,
       startEnergyBonus: 0,
       dualMastered: false,
     });
@@ -183,10 +186,15 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(state.bossCodex.boss_robovac.firstWave).toBe(5);
     expect(computeCodexBonuses(state.bossCodex).dualMastered).toBe(false);
 
-    // 解锁第三位机械狗王 K-9：三 Boss 制霸后协同 +15、护盾 +1、双猫最大生命 +16、双猫能量 +15
+    // 解锁第三位机械狗王 K-9（3/4 尚未四冠制霸）
     expect(recordBossDefeat(state.bossCodex, 'boss_mecha_hound', 15)).toBe(true);
+    expect(computeCodexBonuses(state.bossCodex).dualMastered).toBe(false);
+
+    // 解锁第四位星辉夜鹰无人机 O-IV：四 Boss 制霸后协同 +15、护盾 +1、最大生命 +16、移速 +8%、能量 +15
+    expect(recordBossDefeat(state.bossCodex, 'boss_nighthawk_drone', 20)).toBe(true);
     const normalized = normalizeBossCodex(state.bossCodex);
-    expect(countDefeatedBosses(normalized)).toBe(3);
+    expect(countDefeatedBosses(normalized)).toBe(4);
+    expect(computeCodexBonuses(normalized).startMoveSpeedBonus).toBeCloseTo(0.08, 5);
     startNewGame(state, 'chuyi');
     expect(state.player.shieldCharges).toBe(1);
     expect(state.player.synergy).toBe(40);

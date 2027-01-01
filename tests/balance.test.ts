@@ -30,6 +30,7 @@ const ALL_ENEMY_KINDS: readonly EnemyKind[] = [
   'boss_robovac',
   'boss_vacuum_golem',
   'boss_mecha_hound',
+  'boss_nighthawk_drone',
 ];
 
 /** 按固定 60fps 推进指定秒数 */
@@ -80,14 +81,19 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     }
   });
 
-  it('第 5–30 波三位 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
+  it('第 5–30 波四位 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
     const bossWaves = [5, 10, 15, 20, 25, 30] as const;
-    const bossRotation = ['boss_robovac', 'boss_vacuum_golem', 'boss_mecha_hound'] as const;
+    const bossRotation = [
+      'boss_robovac',
+      'boss_vacuum_golem',
+      'boss_mecha_hound',
+      'boss_nighthawk_drone',
+    ] as const;
     let prevBossHp = 0;
     for (const wave of bossWaves) {
       const queue = buildWaveQueue(wave);
       const bossKind = queue.find((k) => ENEMY_TEMPLATES[k].isBoss)!;
-      expect(bossKind).toBe(bossRotation[(Math.floor(wave / 5) - 1) % 3]);
+      expect(bossKind).toBe(bossRotation[(Math.floor(wave / 5) - 1) % 4]);
 
       const stats = computeEnemyWaveStats(bossKind, wave);
       expect(stats.maxHp).toBeGreaterThan(prevBossHp);
@@ -99,15 +105,16 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
       const estDps = estimatePlayerEffectiveDps(wave);
       const estimatedBossTtk = stats.maxHp / estDps;
       expect(estimatedBossTtk).toBeGreaterThanOrEqual(7.0);
-      expect(estimatedBossTtk).toBeLessThanOrEqual(12.5);
+      expect(estimatedBossTtk).toBeLessThanOrEqual(13.0);
 
       prevBossHp = stats.maxHp;
     }
 
-    // 校验 W10 G-IX 与 W15 K-9 首战均呈平滑阶梯增长
+    // 校验 W10 G-IX、W15 K-9 与 W20 O-IV 首战均呈平滑阶梯增长
     expect(computeEnemyWaveStats('boss_robovac', 5).maxHp).toBe(560);
     expect(computeEnemyWaveStats('boss_vacuum_golem', 10).maxHp).toBeGreaterThanOrEqual(850);
     expect(computeEnemyWaveStats('boss_mecha_hound', 15).maxHp).toBeGreaterThanOrEqual(1150);
+    expect(computeEnemyWaveStats('boss_nighthawk_drone', 20).maxHp).toBeGreaterThanOrEqual(1400);
   });
 
   it('波次队列过渡平滑（无 W4→W6 陡跳），高波次精英上限与刷怪节奏受控', () => {

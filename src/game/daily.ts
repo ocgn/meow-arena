@@ -96,6 +96,7 @@ const DAILY_BOSS_POOL: readonly BossKind[] = [
   'boss_robovac',
   'boss_vacuum_golem',
   'boss_mecha_hound',
+  'boss_nighthawk_drone',
 ] as const;
 
 /** 六大每日词条偏置主题 ID 集合（用于存档归一化校验） */
@@ -192,7 +193,10 @@ export function buildDailyWaveQueue(wave: number, config: DailyChallengeConfig):
   if (safeWave !== 5 && safeWave !== 10) return base;
   const targetBoss = safeWave === 5 ? config.bossW5 : config.bossW10;
   return base.map((kind) =>
-    kind === 'boss_robovac' || kind === 'boss_vacuum_golem' || kind === 'boss_mecha_hound'
+    kind === 'boss_robovac' ||
+    kind === 'boss_vacuum_golem' ||
+    kind === 'boss_mecha_hound' ||
+    kind === 'boss_nighthawk_drone'
       ? targetBoss
       : kind,
   );
@@ -202,7 +206,8 @@ export function buildDailyWaveQueue(wave: number, config: DailyChallengeConfig):
 export function getBossShortCode(boss: BossKind): string {
   if (boss === 'boss_robovac') return 'MK-V';
   if (boss === 'boss_vacuum_golem') return 'G-IX';
-  return 'K-9';
+  if (boss === 'boss_mecha_hound') return 'K-9';
+  return 'O-IV';
 }
 
 /** 创建空每日挑战持久化纪录 */

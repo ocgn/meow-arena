@@ -2230,6 +2230,7 @@ function handleEnemyDefeated(
     awardMetaCans(state, CAN_REWARDS.bossKill + affixMods.bossCanBonus);
     const isGolem = enemy.kind === 'boss_vacuum_golem';
     const isHound = enemy.kind === 'boss_mecha_hound';
+    const isHawk = enemy.kind === 'boss_nighthawk_drone';
     const unlockedFirst = isBossKind(enemy.kind)
       ? recordBossDefeat(state.bossCodex, enemy.kind, state.wave)
       : false;
@@ -2247,7 +2248,7 @@ function handleEnemyDefeated(
       'BOSS 击破!',
       enemy.x,
       enemy.y - 38,
-      isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : '#FFE97D',
+      isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : isHawk ? '#FFE680' : '#FFE97D',
       1.35,
       1.2,
     );
@@ -2260,7 +2261,9 @@ function handleEnemyDefeated(
         ? 'G-IX 魔像已停机! 大胜利!'
         : isHound
           ? 'K-9 机械犬王已缴械! 大胜利!'
-          : 'MK-V 已瘫痪! 大胜利!';
+          : isHawk
+            ? 'O-IV 星辉夜鹰已迫降! 大胜利!'
+            : 'MK-V 已瘫痪! 大胜利!';
     }
     state.bannerTimer = 1.7;
     state.particles.push({
@@ -2270,8 +2273,8 @@ function handleEnemyDefeated(
       vx: 0,
       vy: 0,
       size: 112,
-      color: isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : '#FFE97D',
-      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : '#FF4242',
+      color: isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : '#FFE97D',
+      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : '#FF4242',
       angle: 0,
       life: 0.62,
       maxLife: 0.62,
@@ -2284,7 +2287,7 @@ function handleEnemyDefeated(
       vy: 0,
       size: 68,
       color: '#FFFFFF',
-      colorAlt: isGolem ? '#FFD24A' : isHound ? '#FFF0A6' : '#FF8B2E',
+      colorAlt: isGolem ? '#FFD24A' : isHound ? '#FFF0A6' : isHawk ? '#FFE680' : '#FF8B2E',
       angle: 0.4,
       life: 0.44,
       maxLife: 0.44,
@@ -2295,8 +2298,8 @@ function handleEnemyDefeated(
       enemy.x,
       enemy.y - 12,
       26,
-      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : '#FFE88A',
-      isGolem ? '#C4A0FF' : isHound ? '#FF5A4E' : '#FF6B4A',
+      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : '#FFE88A',
+      isGolem ? '#C4A0FF' : isHound ? '#FF5A4E' : isHawk ? '#FF5CA8' : '#FF6B4A',
       52,
       165,
     );
@@ -2494,7 +2497,9 @@ function damageEnemy(
       (enemy.bossPattern === 'charge' ||
         enemy.bossPattern === 'arc_burst' ||
         enemy.bossPattern === 'chain_lunge' ||
-        enemy.bossPattern === 'bark_wave')
+        enemy.bossPattern === 'bark_wave' ||
+        enemy.bossPattern === 'feather_fan' ||
+        enemy.bossPattern === 'star_dive')
     ) {
       enemy.behavior = 'recover';
       enemy.behaviorTimer = 0.5;
@@ -2707,9 +2712,16 @@ function spawnBossStaticRing(
 function enterBossPhase2(state: GameState, boss: Enemy): void {
   const isGolem = boss.kind === 'boss_vacuum_golem';
   const isHound = boss.kind === 'boss_mecha_hound';
+  const isHawk = boss.kind === 'boss_nighthawk_drone';
   const affixMods = computeBossAffixMods(state.activeAffixes);
   boss.bossPhase = 2;
-  boss.bossSubtitle = isGolem ? '雷暴超频态!' : isHound ? '狂吠猎杀态!' : '过载暴走态!';
+  boss.bossSubtitle = isGolem
+    ? '雷暴超频态!'
+    : isHound
+      ? '狂吠猎杀态!'
+      : isHawk
+        ? '星陨俯冲态!'
+        : '过载暴走态!';
   boss.speed *= isGolem ? 1.22 : isHound ? 1.25 : 1.24;
   boss.stunTimer = 0;
   boss.behavior = 'recover';
@@ -2725,14 +2737,16 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     ? '警告! G-IX 雷暴超频!'
     : isHound
       ? '警告! K-9 狂吠猎杀!'
-      : '警告! MK-V 过载暴走!';
+      : isHawk
+        ? '警告! O-IV 星陨俯冲!'
+        : '警告! MK-V 过载暴走!';
   state.bannerTimer = 1.4;
   addFloatingText(
     state,
-    isGolem ? '雷暴超频!' : isHound ? '狂吠猎杀!' : '二阶段暴走!',
+    isGolem ? '雷暴超频!' : isHound ? '狂吠猎杀!' : isHawk ? '星陨俯冲!' : '二阶段暴走!',
     boss.x,
     boss.y - 44,
-    isGolem ? '#9CEBFF' : isHound ? '#FF7A2E' : '#FF6B4A',
+    isGolem ? '#9CEBFF' : isHound ? '#FF7A2E' : isHawk ? '#FF5CA8' : '#FF6B4A',
     1.25,
     1.0,
   );
@@ -2743,8 +2757,8 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     vx: 0,
     vy: 0,
     size: 98,
-    color: isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : '#FF4242',
-    colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : '#FFE58F',
+    color: isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : '#FF4242',
+    colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : '#FFE58F',
     angle: 0,
     life: 0.48,
     maxLife: 0.48,
@@ -2755,8 +2769,8 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     boss.x,
     boss.y - 10,
     18,
-    isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : '#FF6B4A',
-    isGolem ? '#FFF5B8' : '#FFE58F',
+    isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : '#FF6B4A',
+    isGolem ? '#FFF5B8' : isHawk ? '#FFE680' : '#FFE58F',
     40,
     132,
   );
@@ -2773,14 +2787,14 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
   const nearestP = getNearestLivingFighter(state, boss.x, boss.y);
   const baseAng = Math.atan2(nearestP.y - boss.y, nearestP.x - boss.x);
   const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, getEffectiveStatsWave(state)).orbDamage + 1);
-  if (isGolem) {
+  if (isGolem || isHawk) {
     spawnBossStaticRing(
       state,
       boss.x,
       boss.y,
       8 + affixMods.extraOrbs,
       baseAng,
-      Math.round(92 * affixMods.orbSpeedMult),
+      Math.round((isHawk ? 98 : 92) * affixMods.orbSpeedMult),
       orbDmg,
     );
   } else if (isHound) {
@@ -2839,6 +2853,7 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
 
   const isGolem = kind === 'boss_vacuum_golem';
   const isHound = kind === 'boss_mecha_hound';
+  const isHawk = kind === 'boss_nighthawk_drone';
   const affixMods = computeBossAffixMods(state.activeAffixes);
   const maxHp =
     state.coop.active && !state.training.active
@@ -2879,14 +2894,18 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
         ? '雷霆吸尘器魔像 G-IX'
         : isHound
           ? '机械狗王 K-9'
-          : '巨型暴走扫地机 MK-V'
+          : isHawk
+            ? '星辉夜鹰无人机 O-IV'
+            : '巨型暴走扫地机 MK-V'
       : '',
     bossSubtitle: tpl.isBoss
       ? isGolem
         ? '旋风吸尘模式'
         : isHound
           ? '铁链巡猎模式'
-          : '客厅清理模式'
+          : isHawk
+            ? '星轨巡弋模式'
+            : '客厅清理模式'
       : '',
     bossLaserAngle: 0,
     bossSlamTargetX: x,
@@ -2917,8 +2936,8 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
       vx: 0,
       vy: 0,
       size: 92,
-      color: isGolem ? '#6CE5FF' : isHound ? '#FF7A2E' : '#FF4242',
-      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#FFF0A6' : '#FFE58F',
+      color: isGolem ? '#6CE5FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : '#FF4242',
+      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#FFF0A6' : isHawk ? '#FF5CA8' : '#FFE58F',
       angle: 0,
       life: 0.52,
       maxLife: 0.52,
@@ -2929,8 +2948,8 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
       x,
       y - 10,
       16,
-      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : '#FFE58F',
-      isGolem ? '#9B5CF6' : isHound ? '#D62832' : '#FF5A4E',
+      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : '#FFE58F',
+      isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : '#FF5A4E',
       36,
       118,
     );
@@ -2940,7 +2959,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
         ? 'BOSS 来袭! 雷霆吸尘器魔像'
         : isHound
           ? 'BOSS 来袭! 机械狗王 K-9'
-          : 'BOSS 来袭! 暴走扫地机 MK-V';
+          : isHawk
+            ? 'BOSS 来袭! 星辉夜鹰 O-IV'
+            : 'BOSS 来袭! 暴走扫地机 MK-V';
       state.bannerText = affixTags ? `${baseBanner} [${affixTags}]` : baseBanner;
       state.bannerTimer = 1.65;
     }
@@ -4562,7 +4583,12 @@ function updateCompanion(state: GameState, dt: number): void {
     c.tactic = steer.tactic;
   }
   const moveMult = c.hurtTimer > 0 ? 0.25 : c.attackTimer > 0 ? 0.38 : 1;
-  const maxSpd = cfg.moveSpeed * COMPANION_SPEED_SCALE * cmdDef.speedMult * moveMult;
+  const maxSpd =
+    cfg.moveSpeed *
+    COMPANION_SPEED_SCALE *
+    cmdDef.speedMult *
+    (1 + computeCodexBonuses(state.bossCodex).startMoveSpeedBonus) *
+    moveMult;
   c.vx = c.vx * 0.72 + steer.mx * maxSpd * 0.28;
   c.vy = c.vy * 0.72 + steer.my * maxSpd * 0.28;
   c.x += c.vx * dt;
@@ -5015,6 +5041,7 @@ function updatePlayer(
       (p.catnipTimer > 0 ? 1.26 : 1.0) *
       mods.moveSpeedMult *
       syncSpdMult *
+      (1 + computeCodexBonuses(state.bossCodex).startMoveSpeedBonus) *
       getArenaEventSpeedMult(state.arenaEvent);
     const accel = 1 - Math.exp(-14 * dt);
     p.vx += (mx * cfg.moveSpeed * speedBoost * 0.48 - p.vx) * accel;
@@ -5061,6 +5088,7 @@ function updatePlayer(
     (p.catnipTimer > 0 ? 1.26 : 1.0) *
     mods.moveSpeedMult *
     syncSpdMult *
+    (1 + computeCodexBonuses(state.bossCodex).startMoveSpeedBonus) *
     getArenaEventSpeedMult(state.arenaEvent);
   const moveFactor = p.attackTimer > 0 ? 0.42 : 1.0;
   const targetVx = mx * cfg.moveSpeed * speedBoost * moveFactor;
@@ -5181,6 +5209,10 @@ export const GOLEM_STRIKE_RADIUS = 28;
 /** 机械狗王 K-9 扑咬锁链最大射程与飞扑重砸半径 */
 export const HOUND_CHAIN_LENGTH = 152;
 export const HOUND_LEAP_RADIUS = 50;
+
+/** 星辉夜鹰无人机 O-IV 穹顶流星阵落点半径与俯冲轨迹长度 */
+export const NIGHTHAWK_METEOR_RADIUS = 30;
+export const NIGHTHAWK_DIVE_LENGTH = 186;
 
 /** 生成雷霆魔像的落雷阵目标坐标（首枚锁住随机存活猫咪落点，其余均匀散布） */
 function buildGolemStrikeTargets(state: GameState, count: number): BossStrikeTarget[] {
@@ -5712,6 +5744,258 @@ function updateMechaHoundBoss(
   }
 }
 
+/** 推进星辉夜鹰无人机 O-IV 的三段招牌攻击循环（星羽扇射 → 星陨俯冲 → 穹顶流星阵） */
+function updateNighthawkBoss(
+  state: GameState,
+  e: Enemy,
+  dt: number,
+  dx: number,
+  dy: number,
+  nx: number,
+  ny: number,
+): void {
+  const p = getNearestLivingFighter(state, e.x, e.y);
+  const p2 = e.bossPhase === 2;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
+
+  if (e.stunTimer > 0) {
+    e.stunTimer -= dt;
+    e.vx *= Math.pow(0.08, dt);
+    e.vy *= Math.pow(0.08, dt);
+    return;
+  }
+
+  if (e.behavior === 'windup') {
+    e.behaviorTimer -= dt;
+    e.vx *= Math.pow(0.05, dt);
+    e.vy *= Math.pow(0.05, dt);
+
+    if (e.bossPattern === 'feather_fan') {
+      if (e.behaviorTimer > 0.22) {
+        e.telegraphAngle = Math.atan2(dy, dx);
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'dash';
+        e.behaviorTimer = p2 ? 0.92 : 0.45;
+        e.bossVolleyTimer = 0.01;
+        e.bossVolleyStep = 0;
+      }
+    } else if (e.bossPattern === 'star_dive') {
+      // 蓄力前段微追踪，后段锁定俯冲航线给足闪避空间
+      if (e.behaviorTimer > 0.28) {
+        e.telegraphAngle = Math.atan2(dy, dx);
+        e.dashDirX = Math.cos(e.telegraphAngle);
+        e.dashDirY = Math.sin(e.telegraphAngle);
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'dash';
+        e.behaviorTimer = p2 ? 0.56 : 0.6;
+        e.bossChainCount = Math.max(0, e.bossChainCount - 1);
+        const speed = Math.round((p2 ? 286 : 246) * (affixMods.hasFrenzy ? 1.14 : 1));
+        e.vx = e.dashDirX * speed;
+        e.vy = e.dashDirY * speed;
+        emitAudio(state, 'boss_wing', 1.15);
+        addShake(state, 3.8, 0.16);
+        spawnBurst(state, 'spark', e.x, e.y - 10, 10, '#6CEEFF', '#FFE680', 30, 96);
+      }
+    } else if (e.bossPattern === 'meteor_sweep') {
+      if (e.behaviorTimer <= 0) {
+        emitAudio(state, 'boss_meteor', 1.18);
+        addShake(state, p2 ? 7.2 : 5.8, 0.28);
+        const orbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
+        for (const t of e.bossStrikeTargets) {
+          state.particles.push({
+            kind: 'lightning_bolt',
+            x: t.x,
+            y: t.y,
+            vx: 0,
+            vy: 0,
+            size: t.radius * 1.15,
+            color: p2 ? '#FF5CA8' : '#6CEEFF',
+            colorAlt: '#FFF5B8',
+            angle: 0,
+            life: 0.36,
+            maxLife: 0.36,
+          });
+          state.particles.push({
+            kind: 'boss_ring',
+            x: t.x,
+            y: t.y,
+            vx: 0,
+            vy: 0,
+            size: t.radius * 1.4,
+            color: p2 ? '#FF5CA8' : '#6CEEFF',
+            colorAlt: '#FFE680',
+            angle: 0,
+            life: 0.4,
+            maxLife: 0.4,
+          });
+          spawnBurst(state, 'spark', t.x, t.y - 4, 8, '#FFE680', p2 ? '#FF5CA8' : '#6CEEFF', 32, 96);
+          for (const f of getActiveFighters(state)) {
+            if (circlesOverlap(f.x, f.y, f.radius, t.x, t.y, t.radius)) {
+              if (!tryTriggerPerfectDodge(state, t.x, t.y, f)) {
+                damagePlayer(state, e.damage + (p2 ? 2 : 0), t.x, t.y, f);
+              }
+            }
+          }
+          for (const obs of state.obstacles) {
+            if (obs.destructible && Math.hypot(obs.x - t.x, obs.y - t.y) <= t.radius + 10) {
+              damageObstacle(state, obs, 36);
+            }
+          }
+        }
+        spawnBossPlasmaRing(
+          state,
+          e.x,
+          e.y,
+          (p2 ? 8 : 6) + affixMods.extraOrbs,
+          Math.atan2(p.y - e.y, p.x - e.x),
+          Math.round((p2 ? 104 : 90) * affixMods.orbSpeedMult),
+          orbDmg,
+        );
+        e.bossStrikeTargets = [];
+        e.behavior = 'recover';
+        e.behaviorTimer = (p2 ? 0.56 : 0.74) * affixMods.bossCooldownMult;
+        e.bossPattern = 'none';
+      }
+    }
+    return;
+  }
+
+  if (e.behavior === 'dash') {
+    e.behaviorTimer -= dt;
+
+    if (e.bossPattern === 'feather_fan') {
+      e.vx *= Math.pow(0.05, dt);
+      e.vy *= Math.pow(0.05, dt);
+      e.bossVolleyTimer -= dt;
+      if (e.bossVolleyTimer <= 0) {
+        e.bossVolleyTimer = (p2 ? 0.42 : 0.5) * affixMods.bossCooldownMult;
+        const aimAng = Math.atan2(dy, dx);
+        e.telegraphAngle = aimAng;
+        const pellets = (p2 ? 7 : 5) + affixMods.extraOrbs;
+        const arcSpan = p2 ? 1.24 : 1.02;
+        const orbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
+        const speed = Math.round((p2 ? 132 : 114) * affixMods.orbSpeedMult);
+        for (let i = 0; i < pellets; i++) {
+          const t = pellets > 1 ? i / (pellets - 1) - 0.5 : 0;
+          const ang = aimAng + t * arcSpan;
+          state.enemyOrbs.push({
+            id: state.nextEntityId++,
+            kind: 'static_orb',
+            x: e.x + Math.cos(ang) * 20,
+            y: e.y - 12 + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            radius: 5,
+            damage: orbDmg,
+            life: 2.5,
+            maxLife: 2.5,
+          });
+        }
+        emitAudio(state, 'boss_wing', 1.05);
+        spawnBurst(state, 'spark', e.x, e.y - 12, 8, '#6CEEFF', '#FFF5B8', 30, 88);
+        e.bossVolleyStep += 1;
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'recover';
+        e.behaviorTimer = (p2 ? 0.52 : 0.68) * affixMods.bossCooldownMult;
+        e.bossPattern = 'none';
+      }
+      return;
+    }
+
+    if (e.bossPattern === 'star_dive') {
+      // 俯冲过程持续喷洒青金星尘尾迹
+      if (Math.floor(e.animTime * 28) !== Math.floor((e.animTime - dt) * 28)) {
+        state.particles.push({
+          kind: 'spark',
+          x: e.x,
+          y: e.y - 10,
+          vx: -e.dashDirX * 28,
+          vy: -e.dashDirY * 28,
+          size: 3,
+          color: p2 ? '#FF5CA8' : '#6CEEFF',
+          colorAlt: '#FFE680',
+          angle: 0,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+      if (e.behaviorTimer <= 0) {
+        if (e.bossChainCount > 0) {
+          // 二阶段双连折返俯冲
+          e.behavior = 'windup';
+          e.behaviorTimer = scaleBossWindup(0.36, affixMods);
+          e.telegraphAngle = Math.atan2(dy, dx);
+          e.dashDirX = Math.cos(e.telegraphAngle);
+          e.dashDirY = Math.sin(e.telegraphAngle);
+          emitAudio(state, 'robovac_warn', 1.15);
+        } else {
+          e.behavior = 'recover';
+          e.behaviorTimer = (p2 ? 0.52 : 0.68) * affixMods.bossCooldownMult;
+          e.bossPattern = 'none';
+        }
+      }
+      return;
+    }
+
+    if (e.behaviorTimer <= 0) {
+      e.behavior = 'recover';
+      e.behaviorTimer = 0.6 * affixMods.bossCooldownMult;
+      e.bossPattern = 'none';
+    }
+    return;
+  }
+
+  if (e.behavior === 'recover') {
+    e.behaviorTimer -= dt;
+    e.vx *= Math.pow(0.06, dt);
+    e.vy *= Math.pow(0.06, dt);
+    if (e.behaviorTimer <= 0) {
+      e.behavior = 'chase';
+      e.attackCooldown = (p2 ? 0.64 : 0.92) * affixMods.bossCooldownMult;
+    }
+    return;
+  }
+
+  // chase 悬停巡弋与三段轮换起手（星羽扇射 → 星陨俯冲 → 穹顶流星阵）
+  const blend = 1 - Math.exp(-6.5 * dt);
+  e.vx += (nx * e.speed - e.vx) * blend;
+  e.vy += (ny * e.speed - e.vy) * blend;
+
+  if (e.attackCooldown <= 0) {
+    const patternIndex = e.bossCycleStep % 3;
+    e.bossCycleStep += 1;
+    if (patternIndex === 0) {
+      e.bossPattern = 'feather_fan';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.46 : 0.6, affixMods);
+      e.telegraphAngle = Math.atan2(dy, dx);
+      emitAudio(state, 'boss_wing', 0.95);
+    } else if (patternIndex === 1) {
+      e.bossPattern = 'star_dive';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.56 : 0.72, affixMods);
+      e.bossChainCount = p2 ? 2 : 1;
+      e.telegraphAngle = Math.atan2(dy, dx);
+      e.dashDirX = Math.cos(e.telegraphAngle);
+      e.dashDirY = Math.sin(e.telegraphAngle);
+      emitAudio(state, 'robovac_warn', 1.2);
+    } else {
+      e.bossPattern = 'meteor_sweep';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.66 : 0.8, affixMods);
+      const count = (p2 ? 5 : 4) + affixMods.extraStrikes;
+      e.bossStrikeTargets = buildGolemStrikeTargets(state, count).map((t) => ({
+        ...t,
+        radius: NIGHTHAWK_METEOR_RADIUS,
+      }));
+      emitAudio(state, 'robovac_warn', 1.1);
+    }
+  }
+}
+
 /** 推进巨型暴走扫地机 Boss 的三段招牌攻击循环 */
 function updateBossEnemy(
   state: GameState,
@@ -5728,6 +6012,10 @@ function updateBossEnemy(
   }
   if (e.kind === 'boss_mecha_hound') {
     updateMechaHoundBoss(state, e, dt, dx, dy, nx, ny);
+    return;
+  }
+  if (e.kind === 'boss_nighthawk_drone') {
+    updateNighthawkBoss(state, e, dt, dx, dy, nx, ny);
     return;
   }
   const p = getNearestLivingFighter(state, e.x, e.y);
@@ -6148,7 +6436,9 @@ function updateEnemies(state: GameState, dt: number): void {
         e.x += push.x;
         e.y += push.y;
         const isChargingBoss =
-          e.isBoss && (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge') && e.behavior === 'dash';
+          e.isBoss &&
+          (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge' || e.bossPattern === 'star_dive') &&
+          e.behavior === 'dash';
         if ((e.kind === 'robovac' || e.kind === 'elite_mouse' || isChargingBoss) && e.behavior === 'dash') {
           if (obs.destructible) damageObstacle(state, obs, isChargingBoss ? 40 : e.kind === 'robovac' ? 24 : 18);
           e.behavior = 'recover';
@@ -6180,7 +6470,9 @@ function updateEnemies(state: GameState, dt: number): void {
 
     const hitWall = clampToArena(e);
     const isWallChargingBoss =
-      e.isBoss && (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge') && e.behavior === 'dash';
+      e.isBoss &&
+      (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge' || e.bossPattern === 'star_dive') &&
+      e.behavior === 'dash';
     if (hitWall && (e.kind === 'robovac' || e.kind === 'elite_mouse' || isWallChargingBoss) && e.behavior === 'dash') {
       e.behavior = 'recover';
       e.behaviorTimer = isWallChargingBoss ? 0.56 : e.kind === 'robovac' ? 0.75 : 0.58;
@@ -6775,16 +7067,18 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
     state.p2.shieldCharges = mods.maxShields;
   }
 
-  // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9
+  // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9 → W4 温室 O-IV
   // 每日挑战从当日预设场景出发，每 5 波按顺序轮换至下一场景
   const baseStartTheme = state.mode === 'daily' ? state.dailyConfig.startTheme : state.selectedStartTheme;
   const nextTheme: ArenaThemeId =
     state.mode === 'boss_rush'
       ? state.wave === 2
         ? 'balcony'
-        : state.wave >= 3
+        : state.wave === 3
           ? 'study'
-          : 'living'
+          : state.wave >= 4
+            ? 'greenhouse'
+            : 'living'
       : getThemeForWave(state.wave, baseStartTheme);
   const themeChanged = nextTheme !== state.arenaTheme;
   if (themeChanged) {
@@ -6813,11 +7107,11 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.waveTimer =
     state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' || state.mode === 'daily' ? 0.85 : 1.05;
   const themeName = ARENA_THEMES[nextTheme].name;
-  const rushLabel = state.wave === 2 ? 'G-IX' : 'K-9';
+  const rushLabel = state.wave === 2 ? 'G-IX' : state.wave === 3 ? 'K-9' : 'O-IV';
   state.bannerText = activatedSynergy
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
     : state.mode === 'boss_rush'
-      ? `BOSS 连战 ${state.wave}/3 · ${rushLabel}`
+      ? `BOSS 连战 ${state.wave}/4 · ${rushLabel}`
       : state.mode === 'daily'
         ? state.wave % 5 === 0
           ? `每日挑战 ${state.wave}/10 · BOSS!`
@@ -7010,7 +7304,7 @@ function updateWaves(state: GameState, dt: number): void {
       if (isFinalWave) {
         state.bannerText =
           state.mode === 'boss_rush'
-            ? '三冠制霸! 准备凯旋!'
+            ? '四冠制霸! 准备凯旋!'
             : state.mode === 'daily'
               ? '每日通关! 准备凯旋!'
               : '十波通关! 准备凯旋!';

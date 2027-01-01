@@ -59,7 +59,8 @@ describe('每日随机种子挑战与战报卡片导出元数据', () => {
     expect(c1.seed).not.toBe(c2.seed);
     expect(c1.seedCode).toMatch(/^MA-270101-[0-9A-F]{4}$/);
     expect(c1.bossW5).not.toBe(c1.bossW10);
-    expect(['MK-V', 'G-IX', 'K-9']).toContain(getBossShortCode(c1.bossW5));
+    expect(['MK-V', 'G-IX', 'K-9', 'O-IV']).toContain(getBossShortCode(c1.bossW5));
+    expect(getBossShortCode('boss_nighthawk_drone')).toBe('O-IV');
     expect(getModeWaveLabel('daily', 7, '客厅')).toBe('每日 · 7/10');
   });
 

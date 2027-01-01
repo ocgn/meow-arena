@@ -205,6 +205,7 @@ export const ENEMY_TEMPLATES: Record<
   boss_robovac: { radius: 22, hp: 560, speed: 30, damage: 18, score: 1500, isElite: true, isBoss: true },
   boss_vacuum_golem: { radius: 23, hp: 620, speed: 27, damage: 17, score: 1800, isElite: true, isBoss: true },
   boss_mecha_hound: { radius: 23, hp: 650, speed: 35, damage: 18, score: 2100, isElite: true, isBoss: true },
+  boss_nighthawk_drone: { radius: 23, hp: 640, speed: 38, damage: 17, score: 2400, isElite: true, isBoss: true },
 };
 
 /** 单波次缩放后的敌人属性快照（模拟层与回归测试共用单源真理） */
@@ -293,11 +294,17 @@ export function buildWaveQueue(wave: number): EnemyKind[] {
     return ['mouse', 'yarn', 'robovac', 'mouse', 'elite_mouse', 'yarn'];
   }
   if (safeWave % 5 === 0) {
-    // 每 5 波三位多阶段 Boss 轮换压轴：W5/20… MK-V、W10/25… G-IX、W15/30… 机械狗王 K-9
+    // 每 5 波四位多阶段 Boss 轮换压轴：W5/25… MK-V、W10/30… G-IX、W15/35… 机械狗王 K-9、W20/40… 星辉夜鹰 O-IV
     const bossTier = Math.max(1, Math.floor(safeWave / 5));
-    const slot = (bossTier - 1) % 3;
+    const slot = (bossTier - 1) % 4;
     const bossKind: EnemyKind =
-      slot === 0 ? 'boss_robovac' : slot === 1 ? 'boss_vacuum_golem' : 'boss_mecha_hound';
+      slot === 0
+        ? 'boss_robovac'
+        : slot === 1
+          ? 'boss_vacuum_golem'
+          : slot === 2
+            ? 'boss_mecha_hound'
+            : 'boss_nighthawk_drone';
     queue.push('mouse', 'yarn', bossKind);
     // 第 10/15 波配 1 名精英护卫，第 20 波起升为双精英护卫（各类最多 1 只）
     const escortElites = bossTier >= 4 ? 2 : bossTier >= 2 ? 1 : 0;

@@ -1167,7 +1167,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「全敌人图鉴（8 种）」标签内容 */
+  /** 渲染「全敌人图鉴（9 种）」标签内容 */
   private renderEnemyTab(state: GameState): string {
     const cards = ENEMY_CODEX_ORDER.map((kind) => {
       const def = ENEMY_CODEX_DEFS[kind];
@@ -1806,14 +1806,14 @@ export class UiOverlay {
           : state.selectedStartMode === 'boss_rush'
             ? state.modeRecords.bestBossRushTime > 0
               ? `最佳 ${formatDuration(state.modeRecords.bestBossRushTime)} · ${state.modeRecords.bossRushClears}次`
-              : '三冠连战 · +40罐'
+              : '四冠连战 · +50罐'
             : state.selectedStartMode === 'daily'
               ? dr.todayCleared
                 ? `今日已通 ${formatDuration(dr.todayBestTime)} · ${dr.todayBestScore}分`
                 : dr.todayBestScore > 0
                   ? `今日最高 ${dr.todayBestScore}分 · +35罐`
                   : '固定种子 · +35罐'
-              : '无限波次 · 三大Boss';
+              : '无限波次 · 四大Boss';
 
       const dailyBiasNames = dc.favoredUpgrades.map((uid) => UPGRADE_DEFS[uid].name).join(' / ');
       const dailyEffStreak = getEffectiveDailyStreak(dr, dc.dateKey);
@@ -1891,7 +1891,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.29</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.30</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2115,7 +2115,7 @@ export class UiOverlay {
           : `BATTLE OVER · ${modeDef.name}`;
       const headTitle = report.victory
         ? state.mode === 'boss_rush'
-          ? '三冠制霸大凯旋!'
+          ? '四冠制霸大凯旋!'
           : state.mode === 'daily'
             ? '每日种子挑战凯旋!'
             : '十波守护大胜利!'

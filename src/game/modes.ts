@@ -65,7 +65,7 @@ export const GAME_MODE_DEFS: Record<GameMode, GameModeDef> = {
     id: 'endless',
     name: '无尽守护',
     shortName: '无尽',
-    desc: '经典无限波次生存，每 5 波交替迎战三大 Boss 与切换场景',
+    desc: '经典无限波次生存，每 5 波交替迎战四大 Boss 与切换场景',
     maxWaves: 0,
     clearCanBonus: 0,
     iconIndex: 0,
@@ -87,9 +87,9 @@ export const GAME_MODE_DEFS: Record<GameMode, GameModeDef> = {
     id: 'boss_rush',
     name: 'Boss 连战',
     shortName: '连战',
-    desc: '连续决战 MK-V → G-IX → 机械狗王 K-9，每胜双连选强化并满状态接力 (+40罐)',
-    maxWaves: 3,
-    clearCanBonus: 40,
+    desc: '连续决战 MK-V → G-IX → K-9 → 星辉夜鹰 O-IV，每胜双连选强化并满状态接力 (+50罐)',
+    maxWaves: 4,
+    clearCanBonus: 50,
     iconIndex: 2,
     accentColor: '#FF7A6E',
     upgradePicksPerClear: 2,
@@ -177,7 +177,7 @@ export function getModeWaveLabel(mode: GameMode, wave: number, themeShort: strin
     return `十波 · ${Math.min(wave, 10)}/10`;
   }
   if (mode === 'boss_rush') {
-    return `连战 · ${Math.min(wave, 3)}/3`;
+    return `连战 · ${Math.min(wave, 4)}/4`;
   }
   if (mode === 'daily') {
     return `每日 · ${Math.min(wave, DAILY_MAX_WAVES)}/${DAILY_MAX_WAVES}`;
@@ -185,22 +185,23 @@ export function getModeWaveLabel(mode: GameMode, wave: number, themeShort: strin
   return `${themeShort} · W${wave}`;
 }
 
-/** Boss 连战三场压轴顺序 */
+/** Boss 连战四场压轴顺序 */
 export const BOSS_RUSH_ORDER: readonly BossKind[] = [
   'boss_robovac',
   'boss_vacuum_golem',
   'boss_mecha_hound',
+  'boss_nighthawk_drone',
 ] as const;
 
 /** Boss 连战单波对应标准波次缩放阶数（复用 computeEnemyWaveStats 单源真理） */
 export function getBossRushEffectiveWave(wave: number): number {
-  const clamped = Math.max(1, Math.min(3, Math.floor(wave)));
+  const clamped = Math.max(1, Math.min(4, Math.floor(wave)));
   return clamped * 5;
 }
 
 /** 生成 Boss 连战指定场次的敌人队列（紧凑直击 Boss 决战） */
 export function buildBossRushQueue(wave: number): EnemyKind[] {
-  const clamped = Math.max(1, Math.min(3, Math.floor(wave)));
+  const clamped = Math.max(1, Math.min(4, Math.floor(wave)));
   const bossKind = BOSS_RUSH_ORDER[clamped - 1];
   if (clamped === 1) {
     return ['mouse', bossKind, 'yarn'];
@@ -208,7 +209,10 @@ export function buildBossRushQueue(wave: number): EnemyKind[] {
   if (clamped === 2) {
     return ['yarn', bossKind, 'mouse', 'mouse'];
   }
-  return ['mouse', bossKind, 'yarn', 'elite_mouse'];
+  if (clamped === 3) {
+    return ['mouse', bossKind, 'yarn', 'elite_mouse'];
+  }
+  return ['yarn', bossKind, 'elite_mouse', 'elite_yarn'];
 }
 
 /** 最优强化词条摘要项 */
@@ -276,7 +280,7 @@ export function computeBattleRank(params: {
   } else if (params.mode === 'sprint10' || params.mode === 'daily') {
     pts += Math.min(34, params.wave * 3.4);
   } else {
-    pts += Math.min(30, (params.wave - 1) * 12);
+    pts += Math.min(30, (params.wave - 1) * 9.5);
   }
   pts += Math.min(20, params.maxCombo * 0.65);
   pts += Math.min(18, params.perfectDodgeRatePct * 0.45);

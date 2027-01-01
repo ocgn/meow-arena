@@ -2,6 +2,28 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 22:48（北京时间）· v0.30.0 第四位大体型多阶段 Boss「星辉夜鹰无人机 O-IV」与四冠连战
+
+- **本次目标**：推进阶段九第二项——上线第四位大体型多阶段 Boss **「星辉夜鹰无人机 O-IV（Nighthawk Drone O-IV）」**，补齐独立 `384×64` 六帧像素精灵表与 `20×20` 徽章、三段高机动空战招式、二阶段「星陨俯冲态!」、Boss 图鉴第四枚永久奖励（星辉翎羽徽章 +8% 移速）、**Boss 连战升级为四场四冠决战（客厅→阳台→书房→暖阳温室）** 及全 9 种敌人图鉴。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_boss_nighthawk_sheet()` 与 `build_boss_nighthawk_icon()`，输出 `public/assets/sprites/boss_nighthawk_sheet.png`（`384×64`）与 `public/assets/sprites/boss_nighthawk_icon.png`（`20×20`），经三轮放大目检精雕：
+    - 帧 `0-1`（星轨巡弋悬停态）：倒三角流线午夜靛蓝 Bayer 2×2 抖动装甲躯干、三段刀锋分叉金属羽翼（修正首二版飞羽断开与身形偏圆问题，牢固焊接留清晰暗槽）、鎏金 V 领护条、深槽菱形青辉星核、双撇侦察耳羽、锐利 V 型电子护目镜及分叉尾舵与双联窄锐反重力尾焰；
+    - 帧 `2-3`（星羽充能蓄力态）：双翼大幅后掠张开、翼尖十字星芒闪烁、星核暴胀高亮；
+    - 帧 `4-5`（二阶段「星陨俯冲态!」）：翼甲绽开洋红过载裂纹（`#FF5CA8`）、护目镜转为炽金洋红怒光、喷口喷出长青紫尾焰与飘散星火星尘；
+    - `20×20` 徽章严格以 `(9.5, 9.5)` 为对称中心，收拢耳羽于星金盾缘内，锐利 V 眼与菱形星核高对比辨识。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 接入 `feather_fan`（三/五道扇形星轨预警线）、`star_dive`（青金俯冲轨迹与末端十字准星）、`meteor_sweep`（青金/洋红星靶落点圈），悬停视觉起伏 `hoverLift`、专属双色呼吸脚环以及单人/双人顶部 Boss 血条与 `boss_nighthawk_icon.png` 徽章。
+- **核心逻辑、图鉴、模式与音效亮点**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `boss_nighthawk_drone`、`feather_fan`/`star_dive`/`meteor_sweep`、`boss_wing`/`boss_meteor`）、[`src/game/arena.ts`](src/game/arena.ts)（`hp: 640 / speed: 38 / damage: 17 / score: 2400`，W5/10/15/20 四位 Boss 轮换压轴）、[`src/game/daily.ts`](src/game/daily.ts)（加入每日 Boss 池 4 选 2，`O-IV` 短标）。
+  - 扩展 [`src/game/codex.ts`](src/game/codex.ts) 与 [`src/game/meta.ts`](src/game/meta.ts)：新增「星辉翎羽徽章」（首破解锁每局双猫基础移速 `+8%`），全 4 位 Boss 制霸升级为 **「四冠霸主徽章」**；敌人图鉴扩充至 **9 种**（保持既有 `boss_rush_clear`/`triple_crown`/`enemy_scholar` ID 零破坏兼容旧档）。
+  - 升级 [`src/game/modes.ts`](src/game/modes.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：**Boss 连战升级为 4 场四冠决战**（客厅 MK-V → 阳台 G-IX → 书房 K-9 → **暖阳温室 O-IV**，W20 阶梯 `1446 HP`，通关额外 `+50` 罐）；实现 `updateNighthawkBoss` 三段循环（轻击不打断/重击可打断 `feather_fan` 与 `star_dive`，俯冲撞碎掩体反弹 4 向 `plasma_orb`、二阶段双连折返俯冲、穹顶流星阵 `lightning_bolt` + `boss_ring` + 震裂掩体与 6–8 向环弹），并在 [`src/game/companion-ai.ts`](src/game/companion-ai.ts) 接入 `star_dive` 与 `meteor_sweep` AI 自动闪避预警。
+  - 升级 [`src/audio/sfx.ts`](src/audio/sfx.ts)：新增 `boss_wing`（金属羽翼振风与清冽星鸣）与 `boss_meteor`（流星陨落轰鸣与晶体碎响）。
+- **测试覆盖与校验**：
+  - 新增 [`tests/boss-nighthawk.test.ts`](tests/boss-nighthawk.test.ts)（4 项测试，覆盖四 Boss 轮换与 W20 `1446 HP`、星羽扇射轻/重击打断与星陨俯冲撞箱反弹 4 向弹幕、穹顶流星阵伤害与震裂纸箱、二阶段「星陨俯冲态!」8 向 `static_orb` + 双连俯冲及首破解锁 `+8%` 移速奖励）；
+  - 同步更新 `boss.test.ts`、`boss-hound.test.ts`、`boss-golem-and-codex.test.ts`、`balance.test.ts`、`daily-and-share.test.ts`、`meta.test.ts`、`modes-and-report.test.ts`、`wardrobe-and-titles.test.ts` 对 4 Boss / 9 敌人 / 4 场连战的断言；全套 **28 文件 / 145 项用例**、`npm run typecheck` 与 `npm run build` 全部一次通过。
+- **版本与路线图**：`package.json` 升至 `0.30.0`，标题徽章、分享战报卡与战绩对比图默认版本对齐至 `v0.30`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段九第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段九第三项——新增季节限定像素配饰（圣诞小鹿角、端午粽子铃铛、新春红灯笼挂饰）与可选实时 DPS 小浮窗。
+
 ## 2027-01-01 21:48（北京时间）· v0.29.0 竞技场随机小事件（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队）
 
 - **本次目标**：正式开启阶段九第一项——上线 **三大竞技场随机小事件（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队）**，补齐局内波次变化惊喜感、专属降落伞空投像素资产、芯片风音效与右下角零重叠事件倒计时胶囊，并严格维持 W1 / 道场 / Boss 连战静默与每日种子确定性。

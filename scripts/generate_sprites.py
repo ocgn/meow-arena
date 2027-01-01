@@ -2787,6 +2787,315 @@ def build_boss_hound_icon() -> Image.Image:
     return cv.img
 
 
+def build_boss_nighthawk_sheet() -> Image.Image:
+    """
+    绘制 384×64（6 列 × 1 行，每帧 64×64）第四位 Boss「星辉夜鹰无人机 O-IV」精灵表。
+    - 帧 0..1：星轨巡弋悬停态（双翼轻拍起伏、反重力尾焰轻闪、锐利青辉 V 型护目镜）
+    - 帧 2..3：星羽充能蓄力态（双翼后掠大展、羽缘凝聚金青星辉、菱形星核暴胀）
+    - 帧 4..5：二阶段「星陨俯冲态!」（装甲洋红过载裂纹、炽金洋红怒目、长青紫尾焰与飞溅星火星尘）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#14182A")
+    armor_hi = hex_rgba("#6E82C2")
+    armor = hex_rgba("#3B4A7E")
+    armor_mid = hex_rgba("#2B3661")
+    armor_dk = hex_rgba("#1F2647")
+    wing_hi = hex_rgba("#DCE8FA")
+    wing_lt = hex_rgba("#A8BAD6")
+    wing_mid = hex_rgba("#6A7D9E")
+    wing_dk = hex_rgba("#414F6B")
+    cyan_hi = hex_rgba("#E0FCFF")
+    cyan = hex_rgba("#6CEEFF")
+    cyan_dk = hex_rgba("#249CD6")
+    gold_hi = hex_rgba("#FFF5B8")
+    gold = hex_rgba("#E8B23E")
+    gold_dk = hex_rgba("#B07A22")
+    mag_hi = hex_rgba("#FFC2E3")
+    mag = hex_rgba("#FF5CA8")
+    mag_dk = hex_rgba("#B81E6E")
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        alt = f % 2
+        cx = 32
+        cy = 25 + (1 if alt == 1 and not is_warn else (-1 if is_warn else 0))
+
+        # 1. 底部对称分叉尾舵（置于喷口之间）
+        for side in (-1, 1):
+            tail_pts = [
+                (cx + side * 2, cy + 12),
+                (cx + side * 6, cy + 13),
+                (cx + side * 4, cy + 23),
+                (cx + side * 1, cy + 17),
+            ]
+            cv.fill_poly(tail_pts, lambda x, y: wing_mid if y < cy + 17 else wing_dk)
+            cv.set(cx + side * 3, cy + 21, mag if is_rage else cyan)
+
+        # 2. 双联反重力喷口与窄锐尾焰（紧贴躯干斜下，绝不与外翼飞羽重叠）
+        flame_len = 13 if is_rage else (10 if is_warn else 7)
+        for side in (-1, 1):
+            tx = cx + side * 9
+            ty = cy + 14
+            # 流线窄锐尾焰
+            flame_pts = [
+                (tx - 2, ty + 1),
+                (tx + 2, ty + 1),
+                (tx + side * (1 if alt else 0), ty + flame_len + alt * 2),
+            ]
+            cv.fill_poly(
+                flame_pts,
+                lambda x, y, ty0=ty, fl=flame_len: (
+                    cyan_hi if y < ty0 + 3
+                    else (mag if is_rage and y > ty0 + fl - 4 else (gold_hi if is_warn and y < ty0 + 5 else cyan_dk))
+                ),
+            )
+            cv.set(tx, ty + 2, hex_rgba("#FFFFFF"))
+            # 精致金属喷嘴环
+            cv.fill_rect(tx - 3, ty - 2, 6, 3, armor_dk)
+            cv.fill_rect(tx - 2, ty - 1, 4, 1, wing_lt)
+            cv.set(tx - 1, ty, mag_hi if is_rage else cyan_hi)
+            cv.set(tx + 1, ty, mag if is_rage else cyan)
+
+        # 3. 凌厉后掠三段式金属夜鹰羽翼（翼展 56px，三根外扩飞羽清晰分叉留暗槽）
+        wing_lift = -5 if is_warn else (-3 if is_rage else (1 if alt else -1))
+        wing_span = 29 if (is_warn or is_rage) else 27
+        for side in (-1, 1):
+            # 主上翼板（锐利倒掠三角刃翼）
+            main_pts = [
+                (cx + side * 7, cy - 5),
+                (cx + side * 17, cy - 12 + wing_lift),
+                (cx + side * wing_span, cy - 8 + wing_lift),
+                (cx + side * (wing_span - 6), cy - 1 + wing_lift // 2),
+                (cx + side * 9, cy + 4),
+            ]
+            cv.fill_poly(
+                main_pts,
+                lambda x, y, wy=cy - 11 + wing_lift: (
+                    wing_hi if y <= wy + 2
+                    else cv.dither(x, y, max(0.0, min(1.0, (y - wy) / 13.0)), armor_hi, armor)
+                ),
+            )
+            # 翼前缘鎏金饰边 + 能源光脉
+            cv.draw_line(cx + side * 8, cy - 5, cx + side * 17, cy - 11 + wing_lift, gold_hi if is_warn else gold)
+            cv.draw_line(
+                cx + side * 17,
+                cy - 11 + wing_lift,
+                cx + side * (wing_span - 1),
+                cy - 8 + wing_lift,
+                mag_hi if is_rage else (cyan_hi if is_warn else wing_hi),
+            )
+            # 翼面装甲刻线与星辉节点
+            cv.draw_line(cx + side * 11, cy - 2, cx + side * 21, cy - 4 + wing_lift, armor_dk)
+            cv.set(cx + side * 16, cy - 4 + wing_lift // 2, mag_hi if is_rage else gold_hi)
+            cv.set(cx + side * 17, cy - 4 + wing_lift // 2, mag if is_rage else cyan_hi)
+            # 三根牢固焊接于主翼下缘的刀锋金属飞羽（阶梯外甩，留清晰暗槽不悬空）
+            feathers = [
+                (wing_span - 1, cy - 7 + wing_lift, wing_span - 7, 7),
+                (wing_span - 6, cy - 3 + wing_lift // 2, wing_span - 12, 8),
+                (wing_span - 11, cy + 1, wing_span - 17, 9),
+            ]
+            for fx0, fy0, inner_x, dy_tip in feathers:
+                tip_pts = [
+                    (cx + side * inner_x, fy0 - 1),
+                    (cx + side * fx0, fy0 - 1),
+                    (cx + side * (fx0 - 2), fy0 + dy_tip),
+                    (cx + side * (inner_x - 1), fy0 + dy_tip - 2),
+                ]
+                cv.fill_poly(
+                    tip_pts,
+                    lambda x, y, fy_base=fy0, dt=dy_tip: (
+                        mag_hi if is_rage and y >= fy_base + dt - 3
+                        else (cyan_hi if is_warn and y >= fy_base + dt - 2 else (wing_lt if y <= fy_base + 1 else wing_dk))
+                    ),
+                )
+                cv.draw_line(
+                    cx + side * (inner_x + 1),
+                    fy0 + 1,
+                    cx + side * (fx0 - 2),
+                    fy0 + dy_tip - 1,
+                    mag if is_rage else (cyan_hi if is_warn else wing_hi),
+                )
+                cv.set(cx + side * (fx0 - 2), fy0 + max(0, dy_tip - 1), mag_hi if is_rage else cyan_hi)
+            # 蓄力态翼尖星芒十字火花
+            if is_warn:
+                sx = cx + side * (wing_span - 1)
+                sy = cy - 8 + wing_lift
+                cv.set(sx, sy - 2, cyan_hi)
+                cv.set(sx, sy + 2, cyan_hi)
+                cv.set(sx + side * 2, sy, gold_hi)
+
+        # 4. 流线型倒三角夜鹰机甲躯干（上宽下收，凌厉轻盈不显胖）
+        torso_pts = [
+            (cx - 10, cy - 5),
+            (cx + 10, cy - 5),
+            (cx + 9, cy + 5),
+            (cx + 6, cy + 14),
+            (cx - 6, cy + 14),
+            (cx - 9, cy + 5),
+        ]
+        cv.fill_poly(
+            torso_pts,
+            lambda x, y: (
+                armor_hi if y <= cy - 3 and abs(x - cx) < 7
+                else cv.dither(
+                    x,
+                    y,
+                    max(0.0, min(1.0, ((y - (cy - 4)) / 18.0) * 0.72 + abs(x - cx) / 16.0)),
+                    armor,
+                    armor_dk,
+                )
+            ),
+        )
+        # 肩甲银边高光
+        cv.draw_line(cx - 9, cy - 4, cx - 5, cy - 4, wing_lt)
+        cv.draw_line(cx + 9, cy - 4, cx + 5, cy - 4, wing_lt)
+        # 胸甲利落 1px 鎏金 V 领护条
+        cv.draw_line(cx - 8, cy - 1, cx, cy + 9, gold_hi if is_warn else gold)
+        cv.draw_line(cx + 8, cy - 1, cx, cy + 9, gold_hi if is_warn else gold)
+        cv.draw_line(cx - 8, cy, cx, cy + 10, gold_dk)
+        cv.draw_line(cx + 8, cy, cx, cy + 10, gold_dk)
+
+        # 5. 胸口深槽菱形星核反应堆
+        core_r = 5 if (is_warn or is_rage) else 4
+        # 深靛外槽凸显核心亮度
+        slot_pts = [
+            (cx, cy + 4 - core_r - 1),
+            (cx + core_r + 1, cy + 4),
+            (cx, cy + 4 + core_r + 1),
+            (cx - core_r - 1, cy + 4),
+        ]
+        cv.fill_poly(slot_pts, lambda x, y: hex_rgba("#0D1120"))
+        core_pts = [
+            (cx, cy + 4 - core_r),
+            (cx + core_r, cy + 4),
+            (cx, cy + 4 + core_r),
+            (cx - core_r, cy + 4),
+        ]
+        cv.fill_poly(
+            core_pts,
+            lambda x, y: (
+                mag_hi if is_rage and abs(x - cx) + abs(y - (cy + 4)) <= 2
+                else (mag if is_rage else (cyan_hi if abs(x - cx) + abs(y - (cy + 4)) <= 2 else cyan))
+            ),
+        )
+        cv.set(cx, cy + 4, hex_rgba("#FFFFFF"))
+
+        # 6. 夜鹰机械头冠与双撇掠角侦察耳羽
+        for side in (-1, 1):
+            ear_pts = [
+                (cx + side * 4, cy - 9),
+                (cx + side * 12, cy - 18 - (1 if is_rage else 0)),
+                (cx + side * 9, cy - 9),
+                (cx + side * 5, cy - 5),
+            ]
+            cv.fill_poly(
+                ear_pts,
+                lambda x, y: (
+                    mag_hi if is_rage and y <= cy - 15
+                    else (gold_hi if y <= cy - 15 else (wing_lt if abs(x - cx) > 8 else armor_hi))
+                ),
+            )
+            cv.draw_line(cx + side * 6, cy - 10, cx + side * 11, cy - 17, mag if is_rage else wing_hi)
+
+        # 锐利头盔与额顶星辉金冠标
+        cv.fill_ellipse(
+            cx,
+            cy - 7,
+            8.5,
+            6.2,
+            lambda x, y, nx, ny: (
+                armor_hi if ny < -0.45
+                else cv.dither(x, y, max(0.0, min(1.0, (ny + 0.5) * 0.8 + abs(nx) * 0.2)), armor, armor_mid)
+            ),
+        )
+        cv.fill_rect(cx - 2, cy - 13, 4, 3, gold_dk)
+        cv.fill_rect(cx - 1, cy - 13, 2, 2, gold_hi)
+        cv.set(cx, cy - 11, mag_hi if is_rage else cyan_hi)
+
+        # 锐利 V 型电子护目镜面罩
+        cv.fill_rect(cx - 7, cy - 8, 14, 4, hex_rgba("#0D1120"))
+        eye_c = mag if is_rage else (gold_hi if is_warn else cyan)
+        eye_hi_c = hex_rgba("#FFFFFF") if is_warn else (mag_hi if is_rage else cyan_hi)
+        cv.draw_line(cx - 6, cy - 7, cx - 2, cy - 5, eye_c)
+        cv.draw_line(cx + 6, cy - 7, cx + 2, cy - 5, eye_c)
+        cv.set(cx - 5, cy - 7, eye_hi_c)
+        cv.set(cx + 5, cy - 7, eye_hi_c)
+        cv.set(cx - 3, cy - 6, eye_hi_c)
+        cv.set(cx + 3, cy - 6, eye_hi_c)
+
+        # 尖锐金属鹰喙
+        beak_pts = [(cx - 3, cy - 4), (cx + 3, cy - 4), (cx, cy)]
+        cv.fill_poly(beak_pts, lambda x, y: gold_hi if x <= cx and y <= cy - 2 else gold_dk)
+        cv.set(cx, cy - 3, gold)
+
+        # 7. 二阶段翼甲过载洋红裂纹与飞溅星辉粒子
+        if is_rage:
+            cv.draw_line(cx - 18, cy - 6 + wing_lift, cx - 12, cy - 1, mag)
+            cv.set(cx - 15, cy - 3 + wing_lift // 2, mag_hi)
+            cv.draw_line(cx + 18, cy - 6 + wing_lift, cx + 12, cy - 1, mag)
+            cv.set(cx + 15, cy - 3 + wing_lift // 2, mag_hi)
+            cv.set(cx - 24, cy - 14 + alt * 4, cyan_hi)
+            cv.set(cx + 24, cy - 12 - alt * 3, gold_hi)
+            cv.set(cx - 16, cy + 16 + alt * 2, mag_hi)
+            cv.set(cx + 16, cy + 15 - alt * 2, cyan_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_nighthawk_icon() -> Image.Image:
+    """绘制 20×20 星辉夜鹰无人机 O-IV 顶部血条与图鉴头像徽章（严格像素中心 9.5 对称）。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#14182A")
+    armor_hi = hex_rgba("#6E82C2")
+    armor = hex_rgba("#3B4A7E")
+    armor_dk = hex_rgba("#1F2647")
+    wing_hi = hex_rgba("#DCE8FA")
+    cyan_hi = hex_rgba("#E0FCFF")
+    cyan = hex_rgba("#6CEEFF")
+    gold_hi = hex_rgba("#FFF5B8")
+    gold = hex_rgba("#E8B23E")
+
+    # 深午夜靛蓝圆盾底 + 星金边框（严格以 9.5, 9.5 为对称中心）
+    cv.fill_ellipse(
+        9.5,
+        9.5,
+        8.6,
+        8.6,
+        lambda x, y, nx, ny: gold if nx * nx + ny * ny > 0.78 else (hex_rgba("#242E57") if ny > 0 else hex_rgba("#151B38")),
+    )
+    # 两侧对称展开下翼尖（低于护目镜，不挤脸）
+    cv.fill_poly([(3, 11), (6, 10), (6, 14), (4, 13)], lambda x, y: wing_hi if y <= 11 else armor_hi)
+    cv.fill_poly([(16, 11), (13, 10), (13, 14), (15, 13)], lambda x, y: wing_hi if y <= 11 else armor_hi)
+    # 对称双撇侦察耳羽（整齐收拢于盾缘内）
+    cv.fill_poly([(5, 7), (4, 3), (8, 6)], lambda x, y: gold_hi if y <= 4 else armor_hi)
+    cv.fill_poly([(14, 7), (15, 3), (11, 6)], lambda x, y: gold_hi if y <= 4 else armor_hi)
+    # 居中夜鹰头部面甲（x=6..13 严格对称）
+    cv.fill_rect(6, 6, 8, 6, armor_dk)
+    cv.fill_rect(6, 6, 8, 4, armor)
+    cv.fill_rect(7, 6, 6, 1, armor_hi)
+    # 锐利对称星辉青 V 型电子眼
+    cv.fill_rect(6, 8, 8, 3, hex_rgba("#0D1120"))
+    cv.draw_line(6, 8, 8, 10, cyan)
+    cv.draw_line(13, 8, 11, 10, cyan)
+    cv.set(7, 8, cyan_hi)
+    cv.set(12, 8, cyan_hi)
+    # 对称金色尖喙（x=9..10 两列居中）
+    cv.fill_rect(8, 11, 4, 1, gold_hi)
+    cv.fill_rect(9, 12, 2, 2, gold)
+    # 胸前居中发光星核菱晶
+    cv.fill_rect(9, 14, 2, 2, cyan_hi)
+    cv.set(8, 15, cyan)
+    cv.set(11, 15, cyan)
+    cv.set(9, 16, gold_hi)
+    cv.set(10, 16, gold_hi)
+    cv.apply_outline(outline)
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -5518,6 +5827,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     boss_golem_icon = Image.open(os.path.join(assets_dir, "boss_golem_icon.png"))
     boss_hound = Image.open(os.path.join(assets_dir, "boss_mecha_hound_sheet.png"))
     boss_hound_icon = Image.open(os.path.join(assets_dir, "boss_hound_icon.png"))
+    boss_nighthawk = Image.open(os.path.join(assets_dir, "boss_nighthawk_sheet.png"))
+    boss_nighthawk_icon = Image.open(os.path.join(assets_dir, "boss_nighthawk_icon.png"))
     elite_mouse = Image.open(os.path.join(assets_dir, "elite_mouse_sheet.png"))
     elite_yarn = Image.open(os.path.join(assets_dir, "elite_yarn_sheet.png"))
     elite_crown = Image.open(os.path.join(assets_dir, "elite_crown.png"))
@@ -5536,7 +5847,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     affixes = Image.open(os.path.join(assets_dir, "affixes_sheet.png"))
     events = Image.open(os.path.join(assets_dir, "events_sheet.png"))
 
-    canvas = Image.new("RGBA", (1920, 2940), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1920, 3180), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -5561,16 +5872,18 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_golem_icon, 1220, 1880, 4)
     paste_s(boss_hound, 16, 2080, 3)
     paste_s(boss_hound_icon, 1220, 2120, 4)
-    paste_s(ach, 16, 2300, 3)
-    paste_s(nests, 1080, 2300, 4)
-    paste_s(touch, 16, 2420, 4)
-    paste_s(modes, 380, 2420, 4)
-    paste_s(dummy, 720, 2420, 4)
-    paste_s(tactics, 1540, 2420, 4)
-    paste_s(accessories, 16, 2600, 4)
-    paste_s(acc_portraits, 440, 2580, 3)
-    paste_s(affixes, 16, 2760, 4)
-    paste_s(events, 260, 2760, 4)
+    paste_s(boss_nighthawk, 16, 2320, 3)
+    paste_s(boss_nighthawk_icon, 1220, 2360, 4)
+    paste_s(ach, 16, 2540, 3)
+    paste_s(nests, 1080, 2540, 4)
+    paste_s(touch, 16, 2660, 4)
+    paste_s(modes, 380, 2660, 4)
+    paste_s(dummy, 720, 2660, 4)
+    paste_s(tactics, 1540, 2660, 4)
+    paste_s(accessories, 16, 2840, 4)
+    paste_s(acc_portraits, 440, 2820, 3)
+    paste_s(affixes, 16, 3000, 4)
+    paste_s(events, 260, 3000, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -5595,6 +5908,8 @@ def main() -> None:
         "boss_golem_icon.png": build_boss_golem_icon(),
         "boss_mecha_hound_sheet.png": build_boss_mecha_hound_sheet(),
         "boss_hound_icon.png": build_boss_hound_icon(),
+        "boss_nighthawk_sheet.png": build_boss_nighthawk_sheet(),
+        "boss_nighthawk_icon.png": build_boss_nighthawk_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

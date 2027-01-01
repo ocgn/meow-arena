@@ -428,7 +428,8 @@ export function detectCompanionThreat(
       (e.behavior === 'windup' || e.behavior === 'dash') &&
       (e.kind === 'robovac' ||
         e.kind === 'elite_mouse' ||
-        (e.isBoss && (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge')))
+        (e.isBoss &&
+          (e.bossPattern === 'charge' || e.bossPattern === 'chain_lunge' || e.bossPattern === 'star_dive')))
     ) {
       const trackLen = e.isBoss ? 165 : 130;
       const ex = e.x + Math.cos(e.telegraphAngle) * trackLen;
@@ -459,7 +460,10 @@ export function detectCompanionThreat(
       }
     }
 
-    if (e.bossPattern === 'lightning_strikes' && e.bossStrikeTargets.length > 0) {
+    if (
+      (e.bossPattern === 'lightning_strikes' || e.bossPattern === 'meteor_sweep') &&
+      e.bossStrikeTargets.length > 0
+    ) {
       for (const st of e.bossStrikeTargets) {
         const dx = companion.x - st.x;
         const dy = companion.y - st.y;

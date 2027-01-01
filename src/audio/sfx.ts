@@ -652,6 +652,18 @@ export class RetroAudio {
         this.tone('square', 180, 74, 0.14, 0.08 * g, 0.02);
         this.tone('sawtooth', 210, 62, 0.24, 0.12 * g, 0.14);
         break;
+      case 'boss_wing':
+        // 星辉夜鹰无人机 O-IV 金属羽翼振风与清冽星弹齐射
+        this.tone('triangle', 320, 780, 0.12, 0.075 * g);
+        this.tone('sine', 880, 1320, 0.14, 0.055 * g, 0.04);
+        this.tone('square', 220, 140, 0.14, 0.05 * g, 0.05);
+        break;
+      case 'boss_meteor':
+        // 星辉夜鹰无人机 O-IV 穹顶流星陨落重轰鸣与晶体碎响
+        this.tone('sawtooth', 1080, 130, 0.22, 0.1 * g);
+        this.tone('sawtooth', 148, 36, 0.4, 0.12 * g, 0.04);
+        this.tone('triangle', 1568, 784, 0.18, 0.06 * g, 0.07);
+        break;
       case 'scene_shift':
         // 场景主题切换柔和四连上行芯片琶音
         this.tone('triangle', 392, 494, 0.14, 0.06 * g);
