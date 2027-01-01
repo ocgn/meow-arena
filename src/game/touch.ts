@@ -3,7 +3,7 @@
  * 严格零 DOM / Canvas 依赖，保证全部交互数学可由 Vitest 单元测试覆盖。
  */
 
-import type { CatId, Enemy, GamePhase } from './types';
+import type { CatId, GamePhase } from './types';
 
 /** 触控控件显示模式：自动识别 / 强制开启 / 强制关闭 */
 export type TouchControlMode = 'auto' | 'on' | 'off';
@@ -150,13 +150,13 @@ export function computeVirtualStickVector(
  * 在指定射程内寻找最近的存活敌人（用于触控单摇杆时的智能自瞄）
  * 优先保证 Chuyi 边退边射金色毛球弹、Haru 原地迎击挥爪都不空刀。
  */
-export function findAutoAimTarget(
+export function findAutoAimTarget<T extends { x: number; y: number; hp: number }>(
   playerX: number,
   playerY: number,
-  enemies: readonly Enemy[],
+  enemies: readonly T[],
   maxRange: number,
-): Enemy | null {
-  let best: Enemy | null = null;
+): T | null {
+  let best: T | null = null;
   let bestDistSq = maxRange * maxRange;
   for (const enemy of enemies) {
     if (enemy.hp <= 0) continue;

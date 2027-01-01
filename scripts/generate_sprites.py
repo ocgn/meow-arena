@@ -4154,6 +4154,279 @@ def build_mode_icons_sheet() -> Image.Image:
     return sheet
 
 
+def build_training_dummy_sheet() -> Image.Image:
+    """
+    绘制 192×40（4 帧 48×40）招式训练道场精细像素木桩精灵表：
+    - 帧 0（0..47）：稻草猫耳训练木桩 · 常态（木十字底座 + 麻绳立柱 + 稻草圆腹靶心 + 布猫耳头套与叉叉眼）
+    - 帧 1（48..95）：稻草猫耳训练木桩 · 受击歪斜晃动（向右歪倾 + 飞溅稻草屑 + 旋涡眼）
+    - 帧 2（96..143）：发条演武木桩 · 警戒待机（靛青钢甲头箍 + 黄铜发条 + 蓝白靶心与发射口）
+    - 帧 3（144..191）：发条演武木桩 · 蓄力预警（顶灯炽黄 + 琥珀发射炮口蓄能 + 双臂后拉）
+    """
+    sheet = Image.new("RGBA", (192, 40), (0, 0, 0, 0))
+    outline = hex_rgba("#2B1B12")
+
+    wood_hi = hex_rgba("#CFA06B")
+    wood = hex_rgba("#A37041")
+    wood_dk = hex_rgba("#734A28")
+    wood_dp = hex_rgba("#4F301A")
+
+    straw_hi = hex_rgba("#F7DF9E")
+    straw = hex_rgba("#E0B866")
+    straw_dk = hex_rgba("#B6853C")
+    straw_sh = hex_rgba("#8A5F28")
+
+    rope_hi = hex_rgba("#E9D7B5")
+    rope_dk = hex_rgba("#A88B63")
+
+    cloth_hi = hex_rgba("#FAF3E6")
+    cloth = hex_rgba("#DFD0B8")
+    cloth_dk = hex_rgba("#B49D80")
+    ear_pink = hex_rgba("#DE9C98")
+    red_hi = hex_rgba("#FF7A68")
+    red = hex_rgba("#D1453B")
+    red_dk = hex_rgba("#8E2420")
+
+    steel_hi = hex_rgba("#DCE8F5")
+    steel = hex_rgba("#8EA3BA")
+    steel_dk = hex_rgba("#4E6075")
+    indigo_hi = hex_rgba("#5C71B8")
+    indigo = hex_rgba("#384780")
+    indigo_dk = hex_rgba("#222B52")
+    brass_hi = hex_rgba("#FFF0A6")
+    brass = hex_rgba("#E2A43A")
+    cyan_hi = hex_rgba("#B8F7FF")
+    cyan = hex_rgba("#52D2F0")
+
+    for frame in range(4):
+        cv = PixelCanvas(48, 40)
+        is_sparring = frame >= 2
+        is_hit = frame == 1
+        is_charge = frame == 3
+
+        cx = 24
+        lean = 3 if is_hit else 0
+
+        # 1) 木质十字底座（稳稳锚定地面 y=34..38）
+        cv.fill_rect(cx - 12, 34, 24, 4, wood_dk)
+        cv.fill_rect(cx - 11, 34, 22, 2, wood)
+        cv.fill_rect(cx - 10, 34, 18, 1, wood_hi)
+        cv.fill_rect(cx - 4, 32, 8, 6, wood_dk)
+        cv.fill_rect(cx - 3, 32, 6, 4, wood)
+        cv.fill_rect(cx - 2, 32, 4, 1, wood_hi)
+
+        # 2) 中央支撑木柱（受击时向右上略斜）
+        for yy in range(24, 34):
+            sx_off = int(round(lean * (33 - yy) / 20.0))
+            cv.fill_rect(cx - 3 + sx_off, yy, 6, 1, wood)
+            cv.fill_rect(cx - 3 + sx_off, yy, 2, 1, wood_hi)
+            cv.fill_rect(cx + 2 + sx_off, yy, 1, 1, wood_dk)
+            if yy % 2 == 0:
+                cv.fill_rect(cx - 3 + sx_off, yy, 6, 1, rope_dk if yy == 28 else wood)
+                if yy == 28:
+                    cv.fill_rect(cx - 2 + sx_off, yy, 4, 1, rope_hi)
+
+        # 3) 躯干圆筒（稻草扎束 / 演武钢甲胸廓）
+        body_cx = cx + (1 if is_hit else 0)
+        body_cy = 22
+        if is_sparring:
+            cv.fill_ellipse(
+                body_cx,
+                body_cy,
+                9.5,
+                7.8,
+                lambda x, y, nx, ny: (
+                    steel_hi if ny < -0.55 and nx < 0.25
+                    else cv.dither(x, y, (ny + 0.85) / 1.7, indigo_hi, indigo_dk)
+                    if (x + y) % 3 != 0
+                    else (indigo if ny < 0.2 else indigo_dk)
+                ),
+            )
+            # 黄铜腰箍与双侧铆钉
+            cv.fill_rect(body_cx - 9, body_cy + 3, 18, 2, brass)
+            cv.fill_rect(body_cx - 8, body_cy + 3, 12, 1, brass_hi)
+            cv.set(body_cx - 7, body_cy + 4, wood_dp)
+            cv.set(body_cx + 6, body_cy + 4, wood_dp)
+            # 胸口蓝白演武靶环 + 中心发射炮口
+            cv.fill_ellipse(
+                body_cx,
+                body_cy - 1,
+                5.4,
+                4.8,
+                lambda x, y, nx, ny: (
+                    cyan_hi if nx * nx + ny * ny < 0.22 and is_charge
+                    else brass_hi if nx * nx + ny * ny < 0.26 and is_charge
+                    else hex_rgba("#121A2B") if nx * nx + ny * ny < 0.26
+                    else cyan if nx * nx + ny * ny < 0.56
+                    else cloth_hi if nx * nx + ny * ny < 0.78
+                    else indigo_dk
+                ),
+            )
+            if is_charge:
+                # 蓄力能量十字星芒
+                cv.set(body_cx, body_cy - 6, brass_hi)
+                cv.set(body_cx, body_cy + 4, brass_hi)
+                cv.set(body_cx - 6, body_cy - 1, cyan_hi)
+                cv.set(body_cx + 6, body_cy - 1, cyan_hi)
+        else:
+            cv.fill_ellipse(
+                body_cx,
+                body_cy,
+                9.2,
+                7.6,
+                lambda x, y, nx, ny: (
+                    cv.dither(x, y, max(0.0, min(1.0, (ny + 0.9) / 1.8)), straw_hi, straw_dk)
+                    if (y % 2 == 0 or x % 3 != 0)
+                    else (straw if ny < 0 else straw_sh)
+                ),
+            )
+            # 腰间麻绳束腰
+            cv.fill_rect(body_cx - 8, body_cy + 3, 16, 2, rope_dk)
+            cv.fill_rect(body_cx - 7, body_cy + 3, 12, 1, rope_hi)
+            # 胸前经典红白靶心
+            cv.fill_ellipse(
+                body_cx,
+                body_cy - 1,
+                5.2,
+                4.6,
+                lambda x, y, nx, ny: (
+                    red_hi if nx * nx + ny * ny < 0.14
+                    else red if nx * nx + ny * ny < 0.28
+                    else cloth_hi if nx * nx + ny * ny < 0.62
+                    else red_dk if ny > 0.35
+                    else red
+                ),
+            )
+
+        # 4) 两侧小木横臂与绑布小拳套
+        arm_y = body_cy - 2 + (1 if is_hit else (-1 if is_charge else 0))
+        for side in (-1, 1):
+            ax_start = body_cx + side * 8
+            ax_end = body_cx + side * (14 + (1 if is_charge else 0))
+            ay_tip = arm_y + (side * -2 if is_hit else (-2 if is_charge else 0))
+            cv.draw_line(ax_start, arm_y, ax_end, ay_tip, wood_dk)
+            cv.draw_line(ax_start, arm_y - 1, ax_end, ay_tip - 1, wood_hi if not is_sparring else steel)
+            # 末端麻布/黄铜拳套球
+            gx = ax_end + side
+            gy = ay_tip
+            if is_sparring:
+                cv.fill_ellipse(gx, gy, 2.8, 2.6, lambda x, y, nx, ny: brass_hi if ny < -0.2 else brass)
+            else:
+                cv.fill_ellipse(gx, gy, 2.8, 2.6, lambda x, y, nx, ny: cloth_hi if ny < -0.2 else (cloth_dk if ny > 0.4 else cloth))
+
+        # 5) 猫耳布头套 / 演武钢盔头部
+        hx = body_cx + (2 if is_hit else 0)
+        hy = 11 + (1 if is_hit else 0)
+        # 顶冠警灯与侧翼黄铜发条钥匙（上移至头侧留出空隙，避免与左拳套粘连）
+        if is_sparring:
+            # 左侧清晰镂空黄铜发条钥匙（明显高于手臂）
+            cv.fill_rect(hx - 11, hy - 1, 3, 2, brass)
+            cv.fill_rect(hx - 14, hy - 3, 3, 6, brass_hi if is_charge else brass)
+            cv.set(hx - 13, hy - 2, (0, 0, 0, 0))
+            cv.set(hx - 13, hy + 1, (0, 0, 0, 0))
+            cv.set(hx - 14, hy + 2, wood_dk)
+            # 顶部警灯底座与闪耀弧光
+            cv.fill_rect(hx - 2, hy - 9, 4, 3, steel_dk)
+            cv.fill_rect(hx - 1, hy - 10, 2, 3, brass_hi if is_charge else cyan)
+            if is_charge:
+                cv.set(hx - 3, hy - 10, brass_hi)
+                cv.set(hx + 2, hy - 10, brass_hi)
+                cv.set(hx, hy - 11, cyan_hi)
+        else:
+            # 稻草木桩头顶俏皮两根小稻草呆毛
+            cv.set(hx - 1, hy - 7, straw_hi)
+            cv.set(hx, hy - 8, straw_hi)
+            cv.set(hx + 1, hy - 7, straw)
+
+        # 双猫耳三角耳套（对称锐利）
+        for side in (-1, 1):
+            ex_in = hx + side * 3
+            ex_tip = hx + side * 6
+            ex_out = hx + side * 7
+            if is_sparring:
+                cv.fill_poly(
+                    [(ex_in, hy - 3), (ex_tip, hy - 9), (ex_out, hy - 2)],
+                    lambda x, y: steel_hi if y < hy - 6 else indigo,
+                )
+                cv.set(hx + side * 5, hy - 5, cyan_hi if is_charge else cyan)
+            else:
+                cv.fill_poly(
+                    [(ex_in, hy - 3), (ex_tip, hy - 9), (ex_out, hy - 2)],
+                    lambda x, y: straw_hi if y < hy - 6 else cloth,
+                )
+                cv.set(hx + side * 5, hy - 5, ear_pink)
+
+        # 头部圆枕形轮廓
+        if is_sparring:
+            cv.fill_ellipse(
+                hx,
+                hy,
+                7.4,
+                6.0,
+                lambda x, y, nx, ny: (
+                    steel_hi if (ny + 0.35 * abs(nx)) < -0.58
+                    else cv.dither(x, y, max(0.0, min(1.0, (ny + 0.85) / 1.7)), steel, steel_dk)
+                ),
+            )
+            # 深邃护目面罩 + 双发光电子眼
+            cv.fill_rect(hx - 5, hy - 2, 10, 4, indigo_dk)
+            eye_col = brass_hi if is_charge else cyan_hi
+            cv.fill_rect(hx - 4, hy - 1, 2, 2, eye_col)
+            cv.fill_rect(hx + 2, hy - 1, 2, 2, eye_col)
+            # 下巴金属横纹与高光
+            cv.fill_rect(hx - 3, hy + 3, 6, 1, steel_dk)
+            cv.set(hx - 1, hy + 3, steel_hi)
+        else:
+            cv.fill_ellipse(
+                hx,
+                hy,
+                7.4,
+                6.0,
+                lambda x, y, nx, ny: (
+                    cv.dither(x, y, max(0.0, min(1.0, (ny + 0.95) * 0.95)), cloth_hi, cloth)
+                    if ny < -0.2
+                    else cv.dither(x, y, max(0.0, min(1.0, (ny + 0.35) / 1.35)), cloth, cloth_dk)
+                ),
+            )
+            # 额角柔和十字缝线补丁（避开右眼位置）
+            cv.set(hx + 3, hy - 4, wood_dk)
+            cv.set(hx + 4, hy - 3, wood_dk)
+            # 萌趣叉叉眼 / 受击旋涡眼
+            for side in (-1, 1):
+                ex = hx + side * 3
+                ey = hy - 1
+                if is_hit:
+                    cv.set(ex - 1, ey - 1, outline)
+                    cv.set(ex, ey, outline)
+                    cv.set(ex + 1, ey - 1, outline)
+                    cv.set(ex - 1, ey + 1, outline)
+                    cv.set(ex + 1, ey + 1, outline)
+                    cv.set(ex, ey + 1, red_hi)
+                else:
+                    cv.set(ex - 1, ey - 1, outline)
+                    cv.set(ex + 1, ey - 1, outline)
+                    cv.set(ex, ey, outline)
+                    cv.set(ex - 1, ey + 1, outline)
+                    cv.set(ex + 1, ey + 1, outline)
+            # 缝线小三角鼻与猫嘴
+            cv.set(hx, hy + 1, red)
+            cv.set(hx - 1, hy + 2, outline)
+            cv.set(hx + 1, hy + 2, outline)
+
+        # 受击帧飞溅的稻草屑与冲击火星
+        if is_hit:
+            cv.fill_rect(hx - 11, hy - 4, 3, 1, straw_hi)
+            cv.fill_rect(hx - 13, hy, 2, 1, straw)
+            cv.fill_rect(body_cx + 12, body_cy - 8, 3, 1, straw_hi)
+            cv.fill_rect(body_cx + 14, body_cy - 5, 2, 1, straw_dk)
+            cv.set(hx + 10, hy - 7, red_hi)
+            cv.set(hx + 12, hy - 8, brass_hi)
+
+        cv.apply_outline(outline)
+        sheet.alpha_composite(cv.img, (frame * 48, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -4183,8 +4456,9 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     nests = Image.open(os.path.join(assets_dir, "nest_decor_sheet.png"))
     touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
     modes = Image.open(os.path.join(assets_dir, "mode_icons_sheet.png"))
+    dummy = Image.open(os.path.join(assets_dir, "training_dummy_sheet.png"))
 
-    canvas = Image.new("RGBA", (1920, 2560), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1920, 2660), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -4213,6 +4487,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(nests, 1080, 2300, 4)
     paste_s(touch, 16, 2420, 4)
     paste_s(modes, 380, 2420, 4)
+    paste_s(dummy, 720, 2420, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -4248,6 +4523,7 @@ def main() -> None:
         "nest_decor_sheet.png": build_nest_decor_sheet(),
         "touch_icons_sheet.png": build_touch_icons_sheet(),
         "mode_icons_sheet.png": build_mode_icons_sheet(),
+        "training_dummy_sheet.png": build_training_dummy_sheet(),
     }
 
     for name, img in assets.items():

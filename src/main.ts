@@ -55,14 +55,18 @@ import {
   equipNestDecor,
   purchaseCatSkin,
   purchaseNestDecor,
+  resetTrainingDojo,
   returnToTitle,
   selectStartCat,
   selectStartMode,
   selectStartTheme,
   setDailyChallenge,
   startNewGame,
+  startTrainingDojo,
   tickGame,
   togglePause,
+  toggleTrainingAutoRefill,
+  toggleTrainingSparring,
 } from './game/simulation';
 import {
   cycleTouchMode,
@@ -358,6 +362,22 @@ async function bootstrap(): Promise<void> {
       onStart: (catId: CatId) => {
         audio.unlock();
         startNewGame(state, catId);
+      },
+      onStartTraining: (catId: CatId) => {
+        audio.unlock();
+        startTrainingDojo(state, catId);
+      },
+      onToggleTrainingSparring: () => {
+        audio.unlock();
+        return toggleTrainingSparring(state);
+      },
+      onToggleTrainingAutoRefill: () => {
+        audio.unlock();
+        return toggleTrainingAutoRefill(state);
+      },
+      onResetTraining: () => {
+        audio.unlock();
+        resetTrainingDojo(state);
       },
       onChooseUpgrade: (upgradeId: UpgradeId) => {
         audio.unlock();

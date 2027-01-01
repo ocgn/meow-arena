@@ -118,8 +118,21 @@ import {
   type Obstacle,
   type PickupKind,
   type PlayerState,
+  type TrainingDrillId,
+  type TrainingDummy,
   type UpgradeId,
 } from './types';
+import {
+  createEmptyTrainingState,
+  createTrainingDummies,
+  markTrainingDrill,
+  recomputeTrainingDps,
+  recordTrainingDamage,
+  SPARRING_COOLDOWN,
+  SPARRING_WINDUP_TIME,
+  TRAINING_DRILL_DEFS,
+  TRAINING_DRILL_ORDER,
+} from './training';
 import {
   computeUpgradeMods,
   createEmptyUpgrades,
@@ -333,6 +346,8 @@ export function createGameState(
     battleHistory: normalizedHistory,
     dailyConfig: resolvedDailyConfig,
     dailyRecord: resolvedDailyRecord,
+    training: createEmptyTrainingState(),
+    trainingDummies: [],
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -353,17 +368,18 @@ export function setDailyChallenge(
   }
 }
 
-/** 发放局外猫罐头并累加到本局战利品统计 */
+/** 发放局外猫罐头并累加到本局战利品统计（训练道场严禁发奖） */
 function awardMetaCans(state: GameState, amount: number): void {
-  if (amount <= 0) return;
+  if (amount <= 0 || state.training.active) return;
   const gain = Math.floor(amount);
   state.meta.cans += gain;
   state.meta.totalCansEarned += gain;
   state.runCansEarned += gain;
 }
 
-/** 实时检测并结算新达成的成就徽章 */
+/** 实时检测并结算新达成的成就徽章（训练道场严禁解锁） */
 function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
+  if (state.training.active) return;
   const newly = evaluateAchievements(state.meta, {
     wave: state.wave,
     maxCombo: state.maxCombo,
@@ -709,6 +725,8 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   const mode = state.selectedStartMode;
   const isBossRush = mode === 'boss_rush';
   const isDaily = mode === 'daily';
+  state.training = createEmptyTrainingState();
+  state.trainingDummies = [];
   state.selectedStartCat = chosen;
   state.mode = mode;
   state.victory = false;
@@ -782,6 +800,8 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.newBossUnlocks = [];
   state.newAchievements = [];
   state.runCansEarned = 0;
+  state.training = createEmptyTrainingState();
+  state.trainingDummies = [];
   state.meta.stats.totalRuns += 1;
   recordVisitedTheme(state.meta, state.arenaTheme);
   // 生效 Boss 图鉴永久解锁奖励（不影响默认空图鉴）
@@ -813,6 +833,354 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   checkAndUnlockAchievements(state, false);
 }
 
+/** 标记训练道场单项招式掌握并在首次达成或 5/5 全通时弹出奖励反馈 */
+function recordDojoDrill(state: GameState, drillId: TrainingDrillId): void {
+  if (!state.training.active) return;
+  const unlocked = markTrainingDrill(state.training, drillId);
+  if (!unlocked) return;
+  const def = TRAINING_DRILL_DEFS[drillId];
+  emitAudio(state, 'upgrade_pick', 1);
+  addFloatingText(state, `掌握: ${def.shortLabel}!`, state.player.x, Math.max(58, state.player.y - 36), def.accentColor, 1.15, 1.0);
+  spawnBurst(state, 'spark', state.player.x, state.player.y - 10, 10, def.accentColor, '#FFFFFF', 26, 88);
+  if (state.training.completedDrills.length >= TRAINING_DRILL_ORDER.length) {
+    state.bannerText = '五招精通! 喵星武神诞生!';
+    state.bannerTimer = 2.0;
+    emitAudio(state, 'run_victory', 0.95);
+    state.particles.push({
+      kind: 'heart',
+      x: state.player.x + 10,
+      y: state.player.y - 36,
+      vx: 6,
+      vy: -20,
+      size: 7,
+      color: '#FF7D9E',
+      colorAlt: '#FFD4DF',
+      angle: 0,
+      life: 1.0,
+      maxLife: 1.0,
+    });
+    state.particles.push({
+      kind: 'note',
+      x: state.player.x - 10,
+      y: state.player.y - 34,
+      vx: -6,
+      vy: -18,
+      size: 7,
+      color: '#FFD56B',
+      colorAlt: '#FFF6C8',
+      angle: 0,
+      life: 1.0,
+      maxLife: 1.0,
+    });
+  }
+}
+
+/** 正式进入双猫招式训练木桩房（严格隔离所有局外存档、榜单、图鉴与成就） */
+export function startTrainingDojo(state: GameState, catId?: CatId): void {
+  const chosen = catId ?? state.selectedStartCat;
+  state.selectedStartCat = chosen;
+  state.arenaTheme = state.selectedStartTheme;
+  state.themeTransitionTimer = 0;
+  state.phase = 'playing';
+  state.victory = false;
+  state.runDuration = 0;
+  state.pendingUpgradePicks = 0;
+  state.newBestScore = false;
+  state.newModeRecord = false;
+  state.newBossUnlocks = [];
+  state.newAchievements = [];
+  state.runCansEarned = 0;
+  state.runStats = createEmptyRunStats(chosen);
+  state.time = 0;
+  state.nextEntityId = 1;
+  state.enemies = [];
+  state.enemyOrbs = [];
+  state.projectiles = [];
+  state.pickups = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.pendingSpawns = [];
+  state.wave = 1;
+  state.waveState = 'fighting';
+  state.waveTimer = 0;
+  state.score = 0;
+  state.kills = 0;
+  state.perfectDodges = 0;
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.maxCombo = 0;
+  state.hitstopTimer = 0;
+  state.bulletTimeTimer = 0;
+  state.shakeTimer = 0;
+  state.shakeMagnitude = 0;
+  state.ultSpotlightTimer = 0;
+  state.duoUlt = createInitialDuoUlt();
+  state.upgrades = createEmptyUpgrades();
+  state.upgradeChoices = [];
+  state.totalUpgradesTaken = 0;
+  state.chainZapCooldown = 0;
+  state.decorBall = createInitialDecorBall();
+  // 道场保留猫爬架与下排 2 个主题互动道具，中央留足宽敞练招空间
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme).filter(
+    (o) => !o.destructible || o.y > 160,
+  );
+  state.player = createInitialPlayer(chosen);
+  state.player.x = 240;
+  state.player.y = 162;
+  state.player.facing = -1;
+  state.player.aimAngle = Math.PI;
+  state.player.synergy = state.player.maxSynergy;
+  state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
+  state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
+  state.training = createEmptyTrainingState();
+  state.training.active = true;
+  state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
+  state.bannerText = '招式道场 · 自由演练';
+  state.bannerTimer = 1.25;
+  emitAudio(state, 'wave_start', 0.9);
+}
+
+/** 开关训练道场右侧演武木桩慢速预警弹球 */
+export function toggleTrainingSparring(state: GameState): boolean {
+  if (!state.training.active) return false;
+  state.training.sparringEnabled = !state.training.sparringEnabled;
+  if (!state.training.sparringEnabled) {
+    state.enemyOrbs = [];
+    for (const d of state.trainingDummies) {
+      d.windupTimer = 0;
+      d.attackCooldown = 1.4;
+    }
+  }
+  emitAudio(state, 'select', 0.85);
+  return state.training.sparringEnabled;
+}
+
+/** 开关训练道场能量与协同槽自动回满 */
+export function toggleTrainingAutoRefill(state: GameState): boolean {
+  if (!state.training.active) return false;
+  state.training.autoRefill = !state.training.autoRefill;
+  if (state.training.autoRefill) {
+    state.player.synergy = state.player.maxSynergy;
+    state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
+    state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
+  }
+  emitAudio(state, 'select', 0.85);
+  return state.training.autoRefill;
+}
+
+/** 重置训练道场 DPS 统计、招式清单与双猫/木桩满状态 */
+export function resetTrainingDojo(state: GameState): void {
+  if (!state.training.active) return;
+  const keepSparring = state.training.sparringEnabled;
+  const keepRefill = state.training.autoRefill;
+  state.training = createEmptyTrainingState();
+  state.training.active = true;
+  state.training.sparringEnabled = keepSparring;
+  state.training.autoRefill = keepRefill;
+  state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
+  state.enemyOrbs = [];
+  state.projectiles = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.maxCombo = 0;
+  state.player.x = 240;
+  state.player.y = 162;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.facing = -1;
+  state.player.aimAngle = Math.PI;
+  state.player.hurtTimer = 0;
+  state.player.invulnTimer = 0;
+  state.player.dodgeCooldown = 0;
+  state.player.swapCooldown = 0;
+  for (const id of ['haru', 'chuyi'] as const) {
+    const v = state.player.roster[id];
+    v.fainted = false;
+    v.hp = v.maxHp;
+    if (keepRefill) v.energy = v.maxEnergy;
+  }
+  if (keepRefill) state.player.synergy = state.player.maxSynergy;
+  state.bannerText = '统计已重置 · 随时开练!';
+  state.bannerTimer = 0.9;
+  emitAudio(state, 'select', 0.95);
+}
+
+/** 对单个训练木桩造成反馈伤害（永不阵亡，更新实时 DPS / 峰值 / 摇晃 / 粒子） */
+function damageTrainingDummy(
+  state: GameState,
+  dummy: TrainingDummy,
+  damage: number,
+  knockDirX: number,
+  knockDirY: number,
+  isHeavy = false,
+  tag?: string,
+  drillId?: TrainingDrillId,
+): void {
+  if (!state.training.active) return;
+  const finalDmg = Math.max(1, Math.round(damage));
+  dummy.totalDamage += finalDmg;
+  dummy.flashTimer = 0.095;
+  dummy.wobbleTimer = isHeavy ? 0.36 : 0.24;
+  dummy.wobbleDir = knockDirX >= 0 ? 1 : -1;
+  // 轻微位移营造击飞分量，随后由弹性弹簧拉回原木十字底座
+  const pushLen = Math.hypot(knockDirX, knockDirY) || 1;
+  dummy.x += (knockDirX / pushLen) * (isHeavy ? 9 : 4);
+  dummy.y += (knockDirY / pushLen) * (isHeavy ? 5 : 2);
+  dummy.x = clamp(dummy.x, dummy.homeX - 18, dummy.homeX + 18);
+  dummy.y = clamp(dummy.y, dummy.homeY - 10, dummy.homeY + 10);
+
+  recordTrainingDamage(state.training, finalDmg, state.time);
+  if (tag) state.training.lastActionTag = tag;
+  bumpCombo(state, 1);
+  if (!state.training.autoRefill) {
+    addEnergy(state, state.player.activeCat, isHeavy ? 10 : 6);
+    addSynergy(state, isHeavy ? 8 : 4);
+  }
+  emitAudio(state, 'hit_enemy', isHeavy ? 1.0 : 0.78);
+
+  addFloatingText(
+    state,
+    tag ? `${finalDmg} ${tag}` : String(finalDmg),
+    dummy.x + randRange(state, -5, 5),
+    dummy.y - (isHeavy ? 28 : 22),
+    isHeavy ? '#FFE45E' : '#FFFFFF',
+    isHeavy ? 1.25 : 1.0,
+    isHeavy ? 0.72 : 0.56,
+  );
+  if (state.player.activeCat === 'haru') {
+    spawnBurst(state, 'fur_silver', dummy.x, dummy.y - 12, isHeavy ? 8 : 4, '#DCE2EA', '#6E7782', 26, 86);
+  } else {
+    spawnBurst(state, 'fur_gold', dummy.x, dummy.y - 12, isHeavy ? 8 : 4, '#F4ECE0', '#E6B873', 26, 86);
+  }
+  if (dummy.kind === 'straw') {
+    spawnBurst(state, 'wood_chip', dummy.x, dummy.y - 14, isHeavy ? 6 : 3, '#E0B866', '#B6853C', 22, 74);
+  } else {
+    spawnBurst(state, 'spark', dummy.x, dummy.y - 14, isHeavy ? 6 : 3, '#8CF2FF', '#FFF0A6', 24, 80);
+  }
+  if (drillId) {
+    recordDojoDrill(state, drillId);
+  }
+}
+
+/** 检测扇形近战攻击命中的训练木桩 */
+function hitTrainingDummiesInArc(
+  state: GameState,
+  x: number,
+  y: number,
+  angle: number,
+  range: number,
+  spread: number,
+  damage: number,
+  isHeavy: boolean,
+  tag?: string,
+  drillId?: TrainingDrillId,
+): boolean {
+  if (!state.training.active || state.trainingDummies.length === 0) return false;
+  let hitAny = false;
+  for (const d of state.trainingDummies) {
+    if (isCircleInArc(x, y, angle, range, spread, d.x, d.y, d.radius)) {
+      damageTrainingDummy(state, d, damage, Math.cos(angle), Math.sin(angle), isHeavy, tag, drillId);
+      hitAny = true;
+    }
+  }
+  return hitAny;
+}
+
+/** 检测圆形震波命中的训练木桩 */
+function hitTrainingDummiesInRadius(
+  state: GameState,
+  x: number,
+  y: number,
+  radius: number,
+  damage: number,
+  isHeavy: boolean,
+  tag?: string,
+  drillId?: TrainingDrillId,
+): boolean {
+  if (!state.training.active || state.trainingDummies.length === 0) return false;
+  let hitAny = false;
+  for (const d of state.trainingDummies) {
+    if (Math.hypot(d.x - x, d.y - y) <= radius + d.radius) {
+      damageTrainingDummy(state, d, damage, d.x - x || 1, d.y - y, isHeavy, tag, drillId);
+      hitAny = true;
+    }
+  }
+  return hitAny;
+}
+
+/** 推进训练木桩弹性回正、滚动 DPS 衰减、慢速演武预警弹球与自动满能回血 */
+function updateTrainingDojo(state: GameState, dt: number): void {
+  if (!state.training.active) return;
+  const p = state.player;
+  const tr = state.training;
+  tr.recentHitTimer = Math.max(0, tr.recentHitTimer - dt);
+  recomputeTrainingDps(tr, state.time);
+
+  // 自动回满大招能量与协同槽（不在释放瞬间回满，保证玩家清晰看到技能消耗动画）
+  if (tr.autoRefill && p.ultTimer <= 0 && !state.duoUlt.active) {
+    p.synergy = p.maxSynergy;
+    p.roster.haru.energy = p.roster.haru.maxEnergy;
+    p.roster.chuyi.energy = p.roster.chuyi.maxEnergy;
+  }
+
+  // 非受击硬直时温和回血，保证演练不中断
+  if (p.hurtTimer <= 0) {
+    for (const id of ['haru', 'chuyi'] as const) {
+      const v = p.roster[id];
+      v.fainted = false;
+      if (v.hp < v.maxHp) {
+        v.hp = Math.min(v.maxHp, v.hp + 20 * dt);
+      }
+    }
+  }
+
+  for (const d of state.trainingDummies) {
+    d.flashTimer = Math.max(0, d.flashTimer - dt);
+    d.wobbleTimer = Math.max(0, d.wobbleTimer - dt);
+    // 弹簧拉回十字木底座原位
+    const pull = 1 - Math.exp(-10 * dt);
+    d.x += (d.homeX - d.x) * pull;
+    d.y += (d.homeY - d.y) * pull;
+
+    if (d.kind === 'sparring' && tr.sparringEnabled) {
+      if (d.windupTimer > 0) {
+        d.windupTimer -= dt;
+        // 前段微追踪瞄准玩家，最后 0.25s 锁定方向方便闪避
+        if (d.windupTimer > 0.25) {
+          d.orbAngle = Math.atan2(p.y - d.y, p.x - d.x);
+        }
+        if (d.windupTimer <= 0) {
+          d.windupTimer = 0;
+          d.attackCooldown = SPARRING_COOLDOWN;
+          state.enemyOrbs.push({
+            id: state.nextEntityId++,
+            kind: 'static_orb',
+            x: d.x + Math.cos(d.orbAngle) * 16,
+            y: d.y - 10 + Math.sin(d.orbAngle) * 10,
+            vx: Math.cos(d.orbAngle) * 108,
+            vy: Math.sin(d.orbAngle) * 108,
+            radius: 5,
+            damage: 6,
+            life: 3.4,
+            maxLife: 3.4,
+          });
+          emitAudio(state, 'elite_zap', 0.65);
+          spawnBurst(state, 'spark', d.x + Math.cos(d.orbAngle) * 14, d.y - 10, 5, '#8CF2FF', '#FFFFFF', 22, 68);
+        }
+      } else {
+        d.attackCooldown -= dt;
+        if (d.attackCooldown <= 0) {
+          d.windupTimer = SPARRING_WINDUP_TIME;
+          d.orbAngle = Math.atan2(p.y - d.y, p.x - d.x);
+          emitAudio(state, 'robovac_warn', 0.62);
+        }
+      }
+    }
+  }
+}
+
 /** 切换暂停状态 */
 export function togglePause(state: GameState): void {
   if (state.phase === 'playing') {
@@ -825,6 +1193,8 @@ export function togglePause(state: GameState): void {
 /** 回到标题/选角画面 */
 export function returnToTitle(state: GameState): void {
   state.phase = 'title';
+  state.training = createEmptyTrainingState();
+  state.trainingDummies = [];
   state.mode = state.selectedStartMode;
   state.victory = false;
   state.runDuration = 0;
@@ -1015,8 +1385,10 @@ function damageObstacle(
   }
 
   if (obs.hp <= 0) {
-    state.score += 50;
-    state.meta.stats.totalBoxesBroken += 1;
+    if (!state.training.active) {
+      state.score += 50;
+      state.meta.stats.totalBoxesBroken += 1;
+    }
 
     if (obs.kind === 'bookStack') {
       emitAudio(state, 'book_topple', 1);
@@ -1036,7 +1408,15 @@ function damageObstacle(
         life: 0.28,
         maxLife: 0.28,
       });
-      addFloatingText(state, '哗啦! +50', obs.x, obs.y - 18, '#FAF4E6', 0.9, 0.65);
+      addFloatingText(
+        state,
+        state.training.active ? '哗啦!' : '哗啦! +50',
+        obs.x,
+        obs.y - 18,
+        '#FAF4E6',
+        0.9,
+        0.65,
+      );
 
       // 书堆倒塌书浪冲击：震击 58px 内敌方（14 基础伤害 + 沿推倒方向轻击退，可打断普通追击）
       for (const enemy of state.enemies) {
@@ -1060,18 +1440,35 @@ function damageObstacle(
           );
         }
       }
+      hitTrainingDummiesInRadius(state, obs.x, obs.y, 58, 14, false, '书浪');
       state.enemies = state.enemies.filter((e) => e.hp > 0);
     } else if (obs.kind === 'planter') {
       emitAudio(state, 'planter_break', 1);
       addShake(state, 2.2, 0.11);
       spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 10, '#BF694E', '#7E3D2E', 28, 96);
       spawnFlutterBurst(state, 'petal', obs.x, obs.y - 10, 12, ['#FF99B2', '#FFF0A6', '#76BA74', '#4A8759'], '#2D5E3F', 24, 92);
-      addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFD2E0', 0.9, 0.6);
+      addFloatingText(
+        state,
+        state.training.active ? '碎啦!' : '+50',
+        obs.x,
+        obs.y - 16,
+        '#FFD2E0',
+        0.9,
+        0.6,
+      );
     } else {
       emitAudio(state, 'box_break', 1);
       addShake(state, 2.5, 0.12);
       spawnBurst(state, 'wood_chip', obs.x, obs.y - 8, 12, '#A8733B', '#F0D2A2', 30, 105);
-      addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFE38E', 0.9, 0.6);
+      addFloatingText(
+        state,
+        state.training.active ? '碎啦!' : '+50',
+        obs.x,
+        obs.y - 16,
+        '#FFE38E',
+        0.9,
+        0.6,
+      );
     }
 
     checkAndUnlockAchievements(state, true);
@@ -1924,6 +2321,21 @@ function executeAttackHit(state: GameState): void {
     if (hitAny) {
       state.hitstopTimer = Math.max(state.hitstopTimer, isKick ? 0.065 : 0.032);
     }
+    const hitDummy = hitTrainingDummiesInArc(
+      state,
+      p.x,
+      p.y,
+      angle,
+      range,
+      spread,
+      baseDmg,
+      isKick,
+      isKick ? '重踢' : undefined,
+      isKick ? 'combo3' : undefined,
+    );
+    if (hitDummy) {
+      state.hitstopTimer = Math.max(state.hitstopTimer, isKick ? 0.06 : 0.028);
+    }
   } else {
     // Chuyi：短距金爪挥击 + 金色星火 / 甩尾毛球弹
     const isStarball = p.comboStep === 3;
@@ -1957,6 +2369,18 @@ function executeAttackHit(state: GameState): void {
         );
       }
     }
+    hitTrainingDummiesInArc(
+      state,
+      p.x,
+      p.y,
+      angle,
+      range,
+      1.0,
+      baseDmg * 0.55,
+      false,
+      isStarball ? '星爪' : undefined,
+      isStarball ? 'combo3' : undefined,
+    );
 
     if (p.comboStep === 1) {
       spawnProjectile(state, 'chuyi', 'spark', angle, 215, baseDmg, 62, 0.72, 1, 5);
@@ -2031,8 +2455,10 @@ function beginChargeAttackRelease(state: GameState, tier: 1 | 2, isCounter: bool
   p.chargeAttackTier = tier;
   p.chargeAttackCounter = isCounter;
   p.chargeAttackHitDone = false;
-  state.meta.stats.totalChargeAttacks += 1;
-  state.runStats.chargeAttacks += 1;
+  if (!state.training.active) {
+    state.meta.stats.totalChargeAttacks += 1;
+    state.runStats.chargeAttacks += 1;
+  }
   p.chargeAttackDuration = (p.activeCat === 'haru' ? (tier === 2 ? 0.42 : 0.36) : tier === 2 ? 0.38 : 0.32) * haste;
   p.chargeAttackTimer = p.chargeAttackDuration;
   p.anim = 'charge';
@@ -2106,6 +2532,21 @@ function executeChargeAttackHit(state: GameState): void {
       addSynergy(state, isMax ? 9 : 5);
       state.hitstopTimer = Math.max(state.hitstopTimer, isMax ? 0.08 : 0.055);
     }
+    const hitDummyCharge = hitTrainingDummiesInArc(
+      state,
+      p.x,
+      p.y,
+      angle,
+      range,
+      spread,
+      dmg,
+      true,
+      p.chargeAttackCounter ? '反击' : isMax ? '二阶蓄力' : '一阶蓄力',
+      isMax ? 'charge2' : undefined,
+    );
+    if (hitDummyCharge) {
+      state.hitstopTimer = Math.max(state.hitstopTimer, isMax ? 0.08 : 0.05);
+    }
   } else {
     emitAudio(state, 'charge_release_chuyi', isMax ? 1.1 : 0.95);
     const dmg = (isMax ? CHARGE_BASE_DAMAGE.chuyi.tier2Comet : CHARGE_BASE_DAMAGE.chuyi.tier1) * catnipMult * counterMult;
@@ -2138,6 +2579,9 @@ function executeChargeAttackHit(state: GameState): void {
       isMax ? 8 : 5,
       isMax ? 14 : 12,
     );
+    if (isMax && state.training.active) {
+      recordDojoDrill(state, 'charge2');
+    }
     if (isMax) {
       // 二阶满蓄力追加两翼伴星毛球弹
       const wingDmg = CHARGE_BASE_DAMAGE.chuyi.tier2Wing * catnipMult * counterMult;
@@ -2162,9 +2606,14 @@ function tryTriggerPerfectDodge(state: GameState, threatX: number, threatY: numb
   p.counterChargeTimer = COUNTER_CHARGE_WINDOW;
   p.dodgeCooldown = Math.max(0, p.dodgeCooldown - 0.25);
   state.bulletTimeTimer = Math.max(state.bulletTimeTimer, BULLET_TIME_DURATION);
-  state.perfectDodges += 1;
-  state.meta.stats.totalPerfectDodges += 1;
-  state.score += 80;
+  if (state.training.active) {
+    state.training.perfectDodgeCount += 1;
+    recordDojoDrill(state, 'perfect_dodge');
+  } else {
+    state.perfectDodges += 1;
+    state.meta.stats.totalPerfectDodges += 1;
+    state.score += 80;
+  }
   // 极轻一帧冲击顿帧，既凸显高光又不打断闪避丝滑脱离感
   state.hitstopTimer = Math.max(state.hitstopTimer, 0.025);
   addEnergy(state, p.activeCat, 18);
@@ -2275,6 +2724,7 @@ function updateUltimate(state: GameState, dt: number): void {
           damageObstacle(state, obs, 40);
         }
       }
+      hitTrainingDummiesInRadius(state, p.x, p.y, 76, ULT_BASE_DAMAGE.haruSlam, true, '大招重拍');
     }
   } else {
     // Chuyi：大张嘴三连发扇形金色狮吼声波
@@ -2396,9 +2846,13 @@ export function castDuoUlt(state: GameState): boolean {
 
   spawnBurst(state, 'fur_silver', haruX, cy - 8, 12, '#F2F4F7', '#8EA6C2', 30, 105);
   spawnBurst(state, 'fur_gold', chuyiX, cy - 8, 12, '#FAF5EC', '#E6B873', 30, 105);
-  state.meta.stats.totalDuoUlts += 1;
-  state.runStats.duoUlts += 1;
-  checkAndUnlockAchievements(state, false);
+  if (state.training.active) {
+    recordDojoDrill(state, 'duo_ult');
+  } else {
+    state.meta.stats.totalDuoUlts += 1;
+    state.runStats.duoUlts += 1;
+    checkAndUnlockAchievements(state, false);
+  }
   return true;
 }
 
@@ -2496,6 +2950,7 @@ function updateDuoUlt(state: GameState, dt: number): void {
           damageObstacle(state, obs, 45);
         }
       }
+      hitTrainingDummiesInRadius(state, duo.centerX, duo.centerY, 104, 52 * dmgScale, true, '合体震击', 'duo_ult');
     }
 
     // 第 2 拍：Chuyi 狮鬃五向穿刺声波齐射
@@ -2612,8 +3067,16 @@ function updateDuoUlt(state: GameState, dt: number): void {
           v.hp = Math.min(v.maxHp, v.hp + 10);
         }
       }
-      state.score += 120;
-      addFloatingText(state, '共鸣 +120!', duo.centerX, duo.centerY - 28, '#FFE97D', 1.2, 0.95);
+      state.score += state.training.active ? 0 : 120;
+      addFloatingText(
+        state,
+        state.training.active ? '合体共鸣!' : '共鸣 +120!',
+        duo.centerX,
+        duo.centerY - 28,
+        '#FFE97D',
+        1.2,
+        0.95,
+      );
     }
   }
 
@@ -2643,7 +3106,7 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   const mods = computeUpgradeMods(state.upgrades);
   p.activeCat = partnerId;
   p.radius = CAT_CONFIGS[partnerId].radius;
-  p.swapCooldown = SWAP_COOLDOWN * mods.swapCooldownMult;
+  p.swapCooldown = (state.training.active ? 0.9 : SWAP_COOLDOWN) * mods.swapCooldownMult;
   p.attackTimer = 0;
   resetChargeState(p);
   p.chargeAttackTimer = 0;
@@ -2654,6 +3117,9 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   p.flashTimer = 0.14;
   if (!forced) {
     addSynergy(state, 18);
+    if (state.training.active) {
+      recordDojoDrill(state, 'swap_assist');
+    }
   }
   emitAudio(state, 'swap', 1);
 
@@ -2689,6 +3155,7 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
         );
       }
     }
+    hitTrainingDummiesInRadius(state, p.x, p.y, 52, 24 * mods.assistDamageMult, true, '援护重砸', 'swap_assist');
     addShake(state, 3.6, 0.16);
   } else {
     state.bannerText = forced ? 'Chuyi 救场疾驰!' : 'Chuyi 援护登场!';
@@ -2758,8 +3225,11 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
   const prevHp = vital.hp;
-  vital.hp = Math.max(0, vital.hp - damage);
-  state.runStats.damageTaken += Math.max(0, prevHp - vital.hp);
+  // 训练道场最低保留 1 HP，让玩家能完整体验受击动画/飞毛与护盾，绝不意外判负
+  vital.hp = state.training.active ? Math.max(1, vital.hp - damage) : Math.max(0, vital.hp - damage);
+  if (!state.training.active) {
+    state.runStats.damageTaken += Math.max(0, prevHp - vital.hp);
+  }
   p.invulnTimer = 0.62;
   p.hurtTimer = 0.3;
   p.flashTimer = 0.16;
@@ -2886,8 +3356,10 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       input.ultPressed ||
       input.duoUltPressed)
   ) {
-    // 移动端触控单摇杆智能自瞄：出招、蓄力或释放技能时自动瞄准射程内最近存活敌人
-    const target = findAutoAimTarget(p.x, p.y, state.enemies, getAutoAimRange(p.activeCat));
+    // 移动端触控单摇杆智能自瞄：出招、蓄力或释放技能时自动瞄准射程内最近存活敌人（道场中瞄准最近木桩）
+    const aimPool: readonly { x: number; y: number; hp: number }[] =
+      state.training.active && state.enemies.length === 0 ? state.trainingDummies : state.enemies;
+    const target = findAutoAimTarget(p.x, p.y, aimPool, getAutoAimRange(p.activeCat));
     if (target) {
       p.aimAngle = Math.atan2(target.y - p.y, target.x - p.x);
     } else if (moveLen > 0.1) {
@@ -2965,7 +3437,9 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     p.dodgeCooldown = cfg.dodgeCooldown * mods.dodgeCooldownMult;
     p.dodgeHitIds = [];
     p.perfectDodgeUsed = false;
-    state.runStats.dodgeAttempts += 1;
+    if (!state.training.active) {
+      state.runStats.dodgeAttempts += 1;
+    }
     p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames + mods.dodgeIFrameBonus);
     p.attackTimer = 0;
     resetChargeState(p);
@@ -4398,6 +4872,34 @@ function updateProjectiles(state: GameState, dt: number): void {
     }
     if (consumed) continue;
 
+    // 击中训练木桩
+    if (state.training.active) {
+      for (const dummy of state.trainingDummies) {
+        if (proj.hitEnemyIds.includes(dummy.id)) continue;
+        if (circlesOverlap(proj.x, proj.y, proj.radius, dummy.x, dummy.y, dummy.radius)) {
+          proj.hitEnemyIds.push(dummy.id);
+          const tag =
+            proj.kind === 'comet'
+              ? '彗星'
+              : proj.kind === 'starball'
+                ? '星弹'
+                : proj.kind === 'duo_wave'
+                  ? '共鸣'
+                  : proj.kind === 'roarwave'
+                    ? '狮吼'
+                    : undefined;
+          const drill = proj.kind === 'starball' ? 'combo3' : proj.kind === 'comet' ? 'charge2' : undefined;
+          damageTrainingDummy(state, dummy, proj.damage, proj.vx, proj.vy, proj.kind !== 'spark', tag, drill);
+          proj.pierceLeft -= 1;
+          if (proj.pierceLeft <= 0) {
+            consumed = true;
+            break;
+          }
+        }
+      }
+      if (consumed) continue;
+    }
+
     // 击中敌人
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0 || proj.hitEnemyIds.includes(enemy.id)) continue;
@@ -4523,13 +5025,13 @@ function updatePickups(state: GameState, dt: number): void {
         vital.hp = Math.min(vital.maxHp, vital.hp + heal);
         addEnergy(state, p.activeCat, 10 + mods.pickupBonusEnergy);
         if (mods.pickupBonusSynergy > 0) addSynergy(state, mods.pickupBonusSynergy);
-        state.score += 60 + mods.pickupBonusScore;
+        if (!state.training.active) state.score += 60 + mods.pickupBonusScore;
         emitAudio(state, 'pickup_fish', 0.9);
         addFloatingText(state, `+${heal} HP`, item.x, item.y - 12, '#A8F088', 0.95, 0.7);
       } else if (item.kind === 'catnip') {
         p.catnipTimer = Math.max(p.catnipTimer, CATNIP_DURATION + mods.catnipBonusSec);
         addEnergy(state, p.activeCat, 28);
-        state.score += 100;
+        if (!state.training.active) state.score += 100;
         emitAudio(state, 'pickup_catnip', 1);
         addFloatingText(state, '猫薄荷狂暴!', item.x, item.y - 14, '#7FF58F', 1.05, 0.95);
         spawnBurst(state, 'spark', p.x, p.y - 8, 10, '#A8F088', '#FFFFFF', 28, 86);
@@ -4545,11 +5047,21 @@ function updatePickups(state: GameState, dt: number): void {
         }
         addEnergy(state, p.activeCat, 24 + mods.pickupBonusEnergy);
         addSynergy(state, 14 + mods.pickupBonusSynergy);
-        state.score += 150 + mods.pickupBonusScore;
-        state.meta.stats.totalCansPicked += 1;
-        awardMetaCans(state, canMetaGain);
+        if (!state.training.active) {
+          state.score += 150 + mods.pickupBonusScore;
+          state.meta.stats.totalCansPicked += 1;
+          awardMetaCans(state, canMetaGain);
+        }
         emitAudio(state, 'pickup_can', 1);
-        addFloatingText(state, `大罐头 +${mainHeal}! +${canMetaGain}罐`, item.x, item.y - 14, '#FFD56B', 1.05, 0.95);
+        addFloatingText(
+          state,
+          state.training.active ? `大罐头 +${mainHeal}!` : `大罐头 +${mainHeal}! +${canMetaGain}罐`,
+          item.x,
+          item.y - 14,
+          '#FFD56B',
+          1.05,
+          0.95,
+        );
         state.particles.push({
           kind: 'heart',
           x: p.x + 8,
@@ -5048,8 +5560,10 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
 
-  // 仅在活跃战斗阶段累加纯战斗竞速用时（排除暂停/强化选卡/结算停留）
-  state.runDuration += dt;
+  // 仅在正式战斗活跃阶段累加纯战斗竞速用时（排除训练道场/暂停/强化选卡/结算停留）
+  if (!state.training.active) {
+    state.runDuration += dt;
+  }
 
   state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   if (state.shakeTimer <= 0) state.shakeMagnitude = 0;
@@ -5080,6 +5594,9 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     updatePickups(state, dt);
     updateDecorBall(state, dt);
     updateEffects(state, dt);
+    if (state.training.active) {
+      updateTrainingDojo(state, dt * 0.5);
+    }
     return;
   }
 
@@ -5094,5 +5611,9 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   updatePickups(state, dt);
   updateDecorBall(state, dt);
   updateEffects(state, dt * effectDtScale);
-  updateWaves(state, dt);
+  if (state.training.active) {
+    updateTrainingDojo(state, dt);
+  } else {
+    updateWaves(state, dt);
+  }
 }

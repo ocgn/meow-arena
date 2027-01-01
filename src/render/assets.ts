@@ -28,6 +28,7 @@ export interface SpriteAssets {
   nestDecorSheet: HTMLImageElement;
   touchIconsSheet: HTMLImageElement;
   modeIconsSheet: HTMLImageElement;
+  trainingDummySheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -87,6 +88,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     nestDecorSheet,
     touchIconsSheet,
     modeIconsSheet,
+    trainingDummySheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -112,6 +114,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}nest_decor_sheet.png`),
     loadImage(`${base}touch_icons_sheet.png`),
     loadImage(`${base}mode_icons_sheet.png`),
+    loadImage(`${base}training_dummy_sheet.png`),
   ]);
 
   return {
@@ -139,6 +142,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     nestDecorSheet,
     touchIconsSheet,
     modeIconsSheet,
+    trainingDummySheet,
   };
 }
 

@@ -2,6 +2,27 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 14:52（北京时间）· v0.22.0 双猫招式训练木桩房（Training Dojo）
+
+- **本次目标**：推进阶段七第二项——上线独立零污染的 **「双猫招式训练木桩房（Training Dojo）」**，支持自由演练三段连招、二阶蓄力重击、完美闪避子弹时间、双猫切换援护与双猫合体连携，并实时追踪 DPS / 最高单击 / 五招掌握进度。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_training_dummy_sheet()` 并输出 `public/assets/sprites/training_dummy_sheet.png`（`192×40`，4 帧 `48×40` 精灵），经 6× 放大目检两轮精雕（分离左侧镂空黄铜发条钥匙与拳套防粘连、柔和羽化额头 Bayer 抖动高光、增加顶头俏皮稻草呆毛与对称耳廓）：
+    - **帧 0/1 稻草猫耳训练桩**：木十字底座、麻绳缠柱、稻草圆腹与经典红白靶心、猫耳布头套叉叉眼；受击歪斜倾倒、飞溅稻草屑并变旋涡红晕眼；
+    - **帧 2/3 发条演武木桩**：深靛钢甲头箍、镂空黄铜发条钥匙、蓝白演武靶环炮口与顶冠警灯；蓄力预警点亮炽黄警灯与亮青能量核。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 接入木桩摇晃/闪白绘制、演武软球轨迹预警线与 `DODGE!` 标识、顶部墙面 `y=47..60` 零遮挡 **5 项招式检核清单条**（动态同步自定义键位），并在道场中隐藏底部桌面键位提示条，为左下角快捷栏留出对称空间。
+  - 同步将 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) 登记 `training_dummy_sheet.png`，并将分享战报卡渲染器版本标签对齐至 `v0.22`。
+- **核心模拟与 UI 架构亮点**：
+  - 新增纯逻辑模块 [`src/game/training.ts`](src/game/training.ts)（零 DOM/Canvas 依赖），沉淀 `TRAINING_DRILL_ORDER`、`TRAINING_DRILL_DEFS`、3 秒滚动窗口 DPS 算法 `recordTrainingDamage`/`recomputeTrainingDps`、`createTrainingDummies`、`markTrainingDrill` 与 `getTrainingSignature`。
+  - 在 [`src/game/types.ts`](src/game/types.ts) 扩展 `TrainingDummy` / `TrainingState` / `TrainingDrillId`，保持 `GAME_MODE_ORDER`（4 赛制）与 `ENEMY_CODEX_ORDER`（8 敌人）零破坏。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 新增 `startTrainingDojo`、`resetTrainingDojo`、`toggleTrainingSparring`、`toggleTrainingAutoRefill` 与通用命中函数 `damageTrainingDummy` / `hitTrainingDummiesInArc` / `hitTrainingDummiesInRadius`，全面覆盖近战挥爪、蓄力重击、Haru 大招重拍、切猫援护重砸、双猫合体共鸣、所有投射物及书房书堆倒塌书浪；**严格隔离所有主线数据**（道场内禁止发罐头、解成就、计分、计入生涯/图鉴/最高分/模式纪录/每日连签/战绩历史），受击最低保留 `1 HP` 并自动缓缓回血，破箱/推书/碎盆跳字同步改为无分提示（`碎啦!` / `哗啦!`）。
+  - 在 [`src/game/touch.ts`](src/game/touch.ts) 将 `findAutoAimTarget` 泛型化以兼容移动端触控自动瞄准训练木桩；在 [`src/audio/bgm-patterns.ts`](src/audio/bgm-patterns.ts) 为道场接入当前主题舒缓 BGM（`0.96×` 倍率，子弹时间同样享受 `0.76×` 低通慢放）。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/styles.css`](src/styles.css) 与 [`src/main.ts`](src/main.ts) 接入标题页 `招式道场` 入口按钮、左下角对称 `.dojo-bar`（`演武弹球` / `满能` / `重置` / `退出`）与道场专属暂停菜单。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.22`，`panelH === scrollH === 494` 零溢出）、道场初入、连招打击与 `DODGE!` 预警、双猫合体连携演出及道场暂停菜单（`464 === 464` 零溢出）逐帧截图目检，控制台 **0 报错**；根据实机截图修正了道场破箱误显 `+50` 跳字与地毯上演武桩红字对比度（提升至 `#FFF176` / `#9CEBFF` / `#FFF6D6`）。
+- **测试覆盖**：新增 [`tests/training-dojo.test.ts`](tests/training-dojo.test.ts)（3 项综合测试，覆盖全存档零污染隔离、Haru 三连/Chuyi 二阶蓄力/切换援护/合体连携五招精通、演武软球完美闪避子弹时间、受击最低 1 HP 自动回血不判负、滚动 DPS 衰减归零、开关偏好保留与重置）；全套 **22 文件 / 110 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.22.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.22`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段七第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段七第三项——新增第 4 套竞技场主题（暖阳花园庭院 / 温室花房，配玻璃天窗、飘落花瓣与可碎盆栽）及配套原创 16-bit 芯片风 BGM。
+
 ## 2027-01-01 13:46（北京时间）· v0.21.0 每日挑战专属成就徽章（19 枚）与累计连签统计展示
 
 - **本次目标**：正式开启阶段七第一项——新增 **3 枚每日挑战专属成就徽章**（每日破晓者、连续三日守护、种子猎人，成就池扩充至 **19 枚**），并在标题页每日情报条、成就页签 **4×5 满版荣誉墙第 20 格** 及结算战报中落地 **累计连签与偏置收集进度展示**。

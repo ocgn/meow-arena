@@ -223,6 +223,57 @@ export type PickupKind = 'fish' | 'catnip' | 'can';
 /** 静态或可破坏场景道具类型（纸箱 / 猫爬架 / 书房可推倒小书堆 / 阳台可碎陶花盆） */
 export type ObstacleKind = 'box' | 'catTower' | 'bookStack' | 'planter';
 
+/** 招式训练道场木桩类型（静止稻草猫耳桩 / 定时发射预警软球演武桩） */
+export type TrainingDummyKind = 'straw' | 'sparring';
+
+/** 招式训练道场 5 项核心招式检核标识 */
+export type TrainingDrillId = 'combo3' | 'charge2' | 'perfect_dodge' | 'swap_assist' | 'duo_ult';
+
+/** 训练道场木桩实体（不死回弹、可摇晃、可演武发射预警弹球） */
+export interface TrainingDummy {
+  id: number;
+  kind: TrainingDummyKind;
+  label: string;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  flashTimer: number;
+  wobbleTimer: number;
+  wobbleDir: 1 | -1;
+  attackCooldown: number;
+  windupTimer: number;
+  orbAngle: number;
+  totalDamage: number;
+}
+
+/** 训练道场单次伤害时间戳样本（用于 3 秒滚动 DPS 计算） */
+export interface TrainingDamageEntry {
+  time: number;
+  amount: number;
+}
+
+/** 招式训练道场运行态（独立隔离，严禁写入历史/成就/图鉴/最高分） */
+export interface TrainingState {
+  active: boolean;
+  /** 右侧演武木桩是否定时发射慢速预警弹球 */
+  sparringEnabled: boolean;
+  /** 是否自动保持满大招能量与满合体协同槽 */
+  autoRefill: boolean;
+  damageLog: TrainingDamageEntry[];
+  currentDps: number;
+  peakHit: number;
+  lastHit: number;
+  recentHitTimer: number;
+  sessionHits: number;
+  perfectDodgeCount: number;
+  completedDrills: TrainingDrillId[];
+  lastActionTag: string;
+}
+
 /** 二维向量 */
 export interface Vec2 {
   x: number;
@@ -855,6 +906,10 @@ export interface GameState {
   dailyConfig: DailyChallengeConfig;
   /** 每日随机种子挑战持久化纪录 */
   dailyRecord: DailyRecord;
+  /** 招式训练木桩房运行态（独立隔离，零污染存档） */
+  training: TrainingState;
+  /** 招式训练木桩房实体列表 */
+  trainingDummies: TrainingDummy[];
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

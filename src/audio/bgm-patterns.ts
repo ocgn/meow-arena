@@ -371,7 +371,10 @@ export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = ['title', 'living', 'b
  * 根据游戏状态纯函数解析当前应播放的曲目、倍率、音量让位与滤波频率
  */
 export function resolveBgmTrack(
-  state: Pick<GameState, 'phase' | 'arenaTheme' | 'enemies' | 'bulletTimeTimer'> & { victory?: boolean },
+  state: Pick<GameState, 'phase' | 'arenaTheme' | 'enemies' | 'bulletTimeTimer'> & {
+    victory?: boolean;
+    training?: { active: boolean };
+  },
 ): BgmDirective {
   if (state.phase === 'title') {
     return { track: 'title', playbackRate: 1, duckFactor: 1, filterCutoff: 6500 };
@@ -382,6 +385,17 @@ export function resolveBgmTrack(
       return { track: 'title', playbackRate: 1.06, duckFactor: 0.65, filterCutoff: 5800 };
     }
     return { track: 'title', playbackRate: 0.86, duckFactor: 0.42, filterCutoff: 2400 };
+  }
+
+  // 招式训练道场使用对应场景舒缓乐曲，进入子弹时间同样享受经典低通慢放
+  if (state.training?.active) {
+    if (state.phase === 'paused') {
+      return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.28, filterCutoff: 950 };
+    }
+    if (state.bulletTimeTimer > 0) {
+      return { track: state.arenaTheme, playbackRate: 0.76, duckFactor: 0.82, filterCutoff: 1350 };
+    }
+    return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.88, filterCutoff: 5600 };
   }
 
   const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);

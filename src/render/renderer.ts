@@ -17,6 +17,7 @@ import {
   SWAP_COOLDOWN,
 } from '../game/characters';
 import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS, HOUND_CHAIN_LENGTH } from '../game/simulation';
+import { TRAINING_DRILL_DEFS, TRAINING_DRILL_ORDER } from '../game/training';
 import { NEST_DECORS } from '../game/meta';
 import {
   type ArenaThemeId,
@@ -28,6 +29,7 @@ import {
   type GameState,
   type Obstacle,
   type Pickup,
+  type TrainingDummy,
 } from '../game/types';
 import {
   type AccessibilitySettings,
@@ -277,7 +279,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.20',
+      versionLabel: 'v0.22',
     });
   }
 
@@ -381,6 +383,15 @@ export class GameRenderer {
       }
     }
 
+    // 3.5 训练道场演武木桩慢速预警弹球发射线（贴地高可见提示）
+    if (state.training.active) {
+      for (const dummy of state.trainingDummies) {
+        if (dummy.kind === 'sparring' && dummy.windupTimer > 0) {
+          this.drawSparringDummyTelegraph(dummy, state.time);
+        }
+      }
+    }
+
     // 4. 地面震波粒子先画
     for (const pt of state.particles) {
       if (
@@ -444,6 +455,11 @@ export class GameRenderer {
     }
     for (const enemy of state.enemies) {
       drawList.push({ sortY: enemy.y, draw: () => this.drawEnemy(enemy, state.time) });
+    }
+    if (state.training.active) {
+      for (const dummy of state.trainingDummies) {
+        drawList.push({ sortY: dummy.y, draw: () => this.drawTrainingDummy(dummy, state.time) });
+      }
     }
     if (state.duoUlt.active) {
       // 双猫合体连携演出：Haru 与 Chuyi 同屏 Y-sort 齐登场！
@@ -2097,7 +2113,95 @@ export class GameRenderer {
     }
   }
 
-  /** 绘制柔和像素十字准星 */
+  /** 绘制训练道场木桩精灵（稻草猫耳桩/发条演武桩 + 受击摇晃与累计伤害小标签） */
+  private drawTrainingDummy(dummy: TrainingDummy, time: number): void {
+    const ctx = this.ctx;
+    const isSparring = dummy.kind === 'sparring';
+    const isCharging = isSparring && dummy.windupTimer > 0;
+    const isHit = dummy.wobbleTimer > 0.14;
+    const frame = isSparring ? (isCharging ? 3 : 2) : isHit ? 1 : 0;
+    const sx = frame * 48;
+
+    let wobbleX = 0;
+    if (dummy.wobbleTimer > 0) {
+      const amp = Math.min(3, Math.ceil((dummy.wobbleTimer / 0.36) * 3));
+      wobbleX = Math.round(Math.sin(time * 46) * amp) * dummy.wobbleDir;
+    }
+
+    this.drawShadow(dummy.x, dummy.y + 4, 15, 6);
+    const dx = Math.round(dummy.x - 24) + wobbleX;
+    const dy = Math.round(dummy.y - 34);
+
+    if (dummy.flashTimer > 0) {
+      this.drawFlashedFrame(this.assets.trainingDummySheet, sx, 0, 48, 40, dx, dy, false);
+    } else {
+      ctx.drawImage(this.assets.trainingDummySheet, sx, 0, 48, 40, dx, dy, 48, 40);
+    }
+
+    // 底部简洁名牌（区分静止稻草桩与演武发射桩，提高暖红地毯上对比度）
+    drawOutlinedText(
+      ctx,
+      isSparring ? (isCharging ? '闪避演武!' : '演武桩') : '稻草桩',
+      dummy.x,
+      dummy.y + 9,
+      isCharging ? '#FFF176' : isSparring ? '#9CEBFF' : '#FFF6D6',
+      6,
+      'center',
+    );
+  }
+
+  /** 绘制演武木桩发射慢速预警软球的轨迹提示线 */
+  private drawSparringDummyTelegraph(dummy: TrainingDummy, time: number): void {
+    const ctx = this.ctx;
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 20) % 2 === 0;
+    const x1 = Math.round(dummy.x);
+    const y1 = Math.round(dummy.y - 10);
+    const x2 = Math.round(dummy.x + Math.cos(dummy.orbAngle) * 124);
+    const y2 = Math.round(dummy.y - 10 + Math.sin(dummy.orbAngle) * 124);
+    ctx.save();
+    this.strokeTelegraphLine(
+      x1,
+      y1,
+      x2,
+      y2,
+      flash ? 'rgba(108, 229, 255, 0.88)' : 'rgba(255, 232, 117, 0.72)',
+      2,
+      [4, 4],
+    );
+    ctx.restore();
+    this.drawTelegraphLabel('DODGE!', dummy.x, dummy.y - 46, '#8CF2FF', 7);
+  }
+
+  /** 绘制招式训练道场顶部 5 项招式检核徽章条（位于战斗地板上方，零遮挡） */
+  private drawTrainingDrillStrip(state: GameState): void {
+    const ctx = this.ctx;
+    const kb = this.accessibility.keyBindings;
+    const keyHint: Record<string, string> = {
+      combo3: formatKeyCode(kb.attack),
+      charge2: formatKeyCode(kb.charge),
+      perfect_dodge: formatKeyCode(kb.dodge),
+      swap_assist: formatKeyCode(kb.swap),
+      duo_ult: formatKeyCode(kb.duoUlt),
+    };
+    const pillW = 68;
+    const gap = 3;
+    let x = 8;
+    const y = 47;
+
+    for (const drillId of TRAINING_DRILL_ORDER) {
+      const def = TRAINING_DRILL_DEFS[drillId];
+      const done = state.training.completedDrills.includes(drillId);
+      ctx.fillStyle = done ? 'rgba(22, 50, 34, 0.92)' : 'rgba(22, 16, 15, 0.84)';
+      ctx.fillRect(x, y, pillW, 13);
+      ctx.strokeStyle = done ? '#7CE8A6' : '#6A533E';
+      ctx.strokeRect(x + 0.5, y + 0.5, pillW - 1, 12);
+      const label = done ? `✓ ${def.shortLabel}` : `[${keyHint[drillId] ?? ''}] ${def.shortLabel}`;
+      drawOutlinedText(ctx, label, x + pillW / 2, y + 3, done ? '#B6FFCE' : '#E2D6C5', 6, 'center');
+      x += pillW + gap;
+    }
+  }
+
+  /** 绘制像素伤害/提示跳字 */
   private drawReticle(mx: number, my: number, catId: CatId): void {
     const ctx = this.ctx;
     const x = Math.round(mx);
@@ -2262,18 +2366,29 @@ export class GameRenderer {
       'center',
     );
 
-    // --- 顶部中央偏左：波次、模式/场景标签与剩余敌人 ---
+    // --- 顶部中央偏左：波次、模式/场景标签与剩余敌人（道场模式下显示实时 DPS） ---
     const remain = state.enemies.length + state.pendingSpawns.length;
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
-    const waveLabel = getModeWaveLabel(state.mode, state.wave, themeShort);
+    const isTraining = state.training.active;
+    const waveLabel = isTraining
+      ? `道场 · ${themeShort}`
+      : getModeWaveLabel(state.mode, state.wave, themeShort);
     const isChallenge = state.mode !== 'endless';
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(180, 6, 74, 24);
-    ctx.strokeStyle = isChallenge ? GAME_MODE_DEFS[state.mode].accentColor : ARENA_THEMES[state.arenaTheme].accentColor;
+    ctx.strokeStyle = isTraining
+      ? '#7CE8A6'
+      : isChallenge
+        ? GAME_MODE_DEFS[state.mode].accentColor
+        : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(180.5, 6.5, 73, 23);
-    drawOutlinedText(ctx, waveLabel, 217, 8, '#FFE59B', 7, 'center');
-    const subLabel = isChallenge ? `剩${remain} · ${formatDuration(state.runDuration)}` : `剩余 ${remain}`;
-    drawOutlinedText(ctx, subLabel, 217, 19, isChallenge ? '#A8F0FF' : '#DCE2EA', 6, 'center');
+    drawOutlinedText(ctx, waveLabel, 217, 8, isTraining ? '#B6FFCE' : '#FFE59B', 7, 'center');
+    const subLabel = isTraining
+      ? `DPS ${state.training.currentDps}`
+      : isChallenge
+        ? `剩${remain} · ${formatDuration(state.runDuration)}`
+        : `剩余 ${remain}`;
+    drawOutlinedText(ctx, subLabel, 217, 19, isTraining ? '#FFE478' : isChallenge ? '#A8F0FF' : '#DCE2EA', 6, 'center');
 
     // 猫薄荷增益倒计时条（或子弹时间倒计时条）
     if (state.bulletTimeTimer > 0) {
@@ -2344,17 +2459,35 @@ export class GameRenderer {
       }
     }
 
-    // --- 右上：分数、最高分、连击 ---
+    // --- 右上：分数、最高分、连击（道场模式显示最高单击与总命中数） ---
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(354, 6, 118, 32);
-    ctx.strokeStyle = '#8F7352';
+    ctx.strokeStyle = isTraining ? '#7CE8A6' : '#8F7352';
     ctx.strokeRect(354.5, 6.5, 117, 31);
-    drawOutlinedText(ctx, `SCORE ${state.score.toString().padStart(6, '0')}`, 466, 9, '#FFF0B8', 8, 'right');
-    drawOutlinedText(ctx, `BEST  ${Math.max(state.highScore.bestScore, state.score).toString().padStart(6, '0')}`, 466, 21, '#B8C1CC', 7, 'right');
+    if (isTraining) {
+      drawOutlinedText(ctx, `PEAK  ${state.training.peakHit.toString().padStart(6, '0')}`, 466, 9, '#FFE88A', 8, 'right');
+      drawOutlinedText(
+        ctx,
+        `HITS  ${state.training.sessionHits.toString().padStart(4, '0')} · 闪${state.training.perfectDodgeCount}`,
+        466,
+        21,
+        '#B8F2FF',
+        7,
+        'right',
+      );
+    } else {
+      drawOutlinedText(ctx, `SCORE ${state.score.toString().padStart(6, '0')}`, 466, 9, '#FFF0B8', 8, 'right');
+      drawOutlinedText(ctx, `BEST  ${Math.max(state.highScore.bestScore, state.score).toString().padStart(6, '0')}`, 466, 21, '#B8C1CC', 7, 'right');
+    }
 
     if (state.combo >= 2) {
       const pulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
       drawOutlinedText(ctx, `${state.combo} HIT!`, 466, 43, pulse, 10, 'right');
+    }
+
+    // --- 招式训练道场：顶部墙面 5 项招式检核清单条（位于地板上方 y=46..59，零遮挡战斗区） ---
+    if (isTraining) {
+      this.drawTrainingDrillStrip(state);
     }
 
     // --- 顶部中央 Boss 血条横幅（Boss 在场时常显，带 50% 半血暴走刻度与 Boss 头像徽章） ---
@@ -2470,8 +2603,8 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // --- 底部极简键位提示条（触控模式隐藏；桌面端右侧预留 设置/音轨/静音 按钮区） ---
-    if (!this.touchMode) {
+    // --- 底部极简键位提示条（触控模式或训练道场快捷栏开启时隐藏，避免重叠） ---
+    if (!this.touchMode && !state.training.active) {
       const hintLine = formatHudControlsLine(this.accessibility.keyBindings);
       ctx.font = 'bold 6px "Courier New", "Microsoft YaHei", monospace';
       const hintW = Math.min(390, Math.max(220, Math.ceil(ctx.measureText(hintLine).width) + 12));

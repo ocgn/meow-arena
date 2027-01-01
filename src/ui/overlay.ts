@@ -74,6 +74,7 @@ import {
   SYNERGY_LIST,
   UPGRADE_DEFS,
 } from '../game/upgrades';
+import { getTrainingSignature } from '../game/training';
 import {
   getAchievementsSheetUrl,
   getBossIconUrl,
@@ -90,6 +91,10 @@ export interface OverlayCallbacks {
   onSelectTheme: (themeId: ArenaThemeId) => void;
   onSelectMode: (mode: GameMode) => void;
   onStart: (catId: CatId) => void;
+  onStartTraining: (catId: CatId) => void;
+  onToggleTrainingSparring: () => boolean;
+  onToggleTrainingAutoRefill: () => boolean;
+  onResetTraining: () => void;
   onChooseUpgrade: (upgradeId: UpgradeId) => void;
   onResume: () => void;
   onRestart: () => void;
@@ -229,6 +234,7 @@ export class UiOverlay {
   private readonly root: HTMLElement;
   private readonly phaseSlot: HTMLElement;
   private readonly settingsSlot: HTMLElement;
+  private readonly dojoBar: HTMLElement;
   private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
   private lastKey = '';
@@ -286,6 +292,15 @@ export class UiOverlay {
     this.settingsSlot = document.createElement('div');
     this.settingsSlot.className = 'settings-modal-wrap';
     this.settingsSlot.hidden = true;
+    this.dojoBar = document.createElement('div');
+    this.dojoBar.className = 'dojo-bar';
+    this.dojoBar.hidden = true;
+    this.dojoBar.innerHTML = `
+      <button type="button" class="dojo-btn" data-dojo-action="toggle-sparring" title="开关右侧演武木桩发射慢速预警弹球">演武弹球 开</button>
+      <button type="button" class="dojo-btn" data-dojo-action="toggle-refill" title="开关大招能量与双猫协同槽自动回满">满能 开</button>
+      <button type="button" class="dojo-btn" data-dojo-action="reset" title="清空 DPS 统计与招式进度">重置</button>
+      <button type="button" class="dojo-btn dojo-exit" data-dojo-action="exit" title="退出道场返回选角">退出</button>
+    `;
     this.audioDock = document.createElement('div');
     this.audioDock.className = 'audio-dock';
     this.audioDock.innerHTML = `
@@ -321,8 +336,29 @@ export class UiOverlay {
       </div>
     `;
     this.root.appendChild(this.phaseSlot);
+    this.root.appendChild(this.dojoBar);
     this.root.appendChild(this.settingsSlot);
     this.root.appendChild(this.audioDock);
+
+    // 招式训练道场左下角快捷操作栏（与右下角音频坞对称对齐，不遮挡战斗地板）
+    this.dojoBar.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.dojoBar.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = ev.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-dojo-action]');
+      if (!btn) return;
+      const action = btn.dataset.dojoAction;
+      if (action === 'toggle-sparring') {
+        this.callbacks.onToggleTrainingSparring();
+      } else if (action === 'toggle-refill') {
+        this.callbacks.onToggleTrainingAutoRefill();
+      } else if (action === 'reset') {
+        this.callbacks.onResetTraining();
+      } else if (action === 'exit') {
+        this.callbacks.onReturnTitle();
+      }
+      this.lastKey = '';
+    });
 
     this.audioPanelEl = this.audioDock.querySelector('.audio-panel') as HTMLElement;
     this.trackLabelEl = this.audioDock.querySelector('.audio-track-name') as HTMLElement;
@@ -464,6 +500,18 @@ export class UiOverlay {
       if (action === 'start') {
         const active = this.phaseSlot.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
         this.callbacks.onStart(active ?? 'haru');
+      } else if (action === 'training') {
+        const active = this.phaseSlot.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
+        this.callbacks.onStartTraining(active ?? 'haru');
+      } else if (action === 'dojo-sparring') {
+        this.callbacks.onToggleTrainingSparring();
+        this.lastKey = '';
+      } else if (action === 'dojo-refill') {
+        this.callbacks.onToggleTrainingAutoRefill();
+        this.lastKey = '';
+      } else if (action === 'dojo-reset') {
+        this.callbacks.onResetTraining();
+        this.callbacks.onResume();
       } else if (action === 'resume') {
         this.callbacks.onResume();
       } else if (action === 'restart') {
@@ -1241,6 +1289,21 @@ export class UiOverlay {
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
     this.latestHistoryRef = state.battleHistory;
+    // 实时同步招式训练道场左下角快捷操作栏
+    const showDojoBar = state.training.active && state.phase === 'playing';
+    this.dojoBar.hidden = !showDojoBar;
+    if (showDojoBar) {
+      const spBtn = this.dojoBar.querySelector<HTMLButtonElement>('[data-dojo-action="toggle-sparring"]');
+      const rfBtn = this.dojoBar.querySelector<HTMLButtonElement>('[data-dojo-action="toggle-refill"]');
+      if (spBtn) {
+        spBtn.textContent = state.training.sparringEnabled ? '演武弹球 开' : '演武弹球 关';
+        spBtn.classList.toggle('off', !state.training.sparringEnabled);
+      }
+      if (rfBtn) {
+        rfBtn.textContent = state.training.autoRefill ? '满能 开' : '满能 关';
+        rfBtn.classList.toggle('off', !state.training.autoRefill);
+      }
+    }
     const codexSig = BOSS_CODEX_ORDER.map((id) => {
       const e = state.bossCodex[id];
       return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
@@ -1249,11 +1312,13 @@ export class UiOverlay {
     const modeSig = getModeRecordsSignature(state.modeRecords);
     const historySig = getBattleHistorySignature(state.battleHistory);
     const dailySig = `${state.dailyConfig.dateKey}:${getDailyRecordSignature(state.dailyRecord)}`;
+    const trainingSig = getTrainingSignature(state.training);
     const key =
       state.phase === 'playing'
-        ? 'playing'
+        ? `playing|${trainingSig}`
         : [
             state.phase,
+            trainingSig,
             state.selectedStartCat,
             state.selectedStartTheme,
             state.selectedStartMode,
@@ -1450,7 +1515,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.21</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.22</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1481,7 +1546,10 @@ export class UiOverlay {
               <span>最高波次 <strong>${state.highScore.bestWave}</strong></span>
               <span>最高连击 <strong>${state.highScore.bestCombo}</strong></span>
             </div>
-            <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
+            <div class="title-start-actions">
+              <button type="button" class="secondary-btn dojo-entry-btn" data-action="training" title="无伤自由练习三段连招、蓄力重击、完美闪避与双猫合体">招式道场</button>
+              <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
+            </div>
           </div>
           <div class="controls-hint">
             ${formatTitleControlsHint(this.accessibilitySettings.keyBindings)} · 移动端自动启用虚拟摇杆
@@ -1526,16 +1594,26 @@ export class UiOverlay {
 
     if (state.phase === 'paused') {
       this.root.dataset.phase = 'paused';
+      const inDojo = state.training.active;
       this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
-          <h2 class="modal-title">已暂停</h2>
-          <p class="modal-desc">休息一下，给两只小猫顺顺毛吧</p>
+          <h2 class="modal-title">${inDojo ? '道场已暂停' : '已暂停'}</h2>
+          <p class="modal-desc">${inDojo ? '招式演练不影响最高分、图鉴与成就存档' : '休息一下，给两只小猫顺顺毛吧'}</p>
           <div class="modal-actions">
-            <button type="button" class="primary-btn" data-action="resume">继续战斗 [${formatKeyCode(this.accessibilitySettings.keyBindings.pause)}]</button>
+            <button type="button" class="primary-btn" data-action="resume">${inDojo ? '继续练习' : '继续战斗'} [${formatKeyCode(this.accessibilitySettings.keyBindings.pause)}]</button>
+            ${
+              inDojo
+                ? `
+                  <button type="button" class="secondary-btn" data-action="dojo-sparring">演武弹球：${state.training.sparringEnabled ? '开启中' : '已关闭'}</button>
+                  <button type="button" class="secondary-btn" data-action="dojo-refill">自动满能：${state.training.autoRefill ? '开启中' : '已关闭'}</button>
+                  <button type="button" class="secondary-btn" data-action="dojo-reset">重置统计与招式</button>
+                `
+                : ''
+            }
             <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
-            <button type="button" class="secondary-btn" data-action="restart">重新开局</button>
-            <button type="button" class="secondary-btn" data-action="title">返回选角</button>
+            ${inDojo ? '' : '<button type="button" class="secondary-btn" data-action="restart">重新开局</button>'}
+            <button type="button" class="secondary-btn" data-action="title">${inDojo ? '退出道场' : '返回选角'}</button>
           </div>
         </div>
       `;
