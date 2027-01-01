@@ -21,6 +21,20 @@ import {
   THEME_TRANSITION_DURATION,
 } from './arena';
 import {
+  COMPANION_ASSIST_COOLDOWN,
+  COMPANION_CHUYI_MAX_RANGE,
+  COMPANION_DAMAGE_SCALE,
+  COMPANION_HURT_IFRAMES,
+  COMPANION_SPEED_SCALE,
+  COMPANION_SYNERGY_PER_HIT,
+  COMPANION_TAKEN_SCALE,
+  computeCompanionMoveDir,
+  createInitialCompanionState,
+  detectCompanionThreat,
+  findCompanionTarget,
+  placeCompanionBesidePlayer,
+} from './companion-ai';
+import {
   findAutoAimTarget,
   getAutoAimRange,
 } from './touch';
@@ -348,6 +362,7 @@ export function createGameState(
     dailyRecord: resolvedDailyRecord,
     training: createEmptyTrainingState(),
     trainingDummies: [],
+    companion: createInitialCompanionState('haru', false),
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -748,6 +763,12 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.time = 0;
   state.nextEntityId = 1;
   state.player = createInitialPlayer(chosen);
+  const keepCompanionEnabled = state.companion.enabled;
+  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled);
+  if (keepCompanionEnabled) {
+    state.companion.active = true;
+    placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+  }
   if (isBossRush) {
     // Boss 连战开局即直入强敌对决，赋予充足起始能量与协同槽提升爽感
     state.player.synergy = 60;
@@ -932,6 +953,12 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.player.synergy = state.player.maxSynergy;
   state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
   state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
+  const keepCompanionEnabled = state.companion.enabled;
+  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled);
+  if (keepCompanionEnabled) {
+    state.companion.active = true;
+    placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+  }
   state.training = createEmptyTrainingState();
   state.training.active = true;
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
@@ -1002,6 +1029,16 @@ export function resetTrainingDojo(state: GameState): void {
     if (keepRefill) v.energy = v.maxEnergy;
   }
   if (keepRefill) state.player.synergy = state.player.maxSynergy;
+  if (state.companion.enabled) {
+    state.companion.active = true;
+    state.companion.catId = getPartnerCat(state.player.activeCat);
+    state.companion.tactic = 'follow';
+    state.companion.hurtTimer = 0;
+    state.companion.invulnTimer = 0;
+    state.companion.dodgeTimer = 0;
+    state.companion.attackTimer = 0;
+    placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+  }
   state.bannerText = '统计已重置 · 随时开练!';
   state.bannerTimer = 0.9;
   emitAudio(state, 'select', 0.95);
@@ -1228,6 +1265,78 @@ export function returnToTitle(state: GameState): void {
   state.chainZapCooldown = 0;
   state.decorBall = createInitialDecorBall();
   state.player = createInitialPlayer(state.selectedStartCat);
+  state.companion = createInitialCompanionState(state.selectedStartCat, state.companion.enabled);
+}
+
+/**
+ * 设置「智能猫咪 AI 援护跟随伙伴」实验开关
+ * 支持标题页预设，也支持正式战斗/招式道场中实时召唤或退场休整。
+ */
+export function setCompanionAiEnabled(state: GameState, enabled: boolean): boolean {
+  const prev = state.companion.enabled;
+  state.companion.enabled = enabled;
+  state.companion.catId = getPartnerCat(state.player.activeCat);
+  if (prev === enabled) {
+    if (enabled && state.phase === 'playing' && !state.companion.active) {
+      state.companion.active = true;
+      placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+    }
+    return enabled;
+  }
+
+  if (enabled) {
+    if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+      const partnerId = getPartnerCat(state.player.activeCat);
+      const partnerVital = state.player.roster[partnerId];
+      state.companion.active = true;
+      state.companion.catId = partnerId;
+      state.companion.radius = CAT_CONFIGS[partnerId].radius;
+      state.companion.tactic = partnerVital.fainted ? 'resting' : 'follow';
+      state.companion.anim = partnerVital.fainted ? 'hurt' : 'idle';
+      state.companion.animTime = 0;
+      state.companion.attackTimer = 0;
+      state.companion.dodgeTimer = 0;
+      state.companion.hurtTimer = 0;
+      state.companion.invulnTimer = 0.65;
+      placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+      if (partnerId === 'haru') {
+        spawnBurst(state, 'fur_silver', state.companion.x, state.companion.y - 6, 10, '#F2F4F7', '#8EA6C2', 25, 82);
+      } else {
+        spawnBurst(state, 'fur_gold', state.companion.x, state.companion.y - 6, 10, '#FAF5EC', '#E6B873', 25, 82);
+      }
+      if (!state.training.active || state.phase === 'playing') {
+        state.bannerText = partnerVital.fainted
+          ? `AI ${CAT_CONFIGS[partnerId].name} 休整中 · [F]可唤醒`
+          : `AI 伙伴 ${CAT_CONFIGS[partnerId].name} 参战!`;
+        state.bannerTimer = 1.05;
+      }
+      emitAudio(state, 'swap', 0.85);
+    } else {
+      emitAudio(state, 'select', 0.85);
+    }
+  } else {
+    if (state.companion.active) {
+      const oldId = state.companion.catId;
+      if (oldId === 'haru') {
+        spawnBurst(state, 'fur_silver', state.companion.x, state.companion.y - 6, 8, '#F2F4F7', '#8EA6C2', 20, 68);
+      } else {
+        spawnBurst(state, 'fur_gold', state.companion.x, state.companion.y - 6, 8, '#FAF5EC', '#E6B873', 20, 68);
+      }
+      state.bannerText = `${CAT_CONFIGS[oldId].name} 退场休整`;
+      state.bannerTimer = 0.85;
+    }
+    state.companion.active = false;
+    state.companion.attackTimer = 0;
+    state.companion.dodgeTimer = 0;
+    state.companion.tactic = 'follow';
+    emitAudio(state, 'select', 0.8);
+  }
+  return enabled;
+}
+
+/** 切换「智能猫咪 AI 援护跟随伙伴」实验开关 */
+export function toggleCompanionAi(state: GameState): boolean {
+  return setCompanionAiEnabled(state, !state.companion.enabled);
 }
 
 /** 递增连击并刷新计时器 */
@@ -1823,6 +1932,7 @@ function damageEnemy(
   allowElemental = true,
   sourceCat?: CatId,
   sharedDuo = false,
+  fromCompanion = false,
 ): void {
   if (enemy.hp <= 0) return;
   const hitCat: CatId = sourceCat ?? state.player.activeCat;
@@ -1873,19 +1983,33 @@ function damageEnemy(
   enemy.vy += knockY * kbScale;
 
   bumpCombo(state, 1);
-  addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
-  addSynergy(state, isHeavy || isCrit ? 5.5 : 2.8);
-  emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 1.0 : 0.78);
+  if (fromCompanion) {
+    addEnergy(state, hitCat, isHeavy ? 3.5 : 2.0);
+    addSynergy(state, COMPANION_SYNERGY_PER_HIT);
+    emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 0.52 : 0.36);
+  } else {
+    addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
+    addSynergy(state, isHeavy || isCrit ? 5.5 : 2.8);
+    emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 1.0 : 0.78);
+  }
 
-  const color = isCrit ? '#FFE45E' : isHeavy ? '#FFE066' : '#FFFFFF';
+  const color = fromCompanion
+    ? hitCat === 'haru'
+      ? '#C8E6FF'
+      : '#FFE3A3'
+    : isCrit
+      ? '#FFE45E'
+      : isHeavy
+        ? '#FFE066'
+        : '#FFFFFF';
   addFloatingText(
     state,
     isCrit ? `${finalDmg}!` : String(finalDmg),
     enemy.x + randRange(state, -5, 5),
     enemy.y - (isCrit ? 20 : 16),
     color,
-    isCrit ? 1.4 : isHeavy ? 1.25 : 1.0,
-    isCrit ? 0.72 : 0.58,
+    fromCompanion ? (isCrit ? 1.08 : 0.84) : isCrit ? 1.4 : isHeavy ? 1.25 : 1.0,
+    isCrit ? 0.68 : 0.54,
   );
 
   if (isCrit) {
@@ -1904,10 +2028,10 @@ function damageEnemy(
     });
   }
 
-  if (state.player.activeCat === 'haru') {
-    spawnBurst(state, 'fur_silver', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#DCE2EA', '#6E7782', 28, 92);
+  if (hitCat === 'haru') {
+    spawnBurst(state, 'fur_silver', enemy.x, enemy.y - 6, isHeavy && !fromCompanion ? 8 : 4, '#DCE2EA', '#6E7782', 28, 92);
   } else {
-    spawnBurst(state, 'fur_gold', enemy.x, enemy.y - 6, isHeavy ? 8 : 4, '#F4ECE0', '#E6B873', 28, 92);
+    spawnBurst(state, 'fur_gold', enemy.x, enemy.y - 6, isHeavy && !fromCompanion ? 8 : 4, '#F4ECE0', '#E6B873', 28, 92);
   }
 
   // 元素词条附着与「冰火双爪」融爆判定（在阵亡结算前执行，允许融爆直接斩杀并爆礼）
@@ -2467,6 +2591,7 @@ function spawnProjectile(
   radius: number,
   fromPos?: { x: number; y: number },
   sharedDuo = false,
+  fromCompanion = false,
 ): void {
   const p = state.player;
   const sx = fromPos?.x ?? p.x;
@@ -2489,6 +2614,7 @@ function spawnProjectile(
     hitEnemyIds: [],
     hitObstacleIds: [],
     sharedDuo: sharedDuo || undefined,
+    fromCompanion: fromCompanion || undefined,
   });
 }
 
@@ -3139,7 +3265,7 @@ function updateDuoUlt(state: GameState, dt: number): void {
     }
   }
 
-  // 收招结束：主力猫平滑落回自己的演出坐标
+  // 收招结束：主力猫平滑落回自己的演出坐标；若 AI 伙伴在场则衔接至另一侧
   if (duo.timer <= 0) {
     const p = state.player;
     p.x = p.activeCat === 'haru' ? duo.haruX : duo.chuyiX;
@@ -3148,6 +3274,17 @@ function updateDuoUlt(state: GameState, dt: number): void {
     p.vy = 0;
     p.anim = 'idle';
     resolvePlayerCollisions(state);
+    if (state.companion.active) {
+      const c = state.companion;
+      c.catId = getPartnerCat(p.activeCat);
+      c.x = c.catId === 'haru' ? duo.haruX : duo.chuyiX;
+      c.y = c.catId === 'haru' ? duo.haruY : duo.chuyiY;
+      c.vx = 0;
+      c.vy = 0;
+      c.anim = p.roster[c.catId].fainted ? 'hurt' : 'idle';
+      c.tactic = p.roster[c.catId].fainted ? 'resting' : 'follow';
+      clampToArena(c);
+    }
     duo.active = false;
     duo.haruJump = 0;
     spawnBurst(state, 'spark', duo.centerX, duo.centerY - 8, 10, '#DCE8F7', '#FFE88A', 28, 92);
@@ -3163,6 +3300,34 @@ export function triggerCatSwap(state: GameState, forced = false): boolean {
   if (!forced && (state.phase !== 'playing' || p.swapCooldown > 0 || p.ultTimer > 0)) return false;
 
   const mods = computeUpgradeMods(state.upgrades);
+  const oldCat = p.activeCat;
+  // 若 AI 伙伴在场，无缝互换两只猫咪的站位与朝向，让玩家原地接管另一只猫
+  if (state.companion.active) {
+    const c = state.companion;
+    const prevPx = p.x;
+    const prevPy = p.y;
+    const prevPFacing = p.facing;
+    p.x = c.x;
+    p.y = c.y;
+    p.facing = c.facing;
+    c.x = prevPx;
+    c.y = prevPy;
+    c.facing = prevPFacing;
+    c.vx = 0;
+    c.vy = 0;
+    c.catId = oldCat;
+    c.radius = CAT_CONFIGS[oldCat].radius;
+    c.attackTimer = 0;
+    c.dodgeTimer = 0;
+    c.hurtTimer = 0;
+    c.comboStep = 0;
+    c.invulnTimer = Math.max(c.invulnTimer, 0.55);
+    c.tactic = p.roster[oldCat].fainted ? 'resting' : 'follow';
+    c.anim = p.roster[oldCat].fainted ? 'hurt' : 'idle';
+    c.animTime = 0;
+    clampToArena(p);
+    clampToArena(c);
+  }
   p.activeCat = partnerId;
   p.radius = CAT_CONFIGS[partnerId].radius;
   p.swapCooldown = (state.training.active ? 0.9 : SWAP_COOLDOWN) * mods.swapCooldownMult;
@@ -3366,6 +3531,348 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
     }
     updateChallengeRecordOnEnd(state, false);
     finalizeRunEnd(state, false);
+  }
+}
+
+/** AI 伙伴受击处理（绝不单独触发战败；力竭后进入 resting 等待 [F] 唤醒或过波复活） */
+function damageCompanion(state: GameState, damage: number, fromX: number, fromY: number): void {
+  const c = state.companion;
+  if (!c.active || c.invulnTimer > 0 || c.dodgeTimer > 0 || state.phase !== 'playing') return;
+  const vital = state.player.roster[c.catId];
+  if (vital.fainted) return;
+
+  const cfg = CAT_CONFIGS[c.catId];
+  const scaled = Math.max(1, Math.round(damage * COMPANION_TAKEN_SCALE));
+  vital.hp = state.training.active ? Math.max(1, vital.hp - scaled) : Math.max(0, vital.hp - scaled);
+  c.invulnTimer = COMPANION_HURT_IFRAMES;
+  c.hurtTimer = 0.28;
+  c.flashTimer = 0.14;
+  c.anim = 'hurt';
+  c.animTime = 0;
+  c.attackTimer = 0;
+
+  const ang = Math.atan2(c.y - fromY, c.x - fromX);
+  const kb = 105 * (1 - cfg.knockbackResist);
+  c.vx += Math.cos(ang) * kb;
+  c.vy += Math.sin(ang) * kb;
+
+  if (c.catId === 'haru') {
+    spawnBurst(state, 'fur_silver', c.x, c.y - 8, 5, '#F2F4F7', '#6E7782', 26, 80);
+  } else {
+    spawnBurst(state, 'fur_gold', c.x, c.y - 8, 5, '#FAF5EC', '#C6833E', 26, 80);
+  }
+  addFloatingText(state, `-${scaled}`, c.x, c.y - 18, '#FFB0B8', 0.85, 0.56);
+
+  if (vital.hp <= 0) {
+    vital.fainted = true;
+    c.tactic = 'resting';
+    c.vx = 0;
+    c.vy = 0;
+    state.bannerText = `${cfg.name} 力竭休整 · [F]可唤醒`;
+    state.bannerTimer = 1.2;
+    emitAudio(state, 'player_hurt', 0.65);
+  }
+}
+
+/**
+ * 推进智能猫咪 AI 援护跟随伙伴状态机
+ * 仅在 experimental 开关开启时运行，确保默认单猫玩法零性能开销与零行为漂移。
+ */
+function updateCompanion(state: GameState, dt: number): void {
+  const c = state.companion;
+  const p = state.player;
+  const partnerId = getPartnerCat(p.activeCat);
+
+  if (!c.enabled) {
+    c.active = false;
+    return;
+  }
+
+  if (c.catId !== partnerId || !c.active) {
+    c.catId = partnerId;
+    c.radius = CAT_CONFIGS[partnerId].radius;
+    if (!c.active) {
+      c.active = true;
+      placeCompanionBesidePlayer(c, p.x, p.y, p.facing);
+    }
+  }
+
+  const vital = p.roster[c.catId];
+  const cfg = CAT_CONFIGS[c.catId];
+  c.invulnTimer = Math.max(0, c.invulnTimer - dt);
+  c.hurtTimer = Math.max(0, c.hurtTimer - dt);
+  c.flashTimer = Math.max(0, c.flashTimer - dt);
+  c.dodgeCooldown = Math.max(0, c.dodgeCooldown - dt);
+  c.attackCooldown = Math.max(0, c.attackCooldown - dt);
+  c.assistCooldown = Math.max(0, c.assistCooldown - dt);
+
+  // 伙伴已力竭：原地安心喘息等待 [F] 羁绊唤醒或过波自动归队
+  if (vital.fainted) {
+    c.tactic = 'resting';
+    c.vx = 0;
+    c.vy = 0;
+    c.attackTimer = 0;
+    c.dodgeTimer = 0;
+    c.anim = 'hurt';
+    c.animTime += dt;
+    return;
+  }
+
+  // 闪避冲刺滑行阶段
+  if (c.dodgeTimer > 0) {
+    c.dodgeTimer = Math.max(0, c.dodgeTimer - dt);
+    const spd = cfg.dodgeSpeed * 0.94;
+    c.vx = c.dodgeDirX * spd;
+    c.vy = c.dodgeDirY * spd;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.anim = 'dodge';
+    c.animTime += dt;
+    if (Math.floor(c.animTime * 28) !== Math.floor((c.animTime - dt) * 28)) {
+      state.particles.push({
+        kind: 'afterimage',
+        x: c.x,
+        y: c.y,
+        vx: 0,
+        vy: 0,
+        size: 1,
+        color: c.catId === 'haru' ? '#AEEBFF' : '#FFE082',
+        tintColor: c.catId === 'haru' ? '#AEEBFF' : '#FFE082',
+        angle: 0,
+        life: 0.16,
+        maxLife: 0.16,
+        catId: c.catId,
+        anim: 'dodge',
+        animTime: c.animTime,
+        facing: c.facing,
+      });
+    }
+    for (const obs of state.obstacles) {
+      const push = resolveCircleObstacle(c.x, c.y, c.radius, obs);
+      if (push) {
+        c.x += push.x;
+        c.y += push.y;
+      }
+    }
+    clampToArena(c);
+    return;
+  }
+
+  const target = findCompanionTarget(c, p, state.enemies, state.trainingDummies, state.training.active);
+  const threat = detectCompanionThreat(c, state.enemies, state.enemyOrbs, BOSS_LASER_LENGTH);
+
+  // 高危弹幕/红圈/激光预警：自动触发灵动闪避
+  if (threat && c.dodgeCooldown <= 0 && c.hurtTimer <= 0 && c.attackTimer <= 0) {
+    c.dodgeDirX = threat.x;
+    c.dodgeDirY = threat.y;
+    c.dodgeTimer = cfg.dodgeDuration * 0.9;
+    c.dodgeCooldown = cfg.dodgeCooldown * 1.45;
+    c.invulnTimer = Math.max(c.invulnTimer, cfg.dodgeIFrames * 0.95);
+    c.facing = threat.x < -0.05 ? -1 : 1;
+    c.tactic = 'evade';
+    c.anim = 'dodge';
+    c.animTime = 0;
+    emitAudio(state, 'dodge', 0.42);
+    return;
+  }
+
+  // 更新朝向与瞄准角
+  if (target) {
+    c.aimAngle = Math.atan2(target.y - c.y, target.x - c.x);
+    if (c.hurtTimer <= 0) c.facing = Math.cos(c.aimAngle) < -0.05 ? -1 : 1;
+  } else if (Math.hypot(c.vx, c.vy) > 6) {
+    c.facing = c.vx < 0 ? -1 : 1;
+  }
+
+  // 正在播放攻击帧：过半触发伤害判定
+  if (c.attackTimer > 0) {
+    c.attackTimer = Math.max(0, c.attackTimer - dt);
+    c.anim = 'attack';
+    c.animTime += dt;
+    if (!c.attackHitDone && c.attackTimer <= c.attackDuration * 0.52) {
+      c.attackHitDone = true;
+      const stepIdx = Math.max(0, Math.min(2, c.comboStep - 1)) as 0 | 1 | 2;
+      const mods = computeUpgradeMods(state.upgrades);
+      const baseDmg = cfg.comboDamage[stepIdx] * COMPANION_DAMAGE_SCALE;
+      const isHeavy = c.comboStep === 3;
+
+      if (c.catId === 'haru') {
+        const range = cfg.comboRange[stepIdx] + (isHeavy ? 4 : 0);
+        state.particles.push({
+          kind: isHeavy ? 'kick_ring' : 'slash',
+          x: c.x + Math.cos(c.aimAngle) * (isHeavy ? 20 : 18),
+          y: c.y - 6 + Math.sin(c.aimAngle) * 14,
+          vx: 0,
+          vy: 0,
+          size: isHeavy ? 28 : 22,
+          color: '#DCE8F7',
+          colorAlt: '#6E7782',
+          angle: c.aimAngle,
+          life: 0.18,
+          maxLife: 0.18,
+        });
+        emitAudio(state, isHeavy ? 'kick_haru' : 'slash_haru', 0.44);
+        for (const e of state.enemies) {
+          if (e.hp <= 0) continue;
+          if (isCircleInArc(c.x, c.y, c.aimAngle, isHeavy ? 2.15 : 1.75, range, e.x, e.y, e.radius)) {
+            const ang = Math.atan2(e.y - c.y, e.x - c.x);
+            const kb = isHeavy ? 175 : 85;
+            damageEnemy(
+              state,
+              e,
+              baseDmg,
+              Math.cos(ang) * kb,
+              Math.sin(ang) * kb,
+              isHeavy ? 0.24 : 0.12,
+              isHeavy,
+              true,
+              true,
+              'haru',
+              false,
+              true,
+            );
+          }
+        }
+        hitTrainingDummiesInArc(
+          state,
+          c.x,
+          c.y,
+          c.aimAngle,
+          isHeavy ? 2.15 : 1.75,
+          range,
+          baseDmg * mods.damageMult,
+          isHeavy,
+          isHeavy ? 'AI蹬踢' : 'AI挥爪',
+        );
+      } else {
+        // Chuyi AI：远程发射金色星火或三段穿透星弹
+        const kind = isHeavy ? 'starball' : 'spark';
+        emitAudio(state, isHeavy ? 'star_chuyi' : 'slash_chuyi', 0.42);
+        spawnProjectile(
+          state,
+          'chuyi',
+          kind,
+          c.aimAngle,
+          isHeavy ? 235 : 220,
+          baseDmg,
+          isHeavy ? 105 : 46,
+          isHeavy ? 0.85 : 0.68,
+          isHeavy ? 2 : 1,
+          isHeavy ? 8 : 5,
+          { x: c.x, y: c.y },
+          false,
+          true,
+        );
+      }
+    }
+    if (c.attackTimer <= 0) {
+      c.attackCooldown = c.catId === 'haru' ? (c.comboStep === 3 ? 0.56 : 0.24) : c.comboStep === 3 ? 0.68 : 0.32;
+    }
+  } else if (c.hurtTimer <= 0 && target) {
+    // 尝试触发 AI 招牌援护小招
+    if (
+      c.assistCooldown <= 0 &&
+      ((c.catId === 'haru' && target.distToCompanion <= 58) ||
+        (c.catId === 'chuyi' && target.distToCompanion <= 145))
+    ) {
+      c.assistCooldown = COMPANION_ASSIST_COOLDOWN;
+      c.tactic = 'assist';
+      c.anim = 'ult';
+      c.animTime = 0;
+      c.attackCooldown = 0.65;
+      const mods = computeUpgradeMods(state.upgrades);
+      if (c.catId === 'haru') {
+        const dmg = 22 * COMPANION_DAMAGE_SCALE * mods.assistDamageMult;
+        emitAudio(state, 'slam_haru', 0.52);
+        state.particles.push({
+          kind: 'slam_ring',
+          x: c.x,
+          y: c.y + 2,
+          vx: 0,
+          vy: 0,
+          size: 46,
+          color: '#DCE8F7',
+          colorAlt: '#232934',
+          angle: 0,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+        addFloatingText(state, '护卫拍!', c.x, c.y - 24, '#BFE2FF', 0.86, 0.72);
+        for (const e of state.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - c.x, e.y - c.y) <= 52 + e.radius) {
+            const ang = Math.atan2(e.y - c.y, e.x - c.x);
+            damageEnemy(state, e, dmg, Math.cos(ang) * 185, Math.sin(ang) * 185, 0.32, true, true, true, 'haru', false, true);
+          }
+        }
+        hitTrainingDummiesInRadius(state, c.x, c.y, 52, dmg * mods.damageMult, true, 'AI护卫拍');
+      } else {
+        const dmg = 18 * COMPANION_DAMAGE_SCALE * mods.assistDamageMult;
+        emitAudio(state, 'roar_chuyi', 0.48);
+        addFloatingText(state, '微吼波!', c.x, c.y - 24, '#FFE39C', 0.86, 0.72);
+        for (const off of [-0.18, 0.18]) {
+          spawnProjectile(
+            state,
+            'chuyi',
+            'roarwave',
+            c.aimAngle + off,
+            215,
+            dmg,
+            115,
+            0.52,
+            6,
+            10,
+            { x: c.x, y: c.y },
+            false,
+            true,
+          );
+        }
+      }
+    } else if (c.attackCooldown <= 0) {
+      const canHit =
+        c.catId === 'haru'
+          ? target.distToCompanion <= cfg.comboRange[Math.min(2, c.comboStep)] + target.radius + 4
+          : target.distToCompanion <= COMPANION_CHUYI_MAX_RANGE + 52;
+      if (canHit) {
+        const nextStep = ((c.comboStep % 3) + 1) as 1 | 2 | 3;
+        c.comboStep = nextStep;
+        c.attackDuration = cfg.comboDuration[nextStep - 1] * 1.12;
+        c.attackTimer = c.attackDuration;
+        c.attackHitDone = false;
+        c.anim = 'attack';
+        c.animTime = 0;
+      }
+    }
+  }
+
+  // 计算并应用 AI 移动向量（攻击与受击时适当减速保持自然重心）
+  const steer = computeCompanionMoveDir(c, p, target, threat, dt);
+  if (c.tactic !== 'assist' || c.attackCooldown < 0.35) {
+    c.tactic = steer.tactic;
+  }
+  const moveMult = c.hurtTimer > 0 ? 0.25 : c.attackTimer > 0 ? 0.38 : 1;
+  const maxSpd = cfg.moveSpeed * COMPANION_SPEED_SCALE * moveMult;
+  c.vx = c.vx * 0.72 + steer.mx * maxSpd * 0.28;
+  c.vy = c.vy * 0.72 + steer.my * maxSpd * 0.28;
+  c.x += c.vx * dt;
+  c.y += c.vy * dt;
+
+  // 障碍碰撞与边界钳制
+  for (const obs of state.obstacles) {
+    const push = resolveCircleObstacle(c.x, c.y, c.radius, obs);
+    if (push) {
+      c.x += push.x;
+      c.y += push.y;
+    }
+  }
+  clampToArena(c);
+
+  if (c.hurtTimer <= 0 && c.attackTimer <= 0 && (c.anim !== 'ult' || c.attackCooldown < 0.2)) {
+    const moving = Math.hypot(c.vx, c.vy) > 10;
+    c.anim = moving ? 'run' : 'idle';
+    c.animTime += dt;
+  } else if (c.hurtTimer > 0 || c.anim === 'ult') {
+    c.animTime += dt;
   }
 }
 
@@ -4882,6 +5389,19 @@ function updateEnemies(state: GameState, dt: number): void {
         clampToArena(e);
       }
     }
+
+    // 与在场 AI 伙伴接触伤害（减伤且无敌帧宽松，不会直接导致游戏失败）
+    if (
+      state.companion.active &&
+      !p.roster[state.companion.catId].fainted &&
+      state.companion.dodgeTimer <= 0 &&
+      circlesOverlap(state.companion.x, state.companion.y, state.companion.radius - 1, e.x, e.y, e.radius - 1)
+    ) {
+      damageCompanion(state, e.damage, e.x, e.y);
+      separateCircles(state.companion, e, 0.35);
+      clampToArena(state.companion);
+      clampToArena(e);
+    }
   }
 
   // 敌人之间相互软分离，防止叠成一团
@@ -4984,6 +5504,7 @@ function updateProjectiles(state: GameState, dt: number): void {
           true,
           proj.ownerCat,
           Boolean(proj.sharedDuo),
+          Boolean(proj.fromCompanion),
         );
         proj.pierceLeft -= 1;
         if (proj.pierceLeft <= 0) {
@@ -5055,6 +5576,31 @@ function updateEnemyOrbs(state: GameState, dt: number): void {
       continue;
     }
 
+    // 在场 AI 伙伴未处于闪避/无敌帧时也会承受电球伤害
+    const c = state.companion;
+    if (
+      c.active &&
+      !p.roster[c.catId].fainted &&
+      c.invulnTimer <= 0 &&
+      c.dodgeTimer <= 0 &&
+      circlesOverlap(orb.x, orb.y, orb.radius, c.x, c.y - 2, c.radius - 1)
+    ) {
+      damageCompanion(state, orb.damage, orb.x, orb.y);
+      const isPlasma = orb.kind === 'plasma_orb';
+      spawnBurst(
+        state,
+        'spark',
+        orb.x,
+        orb.y,
+        5,
+        isPlasma ? '#FF5A4E' : '#6CE5FF',
+        isPlasma ? '#FFE58F' : '#FFF275',
+        18,
+        60,
+      );
+      continue;
+    }
+
     survivors.push(orb);
   }
   state.enemyOrbs = survivors;
@@ -5087,6 +5633,12 @@ function updatePickups(state: GameState, dt: number): void {
       if (item.kind === 'fish') {
         const heal = Math.round(16 * mods.healMult);
         vital.hp = Math.min(vital.maxHp, vital.hp + heal);
+        if (state.companion.active) {
+          const partnerVital = p.roster[state.companion.catId];
+          if (!partnerVital.fainted) {
+            partnerVital.hp = Math.min(partnerVital.maxHp, partnerVital.hp + Math.round(heal * 0.35));
+          }
+        }
         addEnergy(state, p.activeCat, 10 + mods.pickupBonusEnergy);
         if (mods.pickupBonusSynergy > 0) addSynergy(state, mods.pickupBonusSynergy);
         if (!state.training.active) state.score += 60 + mods.pickupBonusScore;
@@ -5255,6 +5807,24 @@ function updateDecorBall(state: GameState, dt: number): void {
     b.vy = ny * kick + p.vy * 0.35;
     b.x = p.x + nx * minP;
     b.y = p.y + ny * minP;
+  }
+
+  // AI 伙伴猫经过时也会开心轻踢毛线球
+  if (state.companion.active && !p.roster[state.companion.catId].fainted) {
+    const c = state.companion;
+    const cdx = b.x - c.x;
+    const cdy = b.y - c.y;
+    const cd = Math.hypot(cdx, cdy);
+    const minC = b.radius + c.radius;
+    if (cd < minC && cd > 0.01) {
+      const nx = cdx / cd;
+      const ny = cdy / cd;
+      const kick = Math.max(70, Math.hypot(c.vx, c.vy) * 1.25);
+      b.vx = nx * kick + c.vx * 0.3;
+      b.vy = ny * kick + c.vy * 0.3;
+      b.x = c.x + nx * minC;
+      b.y = c.y + ny * minC;
+    }
   }
 
   // 投射物拨动毛线球
@@ -5524,9 +6094,24 @@ function updateWaves(state: GameState, dt: number): void {
           }
           v.energy = Math.min(v.maxEnergy, v.energy + 30);
         }
+        if (state.companion.active) {
+          state.companion.tactic = 'follow';
+          state.companion.hurtTimer = 0;
+        }
         addSynergy(state, 20);
       } else {
         vital.hp = Math.min(vital.maxHp, vital.hp + 15);
+        if (state.companion.active) {
+          const pv = state.player.roster[state.companion.catId];
+          if (pv.fainted) {
+            pv.fainted = false;
+            pv.hp = Math.max(1, Math.round(pv.maxHp * 0.4));
+            state.companion.tactic = 'follow';
+            state.companion.hurtTimer = 0;
+          } else {
+            pv.hp = Math.min(pv.maxHp, pv.hp + 10);
+          }
+        }
         addSynergy(state, 12);
       }
       if (isFinalWave) {
@@ -5588,13 +6173,17 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
     return;
   }
   if (state.phase === 'upgrade') {
-    // 强化选卡界面让主角乖巧踩奶撒娇并周期性轻飘爱心/音符
+    // 强化选卡界面让主角（以及在场 AI 伙伴）乖巧踩奶撒娇并周期性轻飘爱心/音符
     if (state.player.anim !== 'victory') {
       state.player.anim = 'victory';
       state.player.animTime = 0;
     }
     const prevAnim = state.player.animTime;
     state.player.animTime += dt;
+    if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
+      state.companion.anim = 'victory';
+      state.companion.animTime += dt;
+    }
     if (Math.floor(prevAnim * 1.4) !== Math.floor(state.player.animTime * 1.4)) {
       const isHeart = Math.floor(state.player.animTime * 1.4) % 2 === 0;
       state.particles.push({
@@ -5616,9 +6205,13 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   }
   if (state.phase === 'paused' || state.phase === 'gameover') {
     if (state.phase === 'gameover' && state.victory) {
-      // 胜利结算画面保留主角踩奶撒娇动画循环
+      // 胜利结算画面保留主角与在场 AI 伙伴踩奶撒娇动画循环
       state.player.anim = 'victory';
       state.player.animTime += dt;
+      if (state.companion.active && !state.player.roster[state.companion.catId].fainted) {
+        state.companion.anim = 'victory';
+        state.companion.animTime += dt;
+      }
     }
     updateEffects(state, dt * 0.5);
     return;
@@ -5669,6 +6262,7 @@ export function tickGame(state: GameState, input: InputState, rawDt: number): vo
   const effectDtScale = state.bulletTimeTimer > 0 ? 0.62 : 1;
 
   updatePlayer(state, input, dt);
+  updateCompanion(state, dt);
   updateProjectiles(state, dt);
   updateEnemies(state, dt * enemyDtScale);
   updateEnemyOrbs(state, dt * enemyDtScale);

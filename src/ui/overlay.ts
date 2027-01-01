@@ -108,6 +108,7 @@ export interface OverlayCallbacks {
   onBuyOrEquipSkin: (catId: CatId, skinId: string) => void;
   onBuyOrEquipNest: (nestId: NestDecorId) => void;
   onCycleTouchMode: () => TouchControlMode;
+  onToggleCompanionAi: () => boolean;
   onSetShakeIntensity: (value: number) => AccessibilitySettings;
   onToggleReduceFlash: () => AccessibilitySettings;
   onToggleHighContrastTelegraph: () => AccessibilitySettings;
@@ -242,6 +243,7 @@ export class UiOverlay {
   private accessibilitySettings: AccessibilitySettings;
   private touchMode: TouchControlMode = 'auto';
   private touchActive = false;
+  private companionEnabled = false;
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
   private settingsOpen = false;
@@ -503,6 +505,9 @@ export class UiOverlay {
       } else if (action === 'training') {
         const active = this.phaseSlot.querySelector<HTMLElement>('.cat-card.selected')?.dataset.selectCat as CatId | undefined;
         this.callbacks.onStartTraining(active ?? 'haru');
+      } else if (action === 'toggle-companion') {
+        this.companionEnabled = this.callbacks.onToggleCompanionAi();
+        this.lastKey = '';
       } else if (action === 'dojo-sparring') {
         this.callbacks.onToggleTrainingSparring();
         this.lastKey = '';
@@ -618,6 +623,14 @@ export class UiOverlay {
       } else if (action === 'cycle-touch') {
         this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
+        this.lastKey = '';
+        this.renderSettingsModal();
+      } else if (action === 'toggle-companion') {
+        this.companionEnabled = this.callbacks.onToggleCompanionAi();
+        this.settingsNotice = this.companionEnabled
+          ? '已开启「AI 伙伴协战（实验）」：另一只猫咪将实时伴飞护主/风筝协同作战！'
+          : '已关闭「AI 伙伴协战」，恢复经典单猫控场与援护切换玩法';
+        this.settingsNoticeKind = 'ok';
         this.lastKey = '';
         this.renderSettingsModal();
       } else if (action === 'test-shake') {
@@ -832,6 +845,19 @@ export class UiOverlay {
             </div>
             <div class="a11y-desc">支持自动识别触屏设备、强制常显或桌面完全关闭</div>
           </div>
+        </div>
+
+        <div class="companion-settings-bar">
+          <div class="companion-settings-copy">
+            <strong>AI 伙伴协战 <span class="exp-badge">实验</span></strong>
+            <span>另一只猫咪由 AI 实时托管同屏协同作战（Haru 护主近战 / Chuyi 游击风筝），按 E 原地换猫，力竭后 F 唤醒</span>
+          </div>
+          <button
+            type="button"
+            class="toggle-chip companion ${this.companionEnabled ? 'on' : ''}"
+            data-settings-action="toggle-companion"
+            aria-pressed="${this.companionEnabled ? 'true' : 'false'}"
+          >${this.companionEnabled ? '已开启' : '已关闭'}</button>
         </div>
 
         <div class="settings-notice kind-${this.settingsNoticeKind}">${this.settingsNotice}</div>
@@ -1289,6 +1315,7 @@ export class UiOverlay {
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
     this.latestHistoryRef = state.battleHistory;
+    this.companionEnabled = state.companion.enabled;
     // 实时同步招式训练道场左下角快捷操作栏
     const showDojoBar = state.training.active && state.phase === 'playing';
     this.dojoBar.hidden = !showDojoBar;
@@ -1330,6 +1357,7 @@ export class UiOverlay {
             this.archiveTab,
             this.exportNotice,
             this.touchMode,
+            state.companion.enabled ? 1 : 0,
             getAccessibilitySignature(this.accessibilitySettings),
             codexSig,
             metaSig,
@@ -1515,7 +1543,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.23</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.24</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1547,6 +1575,13 @@ export class UiOverlay {
               <span>最高连击 <strong>${state.highScore.bestCombo}</strong></span>
             </div>
             <div class="title-start-actions">
+              <button
+                type="button"
+                class="secondary-btn companion-entry-btn ${state.companion.enabled ? 'on' : ''}"
+                data-action="toggle-companion"
+                aria-pressed="${state.companion.enabled ? 'true' : 'false'}"
+                title="实验开关：让另一只猫咪由智能 AI 实时托管同屏协同作战"
+              >AI协战 ${state.companion.enabled ? '开' : '关'}</button>
               <button type="button" class="secondary-btn dojo-entry-btn" data-action="training" title="无伤自由练习三段连招、蓄力重击、完美闪避与双猫合体">招式道场</button>
               <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
             </div>
@@ -1610,6 +1645,7 @@ export class UiOverlay {
                 `
                 : ''
             }
+            <button type="button" class="secondary-btn" data-action="toggle-companion">AI 伙伴协战：${state.companion.enabled ? '开启中' : '已关闭'}</button>
             <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
             ${inDojo ? '' : '<button type="button" class="secondary-btn" data-action="restart">重新开局</button>'}

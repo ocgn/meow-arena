@@ -542,6 +542,8 @@ export interface Projectile {
   hitObstacleIds: number[];
   /** 是否为双猫合体终结共鸣波（伤害按 Haru / Chuyi 50%/50% 均分归属简报） */
   sharedDuo?: boolean;
+  /** 是否由智能 AI 伙伴猫发射（用于轻量音效、减缓顿帧/震屏并精准控制能量/协同获取） */
+  fromCompanion?: boolean;
 }
 
 /** 竞技场障碍物（纸箱/书堆/花盆可破坏互动，猫爬架不可破坏） */
@@ -816,6 +818,47 @@ export interface RunStats {
   maxSingleHitCat: CatId;
 }
 
+/** 智能猫咪 AI 伙伴战术状态 */
+export type CompanionTactic = 'follow' | 'engage' | 'evade' | 'assist' | 'resting';
+
+/** 智能猫咪 AI 援护跟随伙伴运行时状态（实验开关默认关闭） */
+export interface CompanionState {
+  /** 实验开关是否开启（控制局内是否生成另一只猫咪并肩作战） */
+  enabled: boolean;
+  /** 当前对局中 AI 伙伴是否实际在场 */
+  active: boolean;
+  /** 当前由 AI 托管的伙伴猫 ID（始终与 player.activeCat 互为另一只） */
+  catId: CatId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  aimAngle: number;
+  facing: 1 | -1;
+  radius: number;
+  anim: CatAnimState;
+  animTime: number;
+  tactic: CompanionTactic;
+  /** 三段连招当前段数（0 未攻击，1..3） */
+  comboStep: 0 | 1 | 2 | 3;
+  attackTimer: number;
+  attackDuration: number;
+  attackHitDone: boolean;
+  attackCooldown: number;
+  /** 伙伴招牌小援护技冷却（Haru 银霜护卫拍 / Chuyi 金鬃微吼波） */
+  assistCooldown: number;
+  /** 闪避冲刺状态 */
+  dodgeTimer: number;
+  dodgeCooldown: number;
+  dodgeDirX: number;
+  dodgeDirY: number;
+  invulnTimer: number;
+  hurtTimer: number;
+  flashTimer: number;
+  /** 环绕跟随相位（弧度） */
+  orbitPhase: number;
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
@@ -911,6 +954,8 @@ export interface GameState {
   training: TrainingState;
   /** 招式训练木桩房实体列表 */
   trainingDummies: TrainingDummy[];
+  /** 智能猫咪 AI 援护跟随伙伴状态（实验开关，默认关闭） */
+  companion: CompanionState;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

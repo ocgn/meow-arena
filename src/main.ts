@@ -48,6 +48,10 @@ import {
   normalizeAccessibilitySettings,
 } from './game/settings';
 import {
+  COMPANION_STORAGE_KEY,
+  normalizeCompanionEnabled,
+} from './game/companion-ai';
+import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
@@ -60,10 +64,12 @@ import {
   selectStartCat,
   selectStartMode,
   selectStartTheme,
+  setCompanionAiEnabled,
   setDailyChallenge,
   startNewGame,
   startTrainingDojo,
   tickGame,
+  toggleCompanionAi,
   togglePause,
   toggleTrainingAutoRefill,
   toggleTrainingSparring,
@@ -270,6 +276,24 @@ function saveAccessibilitySettings(settings: AccessibilitySettings): void {
   }
 }
 
+/** 读取本地智能 AI 伙伴实验开关偏好 */
+function loadCompanionEnabled(): boolean {
+  try {
+    return normalizeCompanionEnabled(window.localStorage.getItem(COMPANION_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+/** 写入本地智能 AI 伙伴实验开关偏好 */
+function saveCompanionEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(COMPANION_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -314,6 +338,8 @@ async function bootstrap(): Promise<void> {
   let touchMode: TouchControlMode = loadTouchMode();
   let touchDeviceHint = probeTouchDevice();
   let accessibility: AccessibilitySettings = loadAccessibilitySettings();
+  // 应用持久化的智能 AI 伙伴实验开关（默认关闭）
+  setCompanionAiEnabled(state, loadCompanionEnabled());
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -436,6 +462,12 @@ async function bootstrap(): Promise<void> {
         touchMode = cycleTouchMode(touchMode);
         saveTouchMode(touchMode);
         return touchMode;
+      },
+      onToggleCompanionAi: () => {
+        audio.unlock();
+        const next = toggleCompanionAi(state);
+        saveCompanionEnabled(next);
+        return next;
       },
       onSetShakeIntensity: (value: number) =>
         applyAccessibility({ ...accessibility, shakeIntensity: clampShakeIntensity(value, 1) }),

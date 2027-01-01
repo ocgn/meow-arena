@@ -121,6 +121,41 @@ function getCatFrame(anim: CatAnimState, animTime: number, comboStep: number): {
   }
 }
 
+/** 绘制绝对锐利的 1px 像素点阵「AI」小徽标（7×5 字模，杜绝小字号 Canvas 字体发糊） */
+function drawPixelAiBadge(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  topY: number,
+  fgColor: string,
+  bgColor = '#121018',
+  borderColor?: string,
+): void {
+  const bx = Math.round(centerX - 6);
+  const by = Math.round(topY);
+  const bw = 13;
+  const bh = 9;
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(bx, by, bw, bh);
+  if (borderColor) {
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+  }
+  ctx.fillStyle = fgColor;
+  // 字母 A (3×5, 偏移 x+3, y+2)
+  const ax = bx + 3;
+  const ay = by + 2;
+  ctx.fillRect(ax + 1, ay, 1, 1);
+  ctx.fillRect(ax, ay + 1, 1, 4);
+  ctx.fillRect(ax + 2, ay + 1, 1, 4);
+  ctx.fillRect(ax + 1, ay + 3, 1, 1);
+  // 字母 I (3×5, 偏移 x+7, y+2)
+  const ix = bx + 7;
+  ctx.fillRect(ix, ay, 3, 1);
+  ctx.fillRect(ix + 1, ay + 1, 1, 3);
+  ctx.fillRect(ix, ay + 4, 3, 1);
+}
+
 /** 带清晰深色描边的像素文本绘制 */
 function drawOutlinedText(
   ctx: CanvasRenderingContext2D,
@@ -289,7 +324,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.23',
+      versionLabel: 'v0.24',
     });
   }
 
@@ -644,6 +679,70 @@ export class GameRenderer {
           }
         },
       });
+
+      // 智能猫咪 AI 援护跟随伙伴（同屏 Y-sort 实景作战，含光环、迷你血条与 AI 标识）
+      if (state.companion.active) {
+        const c = state.companion;
+        const cVital = state.player.roster[c.catId];
+        drawList.push({
+          sortY: c.y,
+          draw: () => {
+            const isResting = cVital.fainted;
+            const ringColor = isResting
+              ? 'rgba(180, 160, 195, 0.38)'
+              : c.catId === 'haru'
+                ? 'rgba(143, 212, 255, 0.56)'
+                : 'rgba(255, 218, 128, 0.56)';
+            ctx.save();
+            ctx.strokeStyle = ringColor;
+            ctx.lineWidth = 1;
+            ctx.setLineDash(isResting ? [2, 2] : []);
+            ctx.beginPath();
+            ctx.ellipse(Math.round(c.x), Math.round(c.y + 3), 11, 5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            const reduceFlash = this.accessibility.reduceFlash;
+            const invulnActive = c.invulnTimer > 0 && c.dodgeTimer <= 0 && !isResting;
+            const alpha = isResting
+              ? 0.58
+              : invulnActive
+                ? reduceFlash || Math.floor(state.time * 16) % 2 === 0
+                  ? 0.65
+                  : 0.92
+                : 1;
+            this.drawCatSprite(
+              c.catId,
+              c.x,
+              c.y,
+              c.facing,
+              isResting ? 'hurt' : c.anim,
+              isResting ? 0.25 : c.animTime,
+              c.comboStep,
+              c.flashTimer > 0,
+              alpha,
+              0,
+              true,
+            );
+
+            // 头顶精致紧凑像素 AI 徽标与迷你血条（抬高避开 Chuyi 黑色耳尖毛簇）
+            const tagY = Math.round(c.y - 42);
+            if (isResting) {
+              const bob = Math.round(Math.sin(state.time * 4) * 1.5);
+              drawOutlinedText(ctx, 'ZZZ', c.x, tagY + bob - 4, '#E8C8FF', 6, 'center');
+            } else {
+              const badgeColor = c.catId === 'haru' ? '#8FD4FF' : '#FFE082';
+              const bx = Math.round(c.x - 11);
+              ctx.fillStyle = 'rgba(18, 16, 24, 0.9)';
+              ctx.fillRect(bx, tagY, 22, 3);
+              const hpPct = cVital.maxHp > 0 ? Math.max(0, cVital.hp / cVital.maxHp) : 0;
+              ctx.fillStyle = hpPct > 0.35 ? '#7EE081' : '#FF7676';
+              ctx.fillRect(bx + 1, tagY + 1, Math.round(20 * hpPct), 1);
+              drawPixelAiBadge(ctx, c.x, tagY - 10, badgeColor, '#111520', badgeColor);
+            }
+          },
+        });
+      }
     }
 
     drawList.sort((a, b) => a.sortY - b.sortY);
@@ -2473,10 +2572,19 @@ export class GameRenderer {
       }
     }
 
-    // 离场伙伴徽章（[E] 切换援护）
+    // 离场/AI 伙伴徽章（[E] 切换援护；AI 开启时亮起角标与协同边框）
+    const aiOn = state.companion.enabled;
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(146, 6, 30, 38);
-    ctx.strokeStyle = partnerVital.fainted ? '#4A3F3B' : p.swapCooldown <= 0 ? '#9CE288' : '#7A6E66';
+    ctx.strokeStyle = partnerVital.fainted
+      ? '#4A3F3B'
+      : aiOn
+        ? partnerId === 'haru'
+          ? '#8FD4FF'
+          : '#FFE082'
+        : p.swapCooldown <= 0
+          ? '#9CE288'
+          : '#7A6E66';
     ctx.strokeRect(146.5, 6.5, 29, 37);
     const basePartnerPort = partnerId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
     const partnerPort = this.skinCache.getPortraitCanvas(
@@ -2485,9 +2593,13 @@ export class GameRenderer {
       basePartnerPort,
     );
     ctx.save();
-    if (partnerVital.fainted || p.swapCooldown > 0) ctx.globalAlpha = 0.45;
+    if (partnerVital.fainted || (!aiOn && p.swapCooldown > 0)) ctx.globalAlpha = 0.45;
     ctx.drawImage(partnerPort, 0, 0, 64, 64, 151, 9, 20, 20);
     ctx.restore();
+    if (aiOn) {
+      const pipCol = partnerVital.fainted ? '#D0AEE8' : partnerId === 'haru' ? '#8FD4FF' : '#FFE082';
+      drawPixelAiBadge(ctx, 169, 3, partnerVital.fainted ? '#E6C8FF' : '#FFFFFF', partnerVital.fainted ? '#3D2E47' : '#132638', pipCol);
+    }
     // 伙伴微血条
     const pPct = partnerVital.fainted ? 0 : Math.max(0, partnerVital.hp / partnerVital.maxHp);
     ctx.fillStyle = '#141010';

@@ -3104,7 +3104,10 @@ body[data-reduce-flash='true'] .keybind-btn.listening {
 }
 
 .dojo-entry-btn {
-  padding: 9px 14px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 800;
   color: #b8ffcf;
@@ -3132,6 +3135,82 @@ body[data-reduce-flash='true'] .keybind-btn.listening {
 
 .dojo-bar[hidden] {
   display: none;
+}
+
+/* ==================== v0.24 智能猫咪 AI 援护跟随伙伴（实验开关） ==================== */
+
+.companion-entry-btn {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #cfe3f7;
+  background: #222633;
+  border-color: #6b7d99;
+  white-space: nowrap;
+}
+
+.companion-entry-btn:hover {
+  background: #2e364a;
+  border-color: #9ecbff;
+  color: #ffffff;
+}
+
+.companion-entry-btn.on {
+  color: #102030;
+  background: linear-gradient(180deg, #9ce0ff 0%, #68b8ea 100%);
+  border-color: #fff2b0;
+  box-shadow: 0 2px 0 #1f3347;
+}
+
+.companion-entry-btn.on:hover {
+  background: linear-gradient(180deg, #b8ecff 0%, #7ec9f5 100%);
+  color: #0b1824;
+}
+
+.companion-settings-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: rgba(24, 30, 42, 0.94);
+  border: 2px solid #597294;
+}
+
+.companion-settings-copy {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 11px;
+  color: #c5d6ea;
+  min-width: 0;
+}
+
+.companion-settings-copy strong {
+  font-size: 12px;
+  color: #b8e4ff;
+  white-space: nowrap;
+}
+
+.exp-badge {
+  display: inline-block;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #1d1508;
+  background: #ffe07a;
+  border: 1px solid #fff6c8;
+  vertical-align: 1px;
+}
+
+.toggle-chip.companion.on {
+  color: #0f2030;
+  background: #8fd4ff;
+  border-color: #fff4c2;
 }
 
 .dojo-btn {
