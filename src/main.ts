@@ -66,9 +66,17 @@ import {
 } from './game/coop';
 import {
   createDefaultCustomRoomConfig,
+  createEmptyCustomRoomBadges,
+  CUSTOM_ROOM_BADGES_STORAGE_KEY,
+  CUSTOM_ROOM_BOOKMARKS_STORAGE_KEY,
   CUSTOM_ROOM_STORAGE_KEY,
+  type CustomRoomBadgesData,
+  type CustomRoomBookmark,
   type CustomRoomConfig,
   decodeCustomRoomCode,
+  getCustomRoomBadgesSignature,
+  normalizeCustomRoomBadges,
+  normalizeCustomRoomBookmarks,
   normalizeCustomRoomConfig,
 } from './game/custom-room';
 import { getSkitHitZone } from './game/skit';
@@ -97,6 +105,7 @@ import {
   setCompanionAiEnabled,
   setCompanionCommand,
   setCoopEnabled,
+  setCustomRoomBadges,
   setDailyChallenge,
   setSelectedAffixes,
   setSkitsEnabled,
@@ -420,6 +429,52 @@ function saveCustomRoomDraft(config: CustomRoomConfig): void {
   }
 }
 
+/** 读取本地好友短码收藏夹（独立键存储，最多 6 条） */
+function loadCustomRoomBookmarks(): CustomRoomBookmark[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_ROOM_BOOKMARKS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeCustomRoomBookmarks(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/** 写入本地好友短码收藏夹（独立键存储） */
+function saveCustomRoomBookmarks(list: readonly CustomRoomBookmark[]): void {
+  try {
+    window.localStorage.setItem(
+      CUSTOM_ROOM_BOOKMARKS_STORAGE_KEY,
+      JSON.stringify(normalizeCustomRoomBookmarks(list)),
+    );
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
+/** 读取自定义挑战房纯外观纪念角标（独立键存储，不计入常规成就与猫罐头） */
+function loadCustomRoomBadges(): CustomRoomBadgesData {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_ROOM_BADGES_STORAGE_KEY);
+    if (!raw) return createEmptyCustomRoomBadges();
+    return normalizeCustomRoomBadges(JSON.parse(raw));
+  } catch {
+    return createEmptyCustomRoomBadges();
+  }
+}
+
+/** 写入自定义挑战房纯外观纪念角标（独立键存储） */
+function saveCustomRoomBadges(badges: CustomRoomBadgesData): void {
+  try {
+    window.localStorage.setItem(
+      CUSTOM_ROOM_BADGES_STORAGE_KEY,
+      JSON.stringify(normalizeCustomRoomBadges(badges)),
+    );
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -473,8 +528,10 @@ async function bootstrap(): Promise<void> {
   }
   // 恢复进阶 Boss 挑战词缀偏好（默认全部关闭）
   setSelectedAffixes(state, loadSelectedAffixes());
-  // 恢复自定义挑战房草稿，并兼容从 URL ?room=MC1-... 直接载入分享房间
+  // 恢复自定义挑战房草稿、好友短码收藏夹与纯外观纪念角标（均使用独立键，零常规存档污染）
   let initialCustomRoom = loadCustomRoomDraft();
+  const initialCustomBookmarks = loadCustomRoomBookmarks();
+  setCustomRoomBadges(state, loadCustomRoomBadges());
   let openedFromShareUrl = false;
   try {
     const roomParam = new URLSearchParams(window.location.search).get('room');
@@ -520,6 +577,7 @@ async function bootstrap(): Promise<void> {
   let lastSavedModeSig = getModeRecordsSignature(state.modeRecords);
   let lastSavedHistorySig = getBattleHistorySignature(state.battleHistory);
   let lastSavedDailySig = getDailyRecordSignature(state.dailyRecord);
+  let lastSavedCustomBadgeSig = getCustomRoomBadgesSignature(state.customRoom.badges);
   let lastDateCheckTs = performance.now();
 
   const ui = new UiOverlay(
@@ -558,6 +616,9 @@ async function bootstrap(): Promise<void> {
       },
       onSaveCustomRoomDraft: (config: CustomRoomConfig) => {
         saveCustomRoomDraft(config);
+      },
+      onSaveCustomRoomBookmarks: (list: CustomRoomBookmark[]) => {
+        saveCustomRoomBookmarks(list);
       },
       onToggleTrainingSparring: () => {
         audio.unlock();
@@ -750,6 +811,7 @@ async function bootstrap(): Promise<void> {
     accessibility,
     touchMode,
     initialCustomRoom,
+    initialCustomBookmarks,
   );
   if (openedFromShareUrl) {
     ui.openCustomRoom(initialCustomRoom, '已从分享链接导入挑战房短码！');
@@ -860,7 +922,7 @@ async function bootstrap(): Promise<void> {
       const inInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA';
       if (code === 'Escape') {
         ev.preventDefault();
-        ui.closeCustomRoom();
+        ui.handleCustomRoomEscape();
         return;
       }
       if (!inInput && code === 'Enter' && !ev.repeat) {
@@ -1151,6 +1213,13 @@ async function bootstrap(): Promise<void> {
     if (currentDailySig !== lastSavedDailySig) {
       lastSavedDailySig = currentDailySig;
       saveDailyRecord(state.dailyRecord);
+    }
+
+    // 若自定义挑战房纯外观纪念角标发生变化则写入独立键（绝不触碰常规存档）
+    const currentCustomBadgeSig = getCustomRoomBadgesSignature(state.customRoom.badges);
+    if (currentCustomBadgeSig !== lastSavedCustomBadgeSig) {
+      lastSavedCustomBadgeSig = currentCustomBadgeSig;
+      saveCustomRoomBadges(state.customRoom.badges);
     }
 
     // 标题页每 30 秒检查一次北京时间是否跨天，自动轮换今日种子挑战

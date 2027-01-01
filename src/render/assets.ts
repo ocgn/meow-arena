@@ -38,6 +38,7 @@ export interface SpriteAssets {
   eventsSheet: HTMLImageElement;
   toyboxSheet: HTMLImageElement;
   toyboxMiniSheet: HTMLImageElement;
+  customBadgesSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -111,6 +112,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     eventsSheet,
     toyboxSheet,
     toyboxMiniSheet,
+    customBadgesSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -146,6 +148,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}events_sheet.png`),
     loadImage(`${base}toybox_sheet.png`),
     loadImage(`${base}toybox_mini_sheet.png`),
+    loadImage(`${base}custom_badges_sheet.png`),
   ]);
 
   return {
@@ -183,6 +186,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     eventsSheet,
     toyboxSheet,
     toyboxMiniSheet,
+    customBadgesSheet,
   };
 }
 
@@ -239,4 +243,9 @@ export function getAffixesSheetUrl(): string {
 /** 获取「喵星玩具箱」像素纪念品陈列图 URL（256×32，8 枚 32×32） */
 export function getToyboxSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/toybox_sheet.png`;
+}
+
+/** 获取「自定义挑战房」专属紫晶外观纪念角标图 URL（64×16，4 枚 16×16） */
+export function getCustomBadgesSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/custom_badges_sheet.png`;
 }

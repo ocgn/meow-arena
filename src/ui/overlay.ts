@@ -74,20 +74,35 @@ import {
 } from '../game/companion-ai';
 import { COOP_TITLE_CONTROLS_HINT } from '../game/coop';
 import {
+  buildDefaultBookmarkName,
   cloneCustomRoomConfig,
   countCustomRoomUpgradeStacks,
+  countUnlockedCustomRoomBadges,
   createDefaultCustomRoomConfig,
+  CUSTOM_ROOM_BADGE_DEFS,
+  CUSTOM_ROOM_BADGE_ORDER,
   CUSTOM_ROOM_BOSS_ORDER,
   CUSTOM_ROOM_MAX_WAVE,
   CUSTOM_ROOM_MIN_WAVE,
   CUSTOM_ROOM_PRESETS,
   CUSTOM_ROOM_WAVE_PRESETS,
+  type CustomRoomBadgeId,
+  type CustomRoomBookmark,
   type CustomRoomConfig,
   cycleCustomRoomUpgrade,
   decodeCustomRoomCode,
   encodeCustomRoomCode,
+  formatBookmarkMeta,
   formatCustomRoomSummary,
+  getCustomRoomBadgesSignature,
+  getHighestCustomRoomBadge,
+  MAX_BOOKMARK_NAME_LENGTH,
+  MAX_CUSTOM_ROOM_BOOKMARKS,
+  normalizeCustomRoomBookmarks,
   normalizeCustomRoomConfig,
+  removeCustomRoomBookmark,
+  renameCustomRoomBookmark,
+  saveCustomRoomBookmark,
   toggleCustomRoomAffix,
   toggleCustomRoomBoss,
 } from '../game/custom-room';
@@ -143,6 +158,7 @@ import {
   getAchievementsSheetUrl,
   getAffixesSheetUrl,
   getBossIconUrl,
+  getCustomBadgesSheetUrl,
   getModeIconsSheetUrl,
   getNestDecorSheetUrl,
   getSpriteUrl,
@@ -161,6 +177,7 @@ export interface OverlayCallbacks {
   onStartTraining: (catId: CatId) => void;
   onStartCustomRoom: (config: CustomRoomConfig, catId: CatId) => void;
   onSaveCustomRoomDraft: (config: CustomRoomConfig) => void;
+  onSaveCustomRoomBookmarks: (list: CustomRoomBookmark[]) => void;
   onToggleTrainingSparring: () => boolean;
   onToggleTrainingAutoRefill: () => boolean;
   onResetTraining: () => void;
@@ -215,6 +232,31 @@ function renderStatBar(label: string, value: number, accentClass: string): strin
     pips += `<span class="stat-pip ${i <= value ? `filled ${accentClass}` : ''}"></span>`;
   }
   return `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-pips">${pips}</span></div>`;
+}
+
+/** 转义 HTML 特殊字符，防止好友短码备注名注入标签 */
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** 渲染内联纯像素自定义挑战房外观纪念角标图标（复用 custom_badges_sheet.png 64×16） */
+function renderCustomBadgeIconHtml(
+  badgeId: CustomRoomBadgeId,
+  size = 16,
+  unlocked = true,
+): string {
+  const def = CUSTOM_ROOM_BADGE_DEFS[badgeId];
+  const sheetUrl = getCustomBadgesSheetUrl();
+  const scale = size / 16;
+  const bgW = Math.round(64 * scale);
+  const bgH = Math.round(16 * scale);
+  const posX = Math.round(-def.iconIndex * 16 * scale);
+  return `<span class="cr-badge-sprite ${unlocked ? '' : 'locked'}" style="width:${size}px;height:${size}px;background-image:url('${sheetUrl}');background-size:${bgW}px ${bgH}px;background-position:${posX}px 0;" aria-hidden="true"></span>`;
 }
 
 /** 渲染内联纯像素金枪鱼罐头货币图标（复用 items_sheet.png 切片，避免系统 emoji） */
@@ -340,7 +382,11 @@ export class UiOverlay {
   private settingsOpen = false;
   private customRoomOpen = false;
   private customRoomDraft: CustomRoomConfig;
+  private customRoomBookmarks: CustomRoomBookmark[] = [];
   private customRoomCodeInput = '';
+  private customRoomNameInput = '';
+  private renamingBookmarkId: string | null = null;
+  private renamingBookmarkDraft = '';
   private customRoomNotice = '自由配置并生成短码分享给好友（零存档污染）';
   private customRoomNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private rebindingAction: BindableAction | null = null;
@@ -377,6 +423,7 @@ export class UiOverlay {
     initialAccessibility: AccessibilitySettings,
     initialTouchMode: TouchControlMode = 'auto',
     initialCustomRoom?: CustomRoomConfig,
+    initialCustomRoomBookmarks?: readonly CustomRoomBookmark[],
   ) {
     this.root = root;
     this.callbacks = callbacks;
@@ -389,6 +436,7 @@ export class UiOverlay {
     this.customRoomDraft = normalizeCustomRoomConfig(
       initialCustomRoom ?? createDefaultCustomRoomConfig(),
     );
+    this.customRoomBookmarks = normalizeCustomRoomBookmarks(initialCustomRoomBookmarks);
     this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
 
     // 分离主阶段覆盖层、无障碍设置弹窗与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
@@ -765,6 +813,27 @@ export class UiOverlay {
           this.exportNoticeKind = ok ? 'ok' : 'warn';
           this.lastKey = '';
         });
+      } else if (action === 'bookmark-active-room' && this.latestStateRef?.customRoom.active) {
+        const cfg = this.latestStateRef.customRoom.config;
+        const res = saveCustomRoomBookmark(
+          this.customRoomBookmarks,
+          buildDefaultBookmarkName(cfg),
+          cfg,
+          Date.now(),
+        );
+        if (res.ok) {
+          this.customRoomBookmarks = res.list;
+          this.callbacks.onSaveCustomRoomBookmarks(this.customRoomBookmarks);
+          this.exportNotice =
+            res.status === 'updated'
+              ? `已更新收藏夹：「${res.bookmark.name}」`
+              : `已加入好友短码收藏夹：「${res.bookmark.name}」（${this.customRoomBookmarks.length}/${MAX_CUSTOM_ROOM_BOOKMARKS}）`;
+          this.exportNoticeKind = 'ok';
+        } else {
+          this.exportNotice = res.error;
+          this.exportNoticeKind = 'warn';
+        }
+        this.lastKey = '';
       } else if (action === 'export-report' && this.latestReportEntry) {
         this.triggerShareExport(this.latestReportEntry);
       } else if (action === 'export-compare' && this.latestHistoryRef.length > 0) {
@@ -1250,6 +1319,8 @@ export class UiOverlay {
       this.closeSettings();
     }
     this.archiveOpen = false;
+    this.renamingBookmarkId = null;
+    this.renamingBookmarkDraft = '';
     if (config) {
       this.customRoomDraft = normalizeCustomRoomConfig(config);
       this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
@@ -1260,13 +1331,29 @@ export class UiOverlay {
     }
     this.customRoomOpen = true;
     this.customRoomSlot.hidden = false;
+    this.lastKey = '';
     this.renderCustomRoomModal();
+  }
+
+  /** 处理自定义挑战房弹窗内的 Escape 按键（内联重命名时优先取消编辑） */
+  public handleCustomRoomEscape(): void {
+    if (this.renamingBookmarkId) {
+      this.renamingBookmarkId = null;
+      this.renamingBookmarkDraft = '';
+      this.customRoomNotice = '已取消重命名';
+      this.customRoomNoticeKind = 'info';
+      this.renderCustomRoomModal();
+      return;
+    }
+    this.closeCustomRoom();
   }
 
   /** 关闭自定义挑战房配置弹窗 */
   public closeCustomRoom(): void {
     if (!this.customRoomOpen) return;
     this.customRoomOpen = false;
+    this.renamingBookmarkId = null;
+    this.renamingBookmarkDraft = '';
     this.customRoomSlot.hidden = true;
     this.customRoomSlot.innerHTML = '';
     this.lastKey = '';
@@ -1323,11 +1410,26 @@ export class UiOverlay {
       if (!target) return;
       if (target.dataset.customInput === 'code') {
         this.customRoomCodeInput = target.value;
+      } else if (target.dataset.customInput === 'bm-name') {
+        this.customRoomNameInput = target.value;
+      } else if (target.dataset.customInput === 'bm-rename') {
+        this.renamingBookmarkDraft = target.value;
       } else if (target.dataset.customInput === 'wave') {
         const val = Number(target.value);
         if (Number.isFinite(val)) {
           this.updateCustomRoomDraft({ ...this.customRoomDraft, startWave: val }, false);
         }
+      }
+    });
+    this.customRoomSlot.addEventListener('keydown', (ev) => {
+      const target = ev.target as HTMLInputElement | null;
+      if (!target || ev.key !== 'Enter') return;
+      if (target.dataset.customInput === 'bm-name') {
+        ev.preventDefault();
+        this.commitSaveCurrentBookmark();
+      } else if (target.dataset.customInput === 'bm-rename' && this.renamingBookmarkId) {
+        ev.preventDefault();
+        this.commitRenameBookmark(this.renamingBookmarkId);
       }
     });
     this.customRoomSlot.addEventListener('change', (ev) => {
@@ -1386,11 +1488,86 @@ export class UiOverlay {
         this.updateCustomRoomDraft(cycleCustomRoomUpgrade(this.customRoomDraft, u, 1));
         return;
       }
+      const bmLoadBtn = target.closest<HTMLElement>('[data-bm-load]');
+      if (bmLoadBtn) {
+        const bm = this.customRoomBookmarks.find((item) => item.id === bmLoadBtn.dataset.bmLoad);
+        if (bm) {
+          this.renamingBookmarkId = null;
+          this.renamingBookmarkDraft = '';
+          this.customRoomNameInput = bm.name;
+          this.updateCustomRoomDraft(cloneCustomRoomConfig(bm.config), false);
+          this.customRoomNotice = `已载入收藏「${bm.name}」：${formatCustomRoomSummary(bm.config)}`;
+          this.customRoomNoticeKind = 'ok';
+          this.renderCustomRoomModal();
+        }
+        return;
+      }
+      const bmLaunchBtn = target.closest<HTMLElement>('[data-bm-launch]');
+      if (bmLaunchBtn) {
+        const bm = this.customRoomBookmarks.find((item) => item.id === bmLaunchBtn.dataset.bmLaunch);
+        if (bm) {
+          this.customRoomDraft = normalizeCustomRoomConfig(bm.config);
+          this.customRoomCodeInput = encodeCustomRoomCode(this.customRoomDraft);
+          this.callbacks.onSaveCustomRoomDraft(this.customRoomDraft);
+          this.launchCustomRoom();
+        }
+        return;
+      }
+      const bmRenameStartBtn = target.closest<HTMLElement>('[data-bm-rename-start]');
+      if (bmRenameStartBtn) {
+        const bm = this.customRoomBookmarks.find(
+          (item) => item.id === bmRenameStartBtn.dataset.bmRenameStart,
+        );
+        if (bm) {
+          this.renamingBookmarkId = bm.id;
+          this.renamingBookmarkDraft = bm.name;
+          this.renderCustomRoomModal();
+          const input = this.customRoomSlot.querySelector<HTMLInputElement>(
+            '[data-custom-input="bm-rename"]',
+          );
+          input?.focus();
+          input?.select();
+        }
+        return;
+      }
+      const bmRenameConfirmBtn = target.closest<HTMLElement>('[data-bm-rename-confirm]');
+      if (bmRenameConfirmBtn) {
+        const id = bmRenameConfirmBtn.dataset.bmRenameConfirm;
+        if (id) this.commitRenameBookmark(id);
+        return;
+      }
+      const bmRenameCancelBtn = target.closest<HTMLElement>('[data-bm-rename-cancel]');
+      if (bmRenameCancelBtn) {
+        this.renamingBookmarkId = null;
+        this.renamingBookmarkDraft = '';
+        this.renderCustomRoomModal();
+        return;
+      }
+      const bmDeleteBtn = target.closest<HTMLElement>('[data-bm-delete]');
+      if (bmDeleteBtn) {
+        const id = bmDeleteBtn.dataset.bmDelete;
+        const targetItem = this.customRoomBookmarks.find((item) => item.id === id);
+        if (id && targetItem) {
+          this.customRoomBookmarks = removeCustomRoomBookmark(this.customRoomBookmarks, id);
+          if (this.renamingBookmarkId === id) {
+            this.renamingBookmarkId = null;
+            this.renamingBookmarkDraft = '';
+          }
+          this.callbacks.onSaveCustomRoomBookmarks(this.customRoomBookmarks);
+          this.customRoomNotice = `已移除收藏「${targetItem.name}」`;
+          this.customRoomNoticeKind = 'info';
+          this.lastKey = '';
+          this.renderCustomRoomModal();
+        }
+        return;
+      }
       const actBtn = target.closest<HTMLElement>('[data-custom-action]');
       if (!actBtn) return;
       const action = actBtn.dataset.customAction;
       if (action === 'close') {
         this.closeCustomRoom();
+      } else if (action === 'bookmark-save') {
+        this.commitSaveCurrentBookmark();
       } else if (action === 'launch') {
         this.launchCustomRoom();
       } else if (action === 'wave-dec') {
@@ -1436,6 +1613,48 @@ export class UiOverlay {
         }
       }
     });
+  }
+
+  /** 保存当前配置到好友短码收藏夹（重码原位改名置顶，满 6 条提示清理） */
+  private commitSaveCurrentBookmark(): void {
+    const res = saveCustomRoomBookmark(
+      this.customRoomBookmarks,
+      this.customRoomNameInput,
+      this.customRoomDraft,
+      Date.now(),
+    );
+    if (res.ok) {
+      this.customRoomBookmarks = res.list;
+      this.customRoomNameInput = res.bookmark.name;
+      this.callbacks.onSaveCustomRoomBookmarks(this.customRoomBookmarks);
+      this.customRoomNotice =
+        res.status === 'updated'
+          ? `已更新收藏「${res.bookmark.name}」并置顶`
+          : `已收藏「${res.bookmark.name}」（${this.customRoomBookmarks.length}/${MAX_CUSTOM_ROOM_BOOKMARKS}）`;
+      this.customRoomNoticeKind = 'ok';
+      this.lastKey = '';
+    } else {
+      this.customRoomNotice = res.error;
+      this.customRoomNoticeKind = 'warn';
+    }
+    if (this.customRoomOpen) this.renderCustomRoomModal();
+  }
+
+  /** 提交收藏夹内联重命名 */
+  private commitRenameBookmark(bookmarkId: string): void {
+    this.customRoomBookmarks = renameCustomRoomBookmark(
+      this.customRoomBookmarks,
+      bookmarkId,
+      this.renamingBookmarkDraft,
+    );
+    const updated = this.customRoomBookmarks.find((item) => item.id === bookmarkId);
+    this.renamingBookmarkId = null;
+    this.renamingBookmarkDraft = '';
+    this.callbacks.onSaveCustomRoomBookmarks(this.customRoomBookmarks);
+    this.customRoomNotice = updated ? `已重命名为「${updated.name}」` : '已更新备注名';
+    this.customRoomNoticeKind = 'ok';
+    this.lastKey = '';
+    if (this.customRoomOpen) this.renderCustomRoomModal();
   }
 
   /** 更新自定义挑战房草稿并同步短码与持久化 */
@@ -1523,6 +1742,42 @@ export class UiOverlay {
         : '<span class="cr-syn-none">点选词条可凑羁绊</span>';
 
     const upgCount = countCustomRoomUpgradeStacks(cfg);
+    const customBadges = this.latestStateRef?.customRoom.badges;
+    const badgeUnlockedCount = customBadges ? countUnlockedCustomRoomBadges(customBadges) : 0;
+    const miniBadgesHtml = CUSTOM_ROOM_BADGE_ORDER.map((bid) => {
+      const def = CUSTOM_ROOM_BADGE_DEFS[bid];
+      const unlocked = Boolean(customBadges?.[bid]);
+      return `<span class="cr-head-badge ${unlocked ? 'unlocked' : 'locked'}" title="${def.name}（${unlocked ? '已获纪念' : '未获得'}）· ${def.desc}（纯外观不计罐头）">${renderCustomBadgeIconHtml(bid, 16, unlocked)}</span>`;
+    }).join('');
+
+    const bookmarkSlotsHtml = Array.from({ length: MAX_CUSTOM_ROOM_BOOKMARKS }, (_, idx) => {
+      const bm = this.customRoomBookmarks[idx];
+      if (!bm) {
+        return `<div class="cr-bm-slot empty"><span>槽位 ${idx + 1} · 可在上方收藏短码</span></div>`;
+      }
+      const isActiveCode = bm.code === shareCode;
+      if (this.renamingBookmarkId === bm.id) {
+        return `<div class="cr-bm-slot renaming">
+          <input type="text" class="cr-bm-rename-input" data-custom-input="bm-rename" maxlength="${MAX_BOOKMARK_NAME_LENGTH}" value="${escapeHtml(this.renamingBookmarkDraft)}" aria-label="重命名收藏房间" />
+          <div class="cr-bm-rename-btns">
+            <button type="button" class="cr-bm-btn ok" data-bm-rename-confirm="${escapeHtml(bm.id)}" title="保存名称">✓</button>
+            <button type="button" class="cr-bm-btn" data-bm-rename-cancel="1" title="取消">×</button>
+          </div>
+        </div>`;
+      }
+      return `<div class="cr-bm-slot filled ${isActiveCode ? 'active-code' : ''}" title="${escapeHtml(bm.name)} · ${bm.code}">
+        <div class="cr-bm-meta">
+          <strong class="cr-bm-name">${escapeHtml(bm.name)}</strong>
+          <span class="cr-bm-desc">${escapeHtml(formatBookmarkMeta(bm))}</span>
+        </div>
+        <div class="cr-bm-actions">
+          <button type="button" class="cr-bm-btn" data-bm-load="${escapeHtml(bm.id)}" title="载入此房间配置">载</button>
+          <button type="button" class="cr-bm-btn go" data-bm-launch="${escapeHtml(bm.id)}" title="一键直接复战">战</button>
+          <button type="button" class="cr-bm-btn" data-bm-rename-start="${escapeHtml(bm.id)}" title="重命名">名</button>
+          <button type="button" class="cr-bm-btn del" data-bm-delete="${escapeHtml(bm.id)}" title="删除">×</button>
+        </div>
+      </div>`;
+    }).join('');
 
     this.customRoomSlot.innerHTML = `
       <div class="panel custom-room-panel" role="dialog" aria-modal="true" aria-label="自定义挑战房沙盒">
@@ -1531,6 +1786,10 @@ export class UiOverlay {
             <span class="cr-badge">SANDBOX · 自定义房</span>
             <strong class="cr-title">挑战房配置</strong>
             <span class="cr-safe-note">零存档污染</span>
+            <div class="cr-head-badges" title="沙盒纯外观纪念角标（${badgeUnlockedCount}/${CUSTOM_ROOM_BADGE_ORDER.length} · 0 罐头不计入常规成就）">
+              ${miniBadgesHtml}
+              <span class="cr-head-badge-cnt">${badgeUnlockedCount}/${CUSTOM_ROOM_BADGE_ORDER.length}</span>
+            </div>
           </div>
           <div class="cr-presets">
             ${presetHtml}
@@ -1590,10 +1849,21 @@ export class UiOverlay {
 
         <div class="cr-code-bar">
           <span class="cr-code-label">短码</span>
-          <input type="text" class="cr-code-input" data-custom-input="code" value="${this.customRoomCodeInput || shareCode}" maxlength="28" spellcheck="false" aria-label="挑战房分享短码" />
+          <input type="text" class="cr-code-input" data-custom-input="code" value="${escapeHtml(this.customRoomCodeInput || shareCode)}" maxlength="28" spellcheck="false" aria-label="挑战房分享短码" />
           <button type="button" class="secondary-btn cr-sm-btn" data-custom-action="copy-code">复制</button>
           <button type="button" class="secondary-btn cr-sm-btn" data-custom-action="import-code">导入</button>
-          <span class="cr-notice kind-${this.customRoomNoticeKind}">${this.customRoomNotice}</span>
+          <span class="cr-code-sep" aria-hidden="true"></span>
+          <span class="cr-code-label">备注</span>
+          <input type="text" class="cr-bm-name-input" data-custom-input="bm-name" value="${escapeHtml(this.customRoomNameInput)}" maxlength="${MAX_BOOKMARK_NAME_LENGTH}" placeholder="${escapeHtml(buildDefaultBookmarkName(cfg))}" aria-label="收藏夹备注名" />
+          <button type="button" class="cr-save-bm-btn" data-custom-action="bookmark-save">收藏短码</button>
+        </div>
+
+        <div class="cr-box cr-bm-box">
+          <div class="cr-box-head">
+            <span>好友短码收藏夹（${this.customRoomBookmarks.length}/${MAX_CUSTOM_ROOM_BOOKMARKS} · 本地保存 · 载/战/名/删）</span>
+            <span class="cr-notice kind-${this.customRoomNoticeKind}">${escapeHtml(this.customRoomNotice)}</span>
+          </div>
+          <div class="cr-bm-grid">${bookmarkSlotsHtml}</div>
         </div>
 
         <div class="cr-foot">
@@ -1824,6 +2094,18 @@ export class UiOverlay {
         </div>
       </div>
     `;
+    const customBadges = state.customRoom.badges;
+    const customBadgeCount = countUnlockedCustomRoomBadges(customBadges);
+    const customBadgeItems = CUSTOM_ROOM_BADGE_ORDER.map((bid) => {
+      const def = CUSTOM_ROOM_BADGE_DEFS[bid];
+      const unlocked = Boolean(customBadges[bid]);
+      return `
+        <div class="ach-custom-chip ${unlocked ? 'unlocked' : 'locked'}" style="${unlocked ? `border-color:${def.accentColor};` : ''}" title="${def.desc}（纯外观纪念角标，0 罐头不计入成就）">
+          ${renderCustomBadgeIconHtml(bid, 16, unlocked)}
+          <span style="color:${unlocked ? def.accentColor : '#9E8D9B'}">${def.name}</span>
+        </div>
+      `;
+    }).join('');
     return `
       <div class="stats-strip">
         <span>局数 <strong>${s.totalRuns}</strong></span>
@@ -1835,6 +2117,14 @@ export class UiOverlay {
         <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
       </div>
       <div class="ach-grid">${cards}${streakCard}</div>
+      <div class="ach-custom-strip" aria-label="自定义挑战房纯外观纪念角标">
+        <div class="ach-custom-label">
+          <strong>沙盒纪念角标</strong>
+          <span>纯外观 · 不计罐头/成就 (${customBadgeCount}/${CUSTOM_ROOM_BADGE_ORDER.length})</span>
+        </div>
+        <div class="ach-custom-list">${customBadgeItems}</div>
+        <button type="button" class="mini-auto-btn ach-custom-go-btn" data-action="custom-open">挑战房</button>
+      </div>
     `;
   }
 
@@ -2335,6 +2625,9 @@ export class UiOverlay {
             state.customRoom.active ? 1 : 0,
             state.customRoom.shareCode,
             state.customRoom.bossStageIndex,
+            getCustomRoomBadgesSignature(state.customRoom.badges),
+            state.customRoom.newBadges.join(','),
+            this.customRoomBookmarks.length,
             state.selectedStartCat,
             state.selectedStartTheme,
             state.selectedStartMode,
@@ -2497,8 +2790,13 @@ export class UiOverlay {
         type="button"
         class="mode-pill mode-custom-btn"
         data-action="custom-open"
-        title="自定义挑战房沙盒：自由勾选起始波次、Boss 组合、词缀与强化词条，支持短码分享"
-      >自定义房</button>`;
+        title="自定义挑战房沙盒：自由勾选起始波次、Boss 组合、词缀与强化词条，支持短码收藏与分享${countUnlockedCustomRoomBadges(state.customRoom.badges) > 0 ? `（已获纪念角标 ${countUnlockedCustomRoomBadges(state.customRoom.badges)}/${CUSTOM_ROOM_BADGE_ORDER.length}）` : ''}"
+      >自定义房${(() => {
+        const bestBadge = getHighestCustomRoomBadge(state.customRoom.badges);
+        return bestBadge
+          ? `<span class="cr-mode-badge-wrap">${renderCustomBadgeIconHtml(bestBadge, 14, true)}</span>`
+          : '';
+      })()}</button>`;
       const selectedModeDef = GAME_MODE_DEFS[state.selectedStartMode];
       const dc = state.dailyConfig;
       const dr = state.dailyRecord;
@@ -2595,7 +2893,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.37</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.38</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2863,8 +3161,14 @@ export class UiOverlay {
               : '十波守护大胜利!'
           : '双猫歇业中';
       const customCodeBanner = inCustom
-        ? `<div class="unlock-banner custom-room-end-banner">沙盒短码：<strong>${state.customRoom.shareCode}</strong> · ${formatCustomRoomSummary(state.customRoom.config)}（零存档污染） <button type="button" class="mini-action-btn" data-action="copy-active-room-code">复制短码</button></div>`
+        ? `<div class="unlock-banner custom-room-end-banner">沙盒短码：<strong>${state.customRoom.shareCode}</strong> · ${formatCustomRoomSummary(state.customRoom.config)}（零存档污染） <button type="button" class="mini-action-btn" data-action="copy-active-room-code">复制短码</button> <button type="button" class="mini-action-btn cr-bm-end-btn" data-action="bookmark-active-room">收藏短码</button></div>`
         : '';
+      const customNewBadgeBanner =
+        inCustom && state.customRoom.newBadges.length > 0
+          ? `<div class="unlock-banner cr-new-badge-banner">★ 新获沙盒纪念角标（纯外观 · 0 罐头）：${state.customRoom.newBadges
+              .map((bid) => `${renderCustomBadgeIconHtml(bid, 16, true)}<span>${CUSTOM_ROOM_BADGE_DEFS[bid].name}</span>`)
+              .join(' ')}</div>`
+          : '';
       const endEffStreak = getEffectiveDailyStreak(state.dailyRecord, state.dailyConfig.dateKey);
       const dailyBannerNote = report.dailySeedCode
         ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · ${report.dailyBiasName ?? ''} · 连签 <strong>${endEffStreak}</strong> 天（最高 ${state.dailyRecord.bestStreak}）· 偏置 ${state.dailyRecord.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}</div>`
@@ -2896,6 +3200,7 @@ export class UiOverlay {
             </div>
           </div>
           ${customCodeBanner}
+          ${customNewBadgeBanner}
           ${inCustom ? '' : dailyBannerNote}
           ${inCustom ? '' : recordNote}
           ${inCustom ? '' : unlockNote}

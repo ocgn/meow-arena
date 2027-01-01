@@ -6931,6 +6931,199 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     canvas.save(out_path)
 
 
+def build_custom_badges_sheet() -> Image.Image:
+    """
+    自定义挑战房专属紫晶外观纪念角标表（64×16，4 枚 16×16 图标，纯外观纪念不计入成就/罐头）：
+    0: sandbox_visitor（沙盒初探）— 深曜紫底 + 悬浮紫晶八角棱星（留足内衬呼吸感）
+    1: sandbox_clear（自定破局）— 深靛紫框 + 幻彩双翼破晓锐剑
+    2: sandbox_four_kings（四王制霸）— 深绛紫框 + 高对比鎏金四尖王者冠（嵌四大 Boss 四色微宝石）
+    3: sandbox_affix_master（三咒沙盒）— 黑紫绯框 + 烈橙/星青交叉双刃与紫金王印
+    """
+    sheet = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
+
+    def draw_badge_bg(cv: PixelCanvas, fill: str, rim_hi: str, rim_md: str, outline: str) -> None:
+        fc = hex_rgba(fill)
+        rh = hex_rgba(rim_hi)
+        rm = hex_rgba(rim_md)
+        ol = hex_rgba(outline)
+        for y in range(1, 15):
+            for x in range(1, 15):
+                if x in (1, 14) and y in (1, 14):
+                    continue
+                is_ol = (
+                    y == 1 or y == 14 or x == 1 or x == 14
+                    or (x in (2, 13) and y in (2, 13))
+                )
+                if is_ol:
+                    cv.set(x, y, ol)
+                elif y == 2 or x == 2:
+                    cv.set(x, y, rh if (x + y <= 13) else rm)
+                elif y == 13 or x == 13:
+                    cv.set(x, y, rm)
+                else:
+                    cv.set(x, y, fc)
+
+    # --- 0: 沙盒初探（悬浮紫晶菱星，四周留深紫呼吸边） ---
+    cv0 = PixelCanvas(16, 16)
+    draw_badge_bg(cv0, "#201330", "#8A56BF", "#4E2E73", "#11091B")
+    # 细暗紫光晕衬底
+    for (gx, gy) in [(7, 5), (8, 5), (5, 7), (10, 7), (5, 8), (10, 8), (7, 10), (8, 10)]:
+        cv0.set(gx, gy, hex_rgba("#4A2B70"))
+    # 悬浮紫晶菱星主体（x=4..11, y=4..11，不撞边框）
+    gem_rows = [
+        (4, 7, 8, "#F2E2FF"),
+        (5, 6, 9, "#D7A6FF"),
+        (6, 5, 10, "#B77BF7"),
+        (7, 4, 11, "#E5C8FF"),
+        (8, 4, 11, "#9553DE"),
+        (9, 5, 10, "#7E3FC4"),
+        (10, 6, 9, "#6530A3"),
+        (11, 7, 8, "#522587"),
+    ]
+    for ry, x0, x1, base_col in gem_rows:
+        for rx in range(x0, x1 + 1):
+            if (rx, ry) in ((7, 7), (8, 7)):
+                col = "#FFFFFF"
+            elif (rx, ry) in ((6, 6), (7, 6)):
+                col = "#F7EEFF"
+            elif (rx, ry) in ((6, 7), (7, 8)):
+                col = "#F0DCFF"
+            elif rx <= 7 and ry <= 7:
+                col = "#DFC0FF"
+            elif rx >= 9 and ry >= 8:
+                col = "#6832A6"
+            else:
+                col = base_col
+            cv0.set(rx, ry, hex_rgba(col))
+    # 左上/右下对角星尘微闪
+    cv0.set(4, 4, hex_rgba("#F2E2FF"))
+    cv0.set(11, 11, hex_rgba("#C28EFF"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # --- 1: 自定破局（深靛紫底 + 幻彩双翼破晓锐剑） ---
+    cv1 = PixelCanvas(16, 16)
+    draw_badge_bg(cv1, "#181833", "#987CD4", "#4A528A", "#0C0C1D")
+    # 舒展双翼（左右严格对称，不贴亮框，留深色间隔衬出轮廓）
+    left_wing = [
+        (4, 5, "#F2E2FF"), (5, 6, "#D7A6FF"), (4, 6, "#C996FF"),
+        (4, 7, "#9D76E0"), (5, 7, "#B88FF0"), (6, 7, "#8B66CC"),
+        (5, 8, "#7D5CBF"),
+    ]
+    right_wing = [
+        (11, 5, "#E2FFF8"), (10, 6, "#9CF2DF"), (11, 6, "#80E6D2"),
+        (11, 7, "#58C2B5"), (10, 7, "#7AE6D4"), (9, 7, "#47A89E"),
+        (10, 8, "#3B8F8A"),
+    ]
+    for wx, wy, wc in left_wing + right_wing:
+        cv1.set(wx, wy, hex_rgba(wc))
+    # 中央锐利破晓长剑（剑尖 y=4，剑柄 y=11，四周均留呼吸边）
+    cv1.set(7, 4, hex_rgba("#FFFFFF"))
+    cv1.set(8, 4, hex_rgba("#D8FFFF"))
+    cv1.set(7, 5, hex_rgba("#F2FFFF"))
+    cv1.set(8, 5, hex_rgba("#9CF2E0"))
+    cv1.set(7, 6, hex_rgba("#E0FFFF"))
+    cv1.set(8, 6, hex_rgba("#7CEBD4"))
+    cv1.set(7, 7, hex_rgba("#FFFFFF"))
+    cv1.set(8, 7, hex_rgba("#7CEBD4"))
+    cv1.set(7, 8, hex_rgba("#D8FFFF"))
+    cv1.set(8, 8, hex_rgba("#5BC7BA"))
+    # 黄金一字护手 + 短剑柄 + 圆剑首
+    cv1.fill_rect(6, 9, 4, 1, hex_rgba("#FFE58F"))
+    cv1.set(5, 9, hex_rgba("#C48A2D"))
+    cv1.set(10, 9, hex_rgba("#C48A2D"))
+    cv1.fill_rect(7, 10, 2, 1, hex_rgba("#9C6822"))
+    cv1.set(7, 11, hex_rgba("#FFE58F"))
+    cv1.set(8, 11, hex_rgba("#D99B29"))
+    sheet.alpha_composite(cv1.img, (16, 0))
+
+    # --- 2: 四王制霸（暗紫金边框衬托高对比鎏金四尖王者冠 + 四大 Boss 四色微宝石） ---
+    cv2 = PixelCanvas(16, 16)
+    draw_badge_bg(cv2, "#291026", "#9E5C89", "#5C2A4E", "#140613")
+    # 四尖金冠（x=4..11 宽幅饱满、尖峰不撞边，左侧亮右暗）
+    for px, py_top in [(4, 5), (6, 4), (9, 4), (11, 5)]:
+        cv2.set(px, py_top, hex_rgba("#FFFBE0"))
+        cv2.set(px, py_top + 1, hex_rgba("#FFE066"))
+    # 冠体黄金梯度填充（y=6..10）
+    crown_body = [
+        (6, 4, 11),
+        (7, 4, 11),
+        (8, 4, 11),
+        (9, 4, 11),
+        (10, 4, 11),
+    ]
+    for ry, x0, x1 in crown_body:
+        for rx in range(x0, x1 + 1):
+            if ry == 6 and rx in (5, 7, 8, 10):
+                continue
+            if ry == 7:
+                col = "#FFE894" if rx <= 8 else "#E0A634"
+            elif ry == 8:
+                col = "#FFD25C" if rx <= 8 else "#C98D26"
+            elif ry == 9:
+                col = "#E6A832" if rx <= 7 else "#A66A19"
+            else:
+                col = "#FFF0A8" if rx <= 7 else "#D99B29"
+            cv2.set(rx, ry, hex_rgba(col))
+    # 冠翼外扩小圆角（x=3,12 仅 y=7..9 凸显冠体宽度）
+    cv2.set(3, 6, hex_rgba("#FFE894"))
+    cv2.set(3, 7, hex_rgba("#FFD25C"))
+    cv2.set(3, 8, hex_rgba("#C98D26"))
+    cv2.set(12, 6, hex_rgba("#E0A634"))
+    cv2.set(12, 7, hex_rgba("#C98D26"))
+    cv2.set(12, 8, hex_rgba("#9E6316"))
+    # 冠底深棕绒边托座
+    cv2.fill_rect(4, 11, 8, 1, hex_rgba("#7A4916"))
+    cv2.fill_rect(5, 11, 6, 1, hex_rgba("#A66A19"))
+    # 四颗代表四大 Boss 的璀璨微宝石：MK-V 烈橙 / G-IX 靛紫 / K-9 绯红 / O-IV 星青
+    cv2.set(4, 9, hex_rgba("#FF8B2E"))
+    cv2.set(6, 8, hex_rgba("#B49AFF"))
+    cv2.set(9, 8, hex_rgba("#FF5C6C"))
+    cv2.set(11, 9, hex_rgba("#6CEEFF"))
+    # 冠顶高亮闪星
+    cv2.set(7, 7, hex_rgba("#FFFBE0"))
+    cv2.set(8, 7, hex_rgba("#FFE58F"))
+    sheet.alpha_composite(cv2.img, (32, 0))
+
+    # --- 3: 三咒沙盒（暗绯紫底 + 烈橙/星青交叉双刃 + 紫金十字咒印） ---
+    cv3 = PixelCanvas(16, 16)
+    draw_badge_bg(cv3, "#230E20", "#B85C7E", "#63284A", "#120610")
+    # 中心柔和紫晶咒环衬底（让双刃与中心宝石浑然一体）
+    for (hx, hy) in [(7, 5), (8, 5), (6, 6), (9, 6), (6, 9), (9, 9), (7, 10), (8, 10)]:
+        cv3.set(hx, hy, hex_rgba("#592A6E"))
+    # 烈橙斜刃（左下 → 右上）
+    orange_blade = [
+        (4, 11, "#C93D28"), (5, 10, "#FF643B"), (6, 9, "#FF9A3D"),
+        (7, 8, "#FFD25C"), (8, 7, "#FFE58F"), (9, 6, "#FF9A3D"),
+        (10, 5, "#FF643B"), (11, 4, "#FFF2A8"),
+    ]
+    # 星青斜刃（右下 → 左上）
+    cyan_blade = [
+        (11, 11, "#1D7F9C"), (10, 10, "#3EC4E3"), (9, 9, "#73E6FF"),
+        (8, 8, "#E8FFFF"), (7, 7, "#E8FFFF"), (6, 6, "#73E6FF"),
+        (5, 5, "#3EC4E3"), (4, 4, "#FFFFFF"),
+    ]
+    for bx, by, bc in orange_blade + cyan_blade:
+        cv3.set(bx, by, hex_rgba(bc))
+    # 剑柄护格（清晰双剑交叉语义）
+    cv3.set(4, 10, hex_rgba("#FF9A3D"))
+    cv3.set(5, 11, hex_rgba("#FF643B"))
+    cv3.set(11, 10, hex_rgba("#73E6FF"))
+    cv3.set(10, 11, hex_rgba("#3EC4E3"))
+    # 紧密相连的紫金菱形共鸣核（无孤立悬浮像素块）
+    cv3.fill_rect(7, 7, 2, 2, hex_rgba("#FFFFFF"))
+    cv3.set(7, 6, hex_rgba("#E0B8FF"))
+    cv3.set(8, 6, hex_rgba("#C28EFF"))
+    cv3.set(7, 9, hex_rgba("#B77BF7"))
+    cv3.set(8, 9, hex_rgba("#9553DE"))
+    cv3.set(6, 7, hex_rgba("#FFE58F"))
+    cv3.set(9, 7, hex_rgba("#D7A6FF"))
+    cv3.set(6, 8, hex_rgba("#D7A6FF"))
+    cv3.set(9, 8, hex_rgba("#A46EE0"))
+    sheet.alpha_composite(cv3.img, (48, 0))
+
+    return sheet
+
+
 def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = os.path.join(root, "public", "assets", "sprites")
@@ -6971,6 +7164,7 @@ def main() -> None:
         "events_sheet.png": build_events_sheet(),
         "toybox_sheet.png": build_toybox_sheet(),
         "toybox_mini_sheet.png": build_toybox_mini_sheet(),
+        "custom_badges_sheet.png": build_custom_badges_sheet(),
     }
 
     for name, img in assets.items():

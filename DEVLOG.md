@@ -2,6 +2,34 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 06:48（北京时间）· v0.38.0 自定义挑战房专属紫晶纪念角标与「好友短码收藏夹」
+
+- **本次目标**：推进阶段十一第二项——上线 **自定义挑战房专属 4 枚紫晶外观纪念角标**（纯外观展示，0 猫罐头、不计入常规成就/榜单）与 **「好友短码收藏夹」**（最多本地保存 6 条常用沙盒短码，支持自定义备注名、一键载入、一键复战、内联重命名与删除）。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_custom_badges_sheet()` 并输出 `public/assets/sprites/custom_badges_sheet.png`（`64×16`，4 枚 `16×16` 图标），经三轮 `12×` 放大拼图目检精雕（拉开悬浮内衬呼吸边、压暗紫金边框提升金冠对比、收束交叉双刃与中心紫晶菱核避免孤立悬浮像素）：
+    - `0` `sandbox_visitor`（**沙盒初探**）：深曜紫底 + 悬浮发光紫晶八角棱星；
+    - `1` `sandbox_clear`（**自定破局**）：深靛紫框 + 幻彩双翼破晓锐剑；
+    - `2` `sandbox_four_kings`（**四王制霸**）：深绛紫框 + 鎏金四尖王者冠（嵌 MK-V 烈橙 / G-IX 靛紫 / K-9 绯红 / O-IV 星青四大 Boss 微宝石）；
+    - `3` `sandbox_affix_master`（**三咒沙盒**）：暗绯紫框 + 烈橙×星青交叉双刃与紫金共鸣星核。
+  - 在 [`src/render/assets.ts`](src/render/assets.ts) 接入 `customBadgesSheet` 并发加载与 `getCustomBadgesSheetUrl()` 切片地址。
+- **核心纯逻辑、独立存储与零存档污染隔离**：
+  - 扩展 [`src/game/custom-room.ts`](src/game/custom-room.ts)（零 DOM/Canvas 依赖）：新增独立持久化键 `CUSTOM_ROOM_BOOKMARKS_STORAGE_KEY`（`meow-arena-custom-room-bookmarks-v1`）与 `CUSTOM_ROOM_BADGES_STORAGE_KEY`（`meow-arena-custom-room-badges-v1`）；
+  - 好友短码收藏夹提供 `sanitizeBookmarkName`（去控制字符截断 16 字）、`buildDefaultBookmarkName`、`normalizeCustomRoomBookmarks`（校验短码/去重/限 6 条）、`saveCustomRoomBookmark`（重码原位更新置顶、满 6 条拒收提示）、`renameCustomRoomBookmark`、`removeCustomRoomBookmark` 与 `formatBookmarkMeta`；
+  - 外观纪念角标提供 `evaluateCustomRoomBadges`（幂等解锁）、`countUnlockedCustomRoomBadges`、`getHighestCustomRoomBadge`（`四王 > 三咒 > 破局 > 初探`）与 `getCustomRoomBadgesSignature`；
+  - 扩展 [`src/game/simulation.ts`](src/game/simulation.ts)（新增 `setCustomRoomBadges` 与内部 `awardCustomRoomBadgesOnEnd`，跨模式/回标题保留已获角标），严格确保自定义挑战房结算 **绝不修改 `state.meta`、`highScore`、`modeRecords`、`battleHistory`、`dailyRecord`、`bossCodex`、`newAchievements`、`newToyboxUnlocks` 与 `runCansEarned`**。
+- **界面、交互与全端版本对齐**：
+  - 在 [`src/main.ts`](src/main.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 完成全链路接入（对好友备注名执行 `escapeHtml` 防注入转义）：
+    - 标题页「自定义房」模式胶囊右上贴附最高优先级已解锁 `14×14` 紫晶纪念角标；
+    - 自定义挑战房弹窗头部新增 4 枚 `16×16` 外观纪念角标迷你条与 `X/4` 计数；短码栏同行新增备注名输入框与 **`收藏短码`** 按钮；下方新增紧凑 **3 列 × 2 行「好友短码收藏夹」**（支持一键 **`载`** / 复 **`战`** / 内联改 **`名`**[`Enter` 保存 / `Esc` 取消，无原生弹窗阻塞] / 删 **`×`** 与虚线空槽）；
+    - 自定义房结算页新增 **`★ 新获沙盒纪念角标`** 紫晶横幅与 **`收藏短码`** 快捷按钮；
+    - 「喵星档案 → 成就」页签底部追加独立单行 **`沙盒纪念角标（纯外观 · 不计罐头/成就）`** 展示条（原生 `16×16` 零重采样渲染，配 **`挑战房`** 直达按钮）；
+  - 全端版本标签（`package.json`、`overlay.ts`、`renderer.ts`、`compare-chart.ts`、`polaroid-card.ts`、`share-card.ts`）统一对齐至 **`v0.38`**。
+- **实机校验与细节微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.38`，`534 === 534`，`modePillCount: 5, modePillRows: 1` 单行齐平，已展示 `四王制霸` 金冠角标）、自定义房弹窗（`826×600 === 600` 零纵向滚动条）、内联重命名态及成就页（`tabCount: 7, tabRows: 1`，`bodyH: 357 === 357` 零滚动溢出）逐帧截图目检，控制台 **0 报错**；依据首轮截图将成就页角标改为原生 `16×16` 整数渲染并微提未解锁剪影亮度（`brightness(0.65)`），轮廓清晰度更和谐。
+- **测试覆盖与校验**：扩展 [`tests/custom-room.test.ts`](tests/custom-room.test.ts) 至 8 项测试（新增收藏夹上限 6 条/重码更新置顶/重命名/删除/脏数据清洗/命名截断、4 枚纪念角标幂等解锁/优先级选择/签名以及跨模式保留与全字段零常规存档污染验证）；全套 **33 文件 / 174 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.38.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十一第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十一第三项——新增「喵星图鉴 · 招式百科」分页（展示双猫三段连招/蓄力/闪避反击/合体技帧预览与各 Boss 弱点提示）。
+
 ## 2027-01-02 05:48（北京时间）· v0.37.0 「双猫合体连携技」双变体（银霜彗星破甲阵 / 金鬃万象狮吼潮）
 
 - **本次目标**：正式开启阶段十一第一项——上线 **「双猫合体连携技」按主导猫区分的两套终结变体**：Haru 主导 **「银霜彗星破甲阵」**（冰霜减速 + 4.5s **+25% 破甲易伤** + 3 道高空彗星 + 双层八角符文阵），Chuyi 主导 **「金鬃万象狮吼潮」**（聚怪起拍 + 3 层声波海啸 + 正面 3 枚巨型穿透狮吼波 + 3.0s 琥珀灼烧 + 156px 大范围清弹 + 疾风猫薄荷提神），并配齐专属整数像素波纹、芯片风音效与双人合拍归属机制。

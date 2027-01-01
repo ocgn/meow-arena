@@ -7,7 +7,7 @@
  * - 沙盒模式严格隔离所有局外存档（最高分、模式纪录、每日连签、图鉴、成就、玩具箱、猫罐头与战报历史）。
  */
 
-import { ARENA_THEME_ORDER } from './arena';
+import { ARENA_THEME_ORDER, ARENA_THEMES } from './arena';
 import { normalizeBossAffixes, toggleBossAffix } from './affixes';
 import type {
   ArenaThemeId,
@@ -20,6 +20,112 @@ import { UPGRADE_DEFS, UPGRADE_LIST } from './upgrades';
 
 /** 自定义挑战房配置本地持久化键名 */
 export const CUSTOM_ROOM_STORAGE_KEY = 'meow-arena-custom-room-v1';
+/** 好友短码收藏夹独立持久化键名（最多 6 条，不污染常规局外档案） */
+export const CUSTOM_ROOM_BOOKMARKS_STORAGE_KEY = 'meow-arena-custom-room-bookmarks-v1';
+/** 自定义挑战房外观纪念角标独立持久化键名（纯外观展示，0 罐头不计入常规成就） */
+export const CUSTOM_ROOM_BADGES_STORAGE_KEY = 'meow-arena-custom-room-badges-v1';
+
+/** 好友短码收藏夹容量与备注名长度上限 */
+export const MAX_CUSTOM_ROOM_BOOKMARKS = 6;
+export const MAX_BOOKMARK_NAME_LENGTH = 16;
+
+/** 自定义挑战房专属外观纪念角标标识（纯外观展示，严禁计入常规成就/罐头/榜单） */
+export type CustomRoomBadgeId =
+  | 'sandbox_visitor'
+  | 'sandbox_clear'
+  | 'sandbox_four_kings'
+  | 'sandbox_affix_master';
+
+/** 自定义挑战房外观纪念角标静态定义 */
+export interface CustomRoomBadgeDef {
+  id: CustomRoomBadgeId;
+  name: string;
+  shortTag: string;
+  desc: string;
+  accentColor: string;
+  /** 对应 custom_badges_sheet.png 帧序（0..3，各 16×16） */
+  iconIndex: number;
+  /** 展示优先级（越高越优先作为标题按钮右上角角标） */
+  priority: number;
+}
+
+/** 自定义挑战房外观纪念角标持久化映射 */
+export type CustomRoomBadgesData = Record<CustomRoomBadgeId, boolean>;
+
+/** 好友短码收藏夹条目 */
+export interface CustomRoomBookmark {
+  /** 唯一标识 */
+  id: string;
+  /** 自定义备注名（最多 16 字） */
+  name: string;
+  /** 已规范化的房间短码 `MC1-...` */
+  code: string;
+  /** 规范化配置快照 */
+  config: CustomRoomConfig;
+  /** 收藏/最近更新时间戳（ms） */
+  savedAt: number;
+}
+
+/** 收藏夹保存操作返回结果 */
+export type SaveBookmarkResult =
+  | {
+      ok: true;
+      status: 'added' | 'updated';
+      bookmark: CustomRoomBookmark;
+      list: CustomRoomBookmark[];
+    }
+  | {
+      ok: false;
+      list: CustomRoomBookmark[];
+      error: string;
+    };
+
+/** 4 枚专属紫晶外观纪念角标顺序（从入门到极难） */
+export const CUSTOM_ROOM_BADGE_ORDER: readonly CustomRoomBadgeId[] = [
+  'sandbox_visitor',
+  'sandbox_clear',
+  'sandbox_four_kings',
+  'sandbox_affix_master',
+] as const;
+
+export const CUSTOM_ROOM_BADGE_DEFS: Record<CustomRoomBadgeId, CustomRoomBadgeDef> = {
+  sandbox_visitor: {
+    id: 'sandbox_visitor',
+    name: '沙盒初探',
+    shortTag: '初探',
+    desc: '完成任意 1 场自定义挑战房演练（胜负皆可）',
+    accentColor: '#C996FF',
+    iconIndex: 0,
+    priority: 1,
+  },
+  sandbox_clear: {
+    id: 'sandbox_clear',
+    name: '自定破局',
+    shortTag: '破局',
+    desc: '在自定义挑战房中击败至少 1 位 Boss 并凯旋',
+    accentColor: '#8CF2E0',
+    iconIndex: 1,
+    priority: 2,
+  },
+  sandbox_four_kings: {
+    id: 'sandbox_four_kings',
+    name: '四王制霸',
+    shortTag: '四王',
+    desc: '在单场自定义挑战房中连续击破全部 4 位 Boss 并凯旋',
+    accentColor: '#FFE066',
+    iconIndex: 2,
+    priority: 4,
+  },
+  sandbox_affix_master: {
+    id: 'sandbox_affix_master',
+    name: '三咒沙盒',
+    shortTag: '三咒',
+    desc: '三项挑战词缀全开并击败至少 1 位 Boss 凯旋',
+    accentColor: '#FF9E8A',
+    iconIndex: 3,
+    priority: 3,
+  },
+};
 
 /** 起始波次合法范围 */
 export const CUSTOM_ROOM_MIN_WAVE = 1;
@@ -72,6 +178,10 @@ export interface CustomRoomState {
   bossStageIndex: number;
   /** Boss 总场次（0 表示无 Boss 纯波次沙盒） */
   totalBossStages: number;
+  /** 纯外观纪念角标记录（独立于常规成就与猫罐头存档） */
+  badges: CustomRoomBadgesData;
+  /** 本局新获得的纯外观纪念角标（结算页一次性展示） */
+  newBadges: CustomRoomBadgeId[];
 }
 
 /** 短码编码字母表（去除易混淆字符 I / L / O / U，共 32 个安全字符） */
@@ -110,8 +220,225 @@ export function cloneCustomRoomConfig(cfg: CustomRoomConfig): CustomRoomConfig {
   };
 }
 
-/** 创建未激活的自定义挑战房运行态 */
-export function createEmptyCustomRoomState(): CustomRoomState {
+/** 创建空的外观纪念角标记录 */
+export function createEmptyCustomRoomBadges(): CustomRoomBadgesData {
+  return {
+    sandbox_visitor: false,
+    sandbox_clear: false,
+    sandbox_four_kings: false,
+    sandbox_affix_master: false,
+  };
+}
+
+/** 规范化外部读取的外观纪念角标映射 */
+export function normalizeCustomRoomBadges(raw: unknown): CustomRoomBadgesData {
+  const out = createEmptyCustomRoomBadges();
+  if (!raw || typeof raw !== 'object') return out;
+  const obj = raw as Record<string, unknown>;
+  for (const id of CUSTOM_ROOM_BADGE_ORDER) {
+    out[id] = Boolean(obj[id]);
+  }
+  return out;
+}
+
+/** 统计已解锁的外观纪念角标数量 */
+export function countUnlockedCustomRoomBadges(badges: CustomRoomBadgesData): number {
+  return CUSTOM_ROOM_BADGE_ORDER.reduce((sum, id) => sum + (badges[id] ? 1 : 0), 0);
+}
+
+/** 获取当前已解锁最高优先级的纪念角标（供标题按钮贴附角标） */
+export function getHighestCustomRoomBadge(badges: CustomRoomBadgesData): CustomRoomBadgeId | null {
+  let best: CustomRoomBadgeId | null = null;
+  let bestPriority = -1;
+  for (const id of CUSTOM_ROOM_BADGE_ORDER) {
+    if (!badges[id]) continue;
+    const prio = CUSTOM_ROOM_BADGE_DEFS[id].priority;
+    if (prio > bestPriority) {
+      bestPriority = prio;
+      best = id;
+    }
+  }
+  return best;
+}
+
+/** 生成外观纪念角标签名（供主循环按需持久化至独立键） */
+export function getCustomRoomBadgesSignature(badges: CustomRoomBadgesData): string {
+  return CUSTOM_ROOM_BADGE_ORDER.map((id) => (badges[id] ? '1' : '0')).join('');
+}
+
+/** 评估并幂等解锁本场自定义挑战房对应的纯外观纪念角标（0 罐头、不影响常规成就） */
+export function evaluateCustomRoomBadges(
+  current: CustomRoomBadgesData,
+  run: {
+    victory: boolean;
+    bossCount: number;
+    affixCount: number;
+  },
+): { updated: CustomRoomBadgesData; newlyUnlocked: CustomRoomBadgeId[] } {
+  const updated: CustomRoomBadgesData = {
+    sandbox_visitor: Boolean(current.sandbox_visitor),
+    sandbox_clear: Boolean(current.sandbox_clear),
+    sandbox_four_kings: Boolean(current.sandbox_four_kings),
+    sandbox_affix_master: Boolean(current.sandbox_affix_master),
+  };
+  const checks: Record<CustomRoomBadgeId, boolean> = {
+    sandbox_visitor: true,
+    sandbox_clear: run.victory && run.bossCount >= 1,
+    sandbox_four_kings: run.victory && run.bossCount >= CUSTOM_ROOM_BOSS_ORDER.length,
+    sandbox_affix_master: run.victory && run.bossCount >= 1 && run.affixCount >= 3,
+  };
+  const newlyUnlocked: CustomRoomBadgeId[] = [];
+  for (const id of CUSTOM_ROOM_BADGE_ORDER) {
+    if (!updated[id] && checks[id]) {
+      updated[id] = true;
+      newlyUnlocked.push(id);
+    }
+  }
+  return { updated, newlyUnlocked };
+}
+
+/** 清洗好友短码备注名（去除控制字符与首尾空白，截断至上限） */
+export function sanitizeBookmarkName(raw: string, fallback = '好友挑战房'): string {
+  const cleaned = (typeof raw === 'string' ? raw : '')
+    .replace(/[\r\n\t\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const base = cleaned || fallback;
+  return Array.from(base).slice(0, MAX_BOOKMARK_NAME_LENGTH).join('');
+}
+
+/** 为指定房间配置生成默认备注名 */
+export function buildDefaultBookmarkName(cfg: CustomRoomConfig): string {
+  const themeName = ARENA_THEMES[cfg.theme]?.shortName ?? '客厅';
+  const bossTag = cfg.bosses.length > 0 ? `${cfg.bosses.length}王` : '混战';
+  return sanitizeBookmarkName(`${themeName}W${cfg.startWave}·${bossTag}`, '自定义房');
+}
+
+/** 规范化并校验本地好友短码收藏夹列表（去重同短码、过滤损坏条目、限最多 6 条） */
+export function normalizeCustomRoomBookmarks(raw: unknown): CustomRoomBookmark[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CustomRoomBookmark[] = [];
+  const seenCodes = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CustomRoomBookmark>;
+    let cfg: CustomRoomConfig | null = null;
+    if (typeof obj.code === 'string') {
+      const decoded = decodeCustomRoomCode(obj.code);
+      if (decoded.ok) {
+        cfg = decoded.config;
+      }
+    }
+    if (!cfg && obj.config && typeof obj.config === 'object') {
+      cfg = normalizeCustomRoomConfig(obj.config);
+    }
+    if (!cfg) continue;
+    const code = encodeCustomRoomCode(cfg);
+    if (seenCodes.has(code)) continue;
+    seenCodes.add(code);
+    const savedAt =
+      typeof obj.savedAt === 'number' && Number.isFinite(obj.savedAt) && obj.savedAt > 0
+        ? Math.floor(obj.savedAt)
+        : 0;
+    const id =
+      typeof obj.id === 'string' && obj.id.trim().length > 0
+        ? obj.id.trim().slice(0, 48)
+        : `bm_${code.replace(/[^0-9A-Z]/g, '')}`;
+    const name = sanitizeBookmarkName(obj.name ?? '', buildDefaultBookmarkName(cfg));
+    out.push({ id, name, code, config: cfg, savedAt });
+    if (out.length >= MAX_CUSTOM_ROOM_BOOKMARKS) break;
+  }
+  return out;
+}
+
+/** 收藏当前房间配置至好友短码收藏夹（相同短码原位改名并置顶，满 6 条时拒绝并提示） */
+export function saveCustomRoomBookmark(
+  list: readonly CustomRoomBookmark[],
+  rawName: string,
+  rawConfig: CustomRoomConfig,
+  now = Date.now(),
+  customId?: string,
+): SaveBookmarkResult {
+  const cfg = normalizeCustomRoomConfig(rawConfig);
+  const code = encodeCustomRoomCode(cfg);
+  const name = sanitizeBookmarkName(rawName, buildDefaultBookmarkName(cfg));
+  const current = normalizeCustomRoomBookmarks(list);
+  const existingIdx = current.findIndex((b) => b.code === code);
+  if (existingIdx >= 0) {
+    const updatedItem: CustomRoomBookmark = {
+      ...current[existingIdx],
+      name,
+      config: cfg,
+      savedAt: Math.max(0, Math.floor(now)),
+    };
+    const nextList = [
+      updatedItem,
+      ...current.filter((_, idx) => idx !== existingIdx),
+    ];
+    return { ok: true, status: 'updated', bookmark: updatedItem, list: nextList };
+  }
+  if (current.length >= MAX_CUSTOM_ROOM_BOOKMARKS) {
+    return {
+      ok: false,
+      list: current,
+      error: `收藏夹已满（最多 ${MAX_CUSTOM_ROOM_BOOKMARKS} 条），请先移除旧短码`,
+    };
+  }
+  const id =
+    customId && customId.trim().length > 0
+      ? customId.trim().slice(0, 48)
+      : `bm_${Math.max(0, Math.floor(now)).toString(36)}_${current.length + 1}`;
+  const created: CustomRoomBookmark = {
+    id,
+    name,
+    code,
+    config: cfg,
+    savedAt: Math.max(0, Math.floor(now)),
+  };
+  return {
+    ok: true,
+    status: 'added',
+    bookmark: created,
+    list: [created, ...current],
+  };
+}
+
+/** 原位重命名指定收藏夹条目 */
+export function renameCustomRoomBookmark(
+  list: readonly CustomRoomBookmark[],
+  bookmarkId: string,
+  rawName: string,
+): CustomRoomBookmark[] {
+  return normalizeCustomRoomBookmarks(list).map((item) =>
+    item.id === bookmarkId
+      ? {
+          ...item,
+          name: sanitizeBookmarkName(rawName, item.name),
+        }
+      : item,
+  );
+}
+
+/** 从好友短码收藏夹中移除指定条目 */
+export function removeCustomRoomBookmark(
+  list: readonly CustomRoomBookmark[],
+  bookmarkId: string,
+): CustomRoomBookmark[] {
+  return normalizeCustomRoomBookmarks(list).filter((item) => item.id !== bookmarkId);
+}
+
+/** 生成收藏卡片上的紧凑单行元信息 */
+export function formatBookmarkMeta(bm: CustomRoomBookmark): string {
+  const themeShort = ARENA_THEMES[bm.config.theme]?.shortName ?? '客厅';
+  const bossText = bm.config.bosses.length > 0 ? `${bm.config.bosses.length}王` : '纯波次';
+  const affixText = bm.config.affixes.length > 0 ? ` · ${bm.config.affixes.length}咒` : '';
+  return `${themeShort} · W${bm.config.startWave} · ${bossText}${affixText}`;
+}
+
+/** 创建未激活的自定义挑战房运行态（可保留已解锁的纯外观纪念角标） */
+export function createEmptyCustomRoomState(
+  preserveBadges?: CustomRoomBadgesData,
+): CustomRoomState {
   const cfg = createDefaultCustomRoomConfig();
   return {
     active: false,
@@ -119,6 +446,8 @@ export function createEmptyCustomRoomState(): CustomRoomState {
     shareCode: encodeCustomRoomCode(cfg),
     bossStageIndex: 0,
     totalBossStages: 0,
+    badges: preserveBadges ? normalizeCustomRoomBadges(preserveBadges) : createEmptyCustomRoomBadges(),
+    newBadges: [],
   };
 }
 

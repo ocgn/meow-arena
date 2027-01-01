@@ -231,8 +231,11 @@ import {
 import {
   buildCustomBossQueue,
   createEmptyCustomRoomState,
+  type CustomRoomBadgesData,
   type CustomRoomConfig,
   encodeCustomRoomCode,
+  evaluateCustomRoomBadges,
+  normalizeCustomRoomBadges,
   normalizeCustomRoomConfig,
 } from './custom-room';
 import {
@@ -1029,6 +1032,22 @@ function finalizeRunEnd(state: GameState, cleared: boolean, titlesBefore?: Title
   state.battleHistory = appendBattleHistory(state.battleHistory, entry);
 }
 
+/** 载入自定义挑战房纯外观纪念角标（独立持久化键，不影响常规局外档案与猫罐头） */
+export function setCustomRoomBadges(state: GameState, raw: CustomRoomBadgesData): void {
+  state.customRoom.badges = normalizeCustomRoomBadges(raw);
+}
+
+/** 结算自定义挑战房纯外观纪念角标（严格不触碰 meta / highScore / modeRecords / history / codex） */
+function awardCustomRoomBadgesOnEnd(state: GameState, victory: boolean): void {
+  const { updated, newlyUnlocked } = evaluateCustomRoomBadges(state.customRoom.badges, {
+    victory,
+    bossCount: state.customRoom.config.bosses.length,
+    affixCount: state.customRoom.config.affixes.length,
+  });
+  state.customRoom.badges = updated;
+  state.customRoom.newBadges = newlyUnlocked;
+}
+
 /** 挑战模式（极速十波 / Boss 连战 / 自定义挑战房）通关凯旋结算 */
 function finishRunVictory(state: GameState): void {
   const isCustom = state.customRoom.active;
@@ -1106,6 +1125,9 @@ function finishRunVictory(state: GameState): void {
         endReport.haruSharePct <= 60,
     });
     startSkit(state.skit, victoryScript);
+  } else {
+    // 自定义挑战房仅记录纯外观纪念角标，绝对不污染常规成就、猫罐头与排行榜
+    awardCustomRoomBadgesOnEnd(state, true);
   }
 }
 
@@ -1144,7 +1166,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   const isDaily = mode === 'daily';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
-  state.customRoom = createEmptyCustomRoomState();
+  state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
   if (!isCoop) {
     state.selectedStartCat = chosen;
   }
@@ -1348,7 +1370,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.themeTransitionTimer = 0;
   state.phase = 'playing';
   state.activeAffixes = [];
-  state.customRoom = createEmptyCustomRoomState();
+  state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
   state.victory = false;
   state.runDuration = 0;
   state.pendingUpgradePicks = 0;
@@ -1776,6 +1798,8 @@ export function startCustomRoom(
     shareCode,
     bossStageIndex: 0,
     totalBossStages: config.bosses.length,
+    badges: normalizeCustomRoomBadges(state.customRoom.badges),
+    newBadges: [],
   };
   state.mode = 'endless';
   state.activeAffixes = [...config.affixes];
@@ -1913,7 +1937,7 @@ export function returnToTitle(state: GameState): void {
   state.phase = 'title';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
-  state.customRoom = createEmptyCustomRoomState();
+  state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
   state.liveDps = createEmptyLiveDpsState();
   skipSkitState(state.skit);
   state.activeAffixes = [];
@@ -4960,6 +4984,9 @@ function damagePlayer(
       }
       updateChallengeRecordOnEnd(state, false);
       finalizeRunEnd(state, false);
+    } else {
+      // 自定义挑战房仅记录纯外观纪念角标（如「沙盒初探」），绝不污染常规存档
+      awardCustomRoomBadgesOnEnd(state, false);
     }
   }
 }

@@ -1,14 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCustomBossQueue,
+  buildDefaultBookmarkName,
+  countUnlockedCustomRoomBadges,
   createDefaultCustomRoomConfig,
+  createEmptyCustomRoomBadges,
   CUSTOM_ROOM_PRESETS,
   type CustomRoomConfig,
   cycleCustomRoomUpgrade,
   decodeCustomRoomCode,
   encodeCustomRoomCode,
+  evaluateCustomRoomBadges,
+  formatBookmarkMeta,
   formatCustomRoomSummary,
+  getCustomRoomBadgesSignature,
+  getHighestCustomRoomBadge,
+  MAX_BOOKMARK_NAME_LENGTH,
+  MAX_CUSTOM_ROOM_BOOKMARKS,
+  normalizeCustomRoomBadges,
+  normalizeCustomRoomBookmarks,
   normalizeCustomRoomConfig,
+  removeCustomRoomBookmark,
+  renameCustomRoomBookmark,
+  sanitizeBookmarkName,
+  saveCustomRoomBookmark,
   toggleCustomRoomAffix,
   toggleCustomRoomBoss,
 } from '../src/game/custom-room';
@@ -313,5 +328,102 @@ describe('自定义挑战房模拟引擎与严格零存档污染', () => {
     expect(state.newAchievements).toEqual([]);
     expect(state.newToyboxUnlocks).toEqual([]);
     expect(state.runCansEarned).toBe(0);
+    // 仅记录纯外观纪念角标（沙盒初探 + 自定破局），与常规成就/罐头完全隔离
+    expect(state.customRoom.badges.sandbox_visitor).toBe(true);
+    expect(state.customRoom.badges.sandbox_clear).toBe(true);
+    expect(state.customRoom.badges.sandbox_four_kings).toBe(false);
+    expect(state.customRoom.badges.sandbox_affix_master).toBe(false);
+    expect(state.customRoom.newBadges).toEqual(['sandbox_visitor', 'sandbox_clear']);
+
+    // 返回标题或重开常规局后仍保留已获纯外观纪念角标
+    returnToTitle(state);
+    expect(state.customRoom.badges.sandbox_visitor).toBe(true);
+    expect(state.customRoom.badges.sandbox_clear).toBe(true);
+    expect(state.customRoom.newBadges).toEqual([]);
+  });
+});
+
+describe('好友短码收藏夹与纯外观纪念角标', () => {
+  it('支持最多 6 条收藏、重码原位更新置顶、内联重命名、删除与损坏条目清洗', () => {
+    expect(sanitizeBookmarkName('  猫王\n考场\t12345678901234567890  ')).toHaveLength(
+      MAX_BOOKMARK_NAME_LENGTH,
+    );
+    expect(sanitizeBookmarkName('   ', '默认名')).toBe('默认名');
+
+    let list = normalizeCustomRoomBookmarks([
+      null,
+      { name: '无效', code: 'BAD-CODE' },
+      { name: '预设1', code: encodeCustomRoomCode(CUSTOM_ROOM_PRESETS[0].config), savedAt: 10 },
+    ]);
+    expect(list).toHaveLength(1);
+    expect(formatBookmarkMeta(list[0])).toContain('客厅');
+
+    // 连续存入 6 条不同短码
+    for (let i = 1; i <= MAX_CUSTOM_ROOM_BOOKMARKS; i++) {
+      const cfg = normalizeCustomRoomConfig({
+        startWave: i * 3,
+        theme: i % 2 === 0 ? 'cafe' : 'greenhouse',
+        bosses: i === 1 ? [] : ['boss_robovac'],
+        affixes: [],
+        upgrades: {},
+        fullEnergy: true,
+      });
+      const res = saveCustomRoomBookmark(list, `好友房${i}`, cfg, 100 + i, `bm_${i}`);
+      if (i === 6) {
+        // 第 1 条预设 + 5 条新房 = 6 条满额，第 7 条应拒绝并提示
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.error).toContain('最多 6 条');
+        }
+      } else {
+        expect(res.ok).toBe(true);
+        if (res.ok) list = res.list;
+      }
+    }
+    expect(list).toHaveLength(MAX_CUSTOM_ROOM_BOOKMARKS);
+
+    // 对已存在短码再次收藏应原位更新备注名并置顶，不占新槽位
+    const dupCfg = CUSTOM_ROOM_PRESETS[0].config;
+    const dupRes = saveCustomRoomBookmark(list, '置顶重命名', dupCfg, 999);
+    expect(dupRes.ok).toBe(true);
+    if (dupRes.ok) {
+      expect(dupRes.status).toBe('updated');
+      expect(dupRes.list).toHaveLength(MAX_CUSTOM_ROOM_BOOKMARKS);
+      expect(dupRes.list[0].name).toBe('置顶重命名');
+      list = dupRes.list;
+    }
+
+    // 重命名与删除
+    const targetId = list[1].id;
+    list = renameCustomRoomBookmark(list, targetId, '阿猫四王练手');
+    expect(list.find((b) => b.id === targetId)?.name).toBe('阿猫四王练手');
+    list = removeCustomRoomBookmark(list, targetId);
+    expect(list).toHaveLength(MAX_CUSTOM_ROOM_BOOKMARKS - 1);
+    expect(buildDefaultBookmarkName(CUSTOM_ROOM_PRESETS[1].config)).toContain('咖啡');
+  });
+
+  it('外观纪念角标评估幂等、最高优先级选择准确且与常规存档隔离', () => {
+    const empty = createEmptyCustomRoomBadges();
+    expect(countUnlockedCustomRoomBadges(empty)).toBe(0);
+    expect(getHighestCustomRoomBadge(empty)).toBeNull();
+    expect(getCustomRoomBadgesSignature(empty)).toBe('0000');
+
+    // 失败演练仅解锁「沙盒初探」
+    const r1 = evaluateCustomRoomBadges(empty, { victory: false, bossCount: 4, affixCount: 3 });
+    expect(r1.newlyUnlocked).toEqual(['sandbox_visitor']);
+    expect(getHighestCustomRoomBadge(r1.updated)).toBe('sandbox_visitor');
+
+    // 四王三词缀全开凯旋一次性解锁剩余 3 枚，最高优先级为「四王制霸」
+    const r2 = evaluateCustomRoomBadges(r1.updated, { victory: true, bossCount: 4, affixCount: 3 });
+    expect(r2.newlyUnlocked).toEqual(['sandbox_clear', 'sandbox_four_kings', 'sandbox_affix_master']);
+    expect(countUnlockedCustomRoomBadges(r2.updated)).toBe(4);
+    expect(getHighestCustomRoomBadge(r2.updated)).toBe('sandbox_four_kings');
+    expect(getCustomRoomBadgesSignature(r2.updated)).toBe('1111');
+
+    // 再次通关幂等不重复提示
+    const r3 = evaluateCustomRoomBadges(r2.updated, { victory: true, bossCount: 4, affixCount: 3 });
+    expect(r3.newlyUnlocked).toEqual([]);
+    expect(normalizeCustomRoomBadges({ sandbox_clear: 1, bad: true }).sandbox_clear).toBe(true);
+    expect(normalizeCustomRoomBadges(null).sandbox_visitor).toBe(false);
   });
 });

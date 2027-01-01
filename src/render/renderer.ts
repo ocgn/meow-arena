@@ -430,7 +430,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.37',
+      versionLabel: 'v0.38',
     });
   }
 
@@ -441,7 +441,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.37',
+      versionLabel: 'v0.38',
     });
   }
 
@@ -451,7 +451,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.37',
+      versionLabel: 'v0.38',
     });
   }
 
