@@ -279,7 +279,9 @@ export class RetroAudio {
 
     const drumHit = def.drum[step];
     if (drumHit) {
-      this.scheduleDrum(drumHit, time, def.id === 'boss' ? 1.12 : 1);
+      // 雨夜咖啡角使用柔和轻爵士刷鼓力度，Boss 战则增强鼓组冲击力
+      const energy = def.id === 'boss' ? 1.12 : def.id === 'cafe' ? 0.62 : 1;
+      this.scheduleDrum(drumHit, time, energy);
     }
   }
 
@@ -726,6 +728,13 @@ export class RetroAudio {
         this.tone('sine', 1174, 1760, 0.14, 0.06 * g, 0.03);
         this.tone('sine', 1480, 2217, 0.16, 0.05 * g, 0.08);
         this.tone('triangle', 260, 110, 0.11, 0.055 * g, 0.01);
+        break;
+      case 'mug_shatter':
+        // 雨夜咖啡角陶瓷马克杯碎裂：脆亮杯壁瓷鸣 + 温暖拿铁提神上扬双音
+        this.tone('triangle', 1920, 1080, 0.07, 0.07 * g);
+        this.tone('square', 1320, 880, 0.05, 0.035 * g, 0.015);
+        this.tone('sine', 587, 880, 0.11, 0.055 * g, 0.04);
+        this.tone('sine', 880, 1174, 0.15, 0.05 * g, 0.09);
         break;
       case 'command_switch':
         // AI 伙伴战术指令切换：清脆利落的芯片风指挥哨双音

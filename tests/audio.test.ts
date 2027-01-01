@@ -68,17 +68,26 @@ describe('音频偏好与独立音量控制', () => {
 });
 
 describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
-  it('MIDI 音高换算精确且全部六首曲目结构完整无非法音符', () => {
+  it('MIDI 音高换算精确且全部七首曲目结构完整无非法音符', () => {
     expect(midiToFreq(69)).toBeCloseTo(440, 4);
     expect(midiToFreq(60)).toBeCloseTo(261.6256, 3);
     expect(midiToFreq(81)).toBeCloseTo(880, 4);
 
-    expect(BGM_TRACK_ORDER).toEqual(['title', 'living', 'balcony', 'study', 'greenhouse', 'boss']);
+    expect(BGM_TRACK_ORDER).toEqual([
+      'title',
+      'living',
+      'balcony',
+      'study',
+      'greenhouse',
+      'cafe',
+      'boss',
+    ]);
     for (const id of BGM_TRACK_ORDER) {
       const def = BGM_TRACKS[id];
       expect(def.id).toBe(id);
       expect(def.title.length).toBeGreaterThan(0);
-      expect(def.bpm).toBeGreaterThanOrEqual(100);
+      // 雨夜拿铁为 96 BPM 舒缓 Lo-fi 芯片风，下限调整为 90
+      expect(def.bpm).toBeGreaterThanOrEqual(90);
       expect(def.bpm).toBeLessThanOrEqual(170);
       expect(def.steps).toBe(BGM_STEP_COUNT);
       expect(def.lead.length).toBe(BGM_STEP_COUNT);
@@ -117,6 +126,10 @@ describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
     expect(resolveBgmTrack(state).track).toBe('study');
     state.arenaTheme = 'greenhouse';
     expect(resolveBgmTrack(state).track).toBe('greenhouse');
+    state.arenaTheme = 'cafe';
+    const cafeDir = resolveBgmTrack(state);
+    expect(cafeDir.track).toBe('cafe');
+    expect(cafeDir.filterCutoff).toBe(3400);
 
     // 子弹时间触发减速与柔和闷音滤波
     state.bulletTimeTimer = 0.8;

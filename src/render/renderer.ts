@@ -113,6 +113,29 @@ const GREENHOUSE_PETAL_SEEDS = Array.from({ length: 16 }, (_, i) => ({
   tint: i % 4,
 }));
 
+/** 雨夜窗台咖啡角：玻璃斜雨丝、慢速滑落水珠与室内暖灯微尘种子 */
+const CAFE_RAIN_SEEDS = Array.from({ length: 24 }, (_, i) => ({
+  u: (i * 29 + (i % 5) * 11) % 120,
+  v: (i * 17) % 33,
+  speed: 34 + (i % 4) * 14,
+  len: 4 + (i % 3) * 2,
+  bright: i % 3 === 0,
+}));
+
+const CAFE_DROPLET_SEEDS = Array.from({ length: 8 }, (_, i) => ({
+  winIdx: i % 3,
+  xOff: 12 + ((i * 27 + 9) % 94),
+  speed: 2.8 + (i % 3) * 1.1,
+  phase: i * 3.7,
+}));
+
+const CAFE_DUST_SEEDS = Array.from({ length: 12 }, (_, i) => ({
+  baseX: 44 + ((i * 37) % 392),
+  baseY: 74 + ((i * 29) % 136),
+  phase: i * 1.27,
+  warm: i % 3 !== 0,
+}));
+
 /** Y-sort 可渲染条目 */
 interface DrawableEntry {
   sortY: number;
@@ -275,6 +298,7 @@ export class GameRenderer {
       balcony: buildArenaBackground('balcony'),
       study: buildArenaBackground('study'),
       greenhouse: buildArenaBackground('greenhouse'),
+      cafe: buildArenaBackground('cafe'),
     };
 
     // 复用离屏闪白着色画布（适配最大 64×64 Boss 精灵）
@@ -405,7 +429,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.34',
+      versionLabel: 'v0.35',
     });
   }
 
@@ -416,7 +440,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.34',
+      versionLabel: 'v0.35',
     });
   }
 
@@ -426,7 +450,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.34',
+      versionLabel: 'v0.35',
     });
   }
 
@@ -458,7 +482,7 @@ export class GameRenderer {
     // 1. 预烘焙多主题竞技场背景
     ctx.drawImage(this.bgs[state.arenaTheme], 0, 0);
 
-    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾、温室天窗云影/垂吊蕨篮/小蝴蝶）
+    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾、温室天窗云影/垂吊蕨篮/小蝴蝶、咖啡角雨滴玻璃/暖黄吊灯/窗台热气）
     if (state.arenaTheme === 'living') {
       this.drawWindowClouds(state.time);
       this.drawWallClock(state.time);
@@ -466,6 +490,8 @@ export class GameRenderer {
       this.drawBalconySkyAndLights(state.time);
     } else if (state.arenaTheme === 'greenhouse') {
       this.drawGreenhouseSkylight(state.time);
+    } else if (state.arenaTheme === 'cafe') {
+      this.drawCafeWindowsAndLights(state.time);
     } else {
       this.drawStudyWindowAndLamp(state.time);
     }
@@ -1117,13 +1143,15 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 9.5 分主题飘浮微尘/萤火虫/星屑/落瓣氛围粒子
+    // 9.5 分主题飘浮微尘/萤火虫/星屑/落瓣/咖啡暖灯浮尘氛围粒子
     if (state.arenaTheme === 'living') {
       this.drawSunDust(state.time);
     } else if (state.arenaTheme === 'balcony') {
       this.drawBalconyFireflies(state.time);
     } else if (state.arenaTheme === 'greenhouse') {
       this.drawGreenhousePetals(state.time);
+    } else if (state.arenaTheme === 'cafe') {
+      this.drawCafeAmbience(state.time);
     } else {
       this.drawStudyStarDust(state.time);
     }
@@ -1637,6 +1665,138 @@ export class GameRenderer {
     }
   }
 
+  /** 绘制雨夜咖啡角三扇玻璃橱窗斜掠雨滴、滑落水珠、暖黄吊灯呼吸光晕与窗台热杯白雾 */
+  private drawCafeWindowsAndLights(time: number): void {
+    const ctx = this.ctx;
+    const windows = [
+      { x: 32, w: 118 },
+      { x: 180, w: 120 },
+      { x: 330, w: 118 },
+    ];
+    const rainRate = this.accessibility.reduceFlash ? 0.55 : 1;
+
+    for (let wi = 0; wi < windows.length; wi++) {
+      const win = windows[wi];
+      const wy = 9;
+      const wh = 33;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(win.x, wy, win.w, wh);
+      ctx.clip();
+
+      // 斜掠玻璃的两层像素雨丝（每扇窗错位种子避免重复机械感）
+      for (let ri = 0; ri < CAFE_RAIN_SEEDS.length; ri++) {
+        const seed = CAFE_RAIN_SEEDS[ri];
+        const t = time * seed.speed * rainRate + wi * 13.7 + seed.v * 1.3;
+        const ry = wy - 6 + (t % (wh + 12));
+        const rx = win.x + (((seed.u - t * 0.42) % (win.w + 16)) + (win.w + 16)) % (win.w + 16) - 8;
+        ctx.fillStyle = seed.bright ? 'rgba(200, 228, 255, 0.58)' : 'rgba(130, 172, 218, 0.36)';
+        const steps = seed.len;
+        for (let s = 0; s < steps; s++) {
+          ctx.fillRect(Math.round(rx - s * 0.45), Math.round(ry + s), 1, 1);
+        }
+      }
+
+      // 慢速沿玻璃滑落的凝结水珠与拖尾水痕
+      for (const drop of CAFE_DROPLET_SEEDS) {
+        if (drop.winIdx !== wi) continue;
+        const dy = wy + 1 + ((time * drop.speed * rainRate + drop.phase * 5) % (wh - 4));
+        const dx = win.x + Math.min(win.w - 6, drop.xOff) + Math.round(Math.sin(time * 0.8 + drop.phase) * 0.6);
+        ctx.fillStyle = 'rgba(164, 206, 242, 0.32)';
+        ctx.fillRect(dx, Math.max(wy, Math.round(dy - 5)), 1, 5);
+        ctx.fillStyle = 'rgba(226, 244, 255, 0.72)';
+        ctx.fillRect(dx, Math.round(dy), 2, 2);
+      }
+
+      // 远处微弱霓虹/暖黄街灯散景轻微呼吸
+      if (!this.accessibility.reduceFlash) {
+        const bokehPulse = 0.25 + (Math.sin(time * 2.1 + wi * 2.3) * 0.5 + 0.5) * 0.25;
+        ctx.fillStyle = `rgba(255, 206, 128, ${bokehPulse.toFixed(2)})`;
+        ctx.fillRect(win.x + 22 + wi * 14, wy + 22, 3, 2);
+        ctx.fillStyle = `rgba(242, 152, 128, ${(bokehPulse * 0.85).toFixed(2)})`;
+        ctx.fillRect(win.x + win.w - 28, wy + 20, 2, 2);
+      }
+
+      ctx.restore();
+
+      // 覆盖深黑铁艺细窗棂（雨滴在玻璃后方、窗棂在前方，景深立现）
+      ctx.fillStyle = '#2B1D16';
+      ctx.fillRect(win.x + Math.floor(win.w / 2) - 1, wy, 2, wh);
+      ctx.fillRect(win.x, wy + 16, win.w, 1);
+    }
+
+    // 窗台两只小热咖啡杯袅袅升腾的柔和白雾（左窗 x=123，中窗 x=277）
+    for (const cx of [123, 277]) {
+      for (let i = 0; i < 3; i++) {
+        const cycle = (time * 0.65 + i * 0.33 + cx * 0.01) % 1;
+        const sx = cx + Math.round(Math.sin(cycle * Math.PI * 2 + cx) * 1.3);
+        const sy = 36 - Math.round(cycle * 9);
+        const alpha = Math.sin(cycle * Math.PI) * 0.56;
+        ctx.fillStyle = `rgba(255, 245, 228, ${alpha.toFixed(2)})`;
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    }
+
+    // 三盏复古黄铜吊灯的暖黄咖啡灯晕呼吸光效（减少闪烁模式保持稳暖常亮）
+    const lampFlicker = this.accessibility.reduceFlash
+      ? 1
+      : 0.92 + Math.sin(time * 2.4) * 0.05 + Math.sin(time * 5.7) * 0.03;
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const lx = [91, 240, 389][i];
+      const pulse = this.accessibility.reduceFlash
+        ? 1
+        : lampFlicker + Math.sin(time * 1.8 + i * 1.7) * 0.04;
+      const r = 46;
+      const g = ctx.createRadialGradient(lx, 19, 2, lx, 22, r);
+      g.addColorStop(0, `rgba(255, 226, 152, ${(0.38 * pulse).toFixed(2)})`);
+      g.addColorStop(0.5, `rgba(255, 190, 102, ${(0.16 * pulse).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(255, 175, 85, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(lx - r, 4, r * 2, 62);
+
+      // 投落到北侧木地板的柔和暖琥珀咖啡光池（战斗中可见，绝不遮挡角色与预警）
+      const floorPool = ctx.createRadialGradient(lx, 64, 4, lx, 86, 62);
+      floorPool.addColorStop(0, `rgba(255, 212, 134, ${(0.17 * pulse).toFixed(2)})`);
+      floorPool.addColorStop(0.55, `rgba(255, 184, 98, ${(0.08 * pulse).toFixed(2)})`);
+      floorPool.addColorStop(1, 'rgba(255, 168, 80, 0)');
+      ctx.fillStyle = floorPool;
+      ctx.fillRect(Math.max(20, lx - 64), 64, 128, 76);
+
+      ctx.fillStyle = '#FFF5D6';
+      ctx.fillRect(lx - 2, 17, 4, 2);
+    }
+
+    // 窗外雨滴滑落折射到北缘木地板上的极淡动态水纹光斑
+    if (!this.accessibility.reduceFlash) {
+      ctx.fillStyle = 'rgba(176, 218, 255, 0.09)';
+      for (let wi = 0; wi < windows.length; wi++) {
+        const win = windows[wi];
+        for (let k = 0; k < 2; k++) {
+          const shift = Math.round(((time * 9 + wi * 37 + k * 53) % (win.w - 18)));
+          const fy = 72 + ((wi + k) % 3) * 10;
+          ctx.fillRect(win.x + 8 + shift, fy, 10, 2);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /** 绘制雨夜咖啡角室内暖灯浮尘与窗边极微冷青雨光 */
+  private drawCafeAmbience(time: number): void {
+    const ctx = this.ctx;
+    for (const seed of CAFE_DUST_SEEDS) {
+      const x = Math.round(seed.baseX + Math.sin(time * 0.7 + seed.phase) * 7);
+      const y = Math.round(seed.baseY + Math.cos(time * 0.55 + seed.phase * 1.4) * 5);
+      const alpha = 0.22 + (Math.sin(time * 1.6 + seed.phase) * 0.5 + 0.5) * 0.34;
+      ctx.fillStyle = seed.warm
+        ? `rgba(255, 224, 162, ${alpha.toFixed(2)})`
+        : `rgba(182, 214, 246, ${(alpha * 0.85).toFixed(2)})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+
   /** 绘制可互动滚动小绿毛线球 */
   private drawDecorBall(state: GameState): void {
     const ctx = this.ctx;
@@ -1864,7 +2024,8 @@ export class GameRenderer {
       obs.kind === 'box' ||
       obs.kind === 'bookStack' ||
       obs.kind === 'planter' ||
-      obs.kind === 'greenhousePot'
+      obs.kind === 'greenhousePot' ||
+      obs.kind === 'cafeMug'
     ) {
       const damaged = obs.hp <= obs.maxHp * 0.55;
       const r =
@@ -1880,9 +2041,13 @@ export class GameRenderer {
               ? damaged
                 ? PROP_RECTS.greenhousePotDamaged
                 : PROP_RECTS.greenhousePotIntact
-              : damaged
-                ? PROP_RECTS.boxDamaged
-                : PROP_RECTS.boxIntact;
+              : obs.kind === 'cafeMug'
+                ? damaged
+                  ? PROP_RECTS.cafeMugDamaged
+                  : PROP_RECTS.cafeMugIntact
+                : damaged
+                  ? PROP_RECTS.boxDamaged
+                  : PROP_RECTS.boxIntact;
       // 推撞摇晃偏移（整数像素对齐保持清晰）
       let wobbleX = 0;
       if (obs.wobbleTimer && obs.wobbleTimer > 0) {

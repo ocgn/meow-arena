@@ -157,7 +157,7 @@ export function getDailyChallengeConfig(dateKey: string): DailyChallengeConfig {
   const seed = computeDailySeed(safeKey);
   const ordinal = Math.abs(getDateOrdinal(safeKey));
 
-  // 预设场景严格按天轮换，保证相邻四天分别覆盖客厅、阳台、书房、温室
+  // 预设场景严格按天轮换，保证相邻五天分别覆盖客厅、阳台、书房、温室、咖啡角
   const startTheme: ArenaThemeId = ARENA_THEME_ORDER[ordinal % ARENA_THEME_ORDER.length];
 
   // 词条偏置结合 ordinal 与 seed 混合，既均匀轮换又保留惊喜

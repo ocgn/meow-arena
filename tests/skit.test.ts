@@ -56,6 +56,7 @@ describe('双猫像素对话气泡小剧场（v0.33）', () => {
     expect(selectIntroSkitScript('endless', 'balcony', false, 'haru').id).toBe('intro_balcony');
     expect(selectIntroSkitScript('endless', 'study', false, 'haru').id).toBe('intro_study');
     expect(selectIntroSkitScript('endless', 'greenhouse', false, 'haru').id).toBe('intro_greenhouse');
+    expect(selectIntroSkitScript('endless', 'cafe', false, 'haru').id).toBe('intro_cafe');
     expect(selectIntroSkitScript('boss_rush', 'living', false, 'haru').id).toBe('intro_boss_rush');
     expect(selectIntroSkitScript('endless', 'living', true, 'haru').id).toBe('intro_coop');
 

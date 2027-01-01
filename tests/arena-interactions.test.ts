@@ -26,8 +26,8 @@ function advance(state: ReturnType<typeof createGameState>, seconds: number): vo
   }
 }
 
-describe('四套竞技场可破坏与动态环境互动', () => {
-  it('四套主题槽位映射正确：客厅全纸箱、阳台含陶花盆、书房含小书堆、温室含青釉盆栽', () => {
+describe('五套竞技场可破坏与动态环境互动', () => {
+  it('五套主题槽位映射正确：客厅全纸箱、阳台含陶花盆、书房含小书堆、温室含青釉盆栽、咖啡角含陶瓷马克杯', () => {
     expect(BOX_SLOTS.map((_, i) => getSlotObstacleKind('living', i))).toEqual([
       'box',
       'box',
@@ -51,6 +51,12 @@ describe('四套竞技场可破坏与动态环境互动', () => {
       'box',
       'greenhousePot',
       'greenhousePot',
+    ]);
+    expect(BOX_SLOTS.map((_, i) => getSlotObstacleKind('cafe', i))).toEqual([
+      'box',
+      'box',
+      'cafeMug',
+      'cafeMug',
     ]);
 
     let id = 1;
@@ -255,6 +261,60 @@ describe('四套竞技场可破坏与动态环境互动', () => {
     expect(state.obstacles.some((o) => o.id === pot.id)).toBe(false);
     expect(state.audioEvents.some((e) => e.type === 'pot_shatter')).toBe(true);
     expect(haruVital.hp).toBeGreaterThanOrEqual(haruVital.maxHp - 14);
+    expect(state.meta.stats.totalBoxesBroken).toBe(1);
+    const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
+    expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);
+  });
+
+  it('雨夜咖啡陶瓷马克杯跑动轻蹭仅晃动冒热气，闪避击碎触发 mug_shatter、回能提神与补给掉落', () => {
+    const state = createGameState(undefined, 707);
+    selectStartTheme(state, 'cafe');
+    startNewGame(state, 'chuyi');
+    state.pendingSpawns = [];
+    state.waveState = 'fighting';
+
+    const mug = state.obstacles.find((o) => o.kind === 'cafeMug')!;
+    const startHp = mug.hp;
+    // 跑动轻蹭：仅轻晃并冒出 steam_puff 热气粒子，不扣耐久
+    state.player.x = mug.x - 20;
+    state.player.y = mug.y;
+    state.player.vx = 110;
+    state.player.vy = 0;
+    state.particles = [];
+    const input = createEmptyInput();
+    input.moveX = 1;
+    tickGame(state, input, 1 / 60);
+    expect(mug.hp).toBe(startHp);
+    expect(mug.wobbleTimer ?? 0).toBeGreaterThan(0);
+    expect(state.particles.some((pt) => pt.kind === 'steam_puff')).toBe(true);
+
+    // 压低当前猫能量以验证拿铁提神 +20 能量与猫薄荷加速
+    const chuyiVital = state.player.roster.chuyi;
+    chuyiVital.energy = 10;
+    state.player.catnipTimer = 0;
+
+    // 连续两次闪避撞碎 26 HP 陶瓷马克杯
+    mug.pushCooldown = 0;
+    state.player.x = mug.x - 20;
+    state.player.y = mug.y;
+    state.player.dodgeTimer = 0.2;
+    state.player.dodgeDirX = 1;
+    state.player.dodgeDirY = 0;
+    tickGame(state, input, 1 / 60);
+    expect(mug.hp).toBe(8);
+
+    mug.pushCooldown = 0;
+    state.audioEvents = [];
+    state.pickups = [];
+    state.player.x = mug.x - 20;
+    state.player.y = mug.y;
+    state.player.dodgeTimer = 0.2;
+    tickGame(state, input, 1 / 60);
+
+    expect(state.obstacles.some((o) => o.id === mug.id)).toBe(false);
+    expect(state.audioEvents.some((e) => e.type === 'mug_shatter')).toBe(true);
+    expect(chuyiVital.energy).toBeGreaterThanOrEqual(30);
+    expect(state.player.catnipTimer).toBeGreaterThanOrEqual(1.9);
     expect(state.meta.stats.totalBoxesBroken).toBe(1);
     const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
     expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);

@@ -21,8 +21,8 @@ export type CatId = 'haru' | 'chuyi';
 /** 游戏宏观状态 */
 export type GamePhase = 'title' | 'playing' | 'upgrade' | 'paused' | 'gameover';
 
-/** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室） */
-export type ArenaThemeId = 'living' | 'balcony' | 'study' | 'greenhouse';
+/** 竞技场场景主题标识（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室 → 雨夜咖啡） */
+export type ArenaThemeId = 'living' | 'balcony' | 'study' | 'greenhouse' | 'cafe';
 
 /** 游戏挑战模式标识（无尽守护 / 极速十波 / Boss 连战 / 每日挑战） */
 export type GameMode = 'endless' | 'sprint10' | 'boss_rush' | 'daily';
@@ -335,8 +335,14 @@ export interface BossStrikeTarget {
 /** 掉落道具类型 */
 export type PickupKind = 'fish' | 'catnip' | 'can';
 
-/** 静态或可破坏场景道具类型（纸箱 / 猫爬架 / 书房可推倒小书堆 / 阳台可碎陶花盆 / 温室青釉山茶花盆栽） */
-export type ObstacleKind = 'box' | 'catTower' | 'bookStack' | 'planter' | 'greenhousePot';
+/** 静态或可破坏场景道具类型（纸箱 / 猫爬架 / 书房可推倒小书堆 / 阳台可碎陶花盆 / 温室青釉山茶花盆栽 / 咖啡角可碎陶瓷马克杯） */
+export type ObstacleKind =
+  | 'box'
+  | 'catTower'
+  | 'bookStack'
+  | 'planter'
+  | 'greenhousePot'
+  | 'cafeMug';
 
 /** 招式训练道场木桩类型（静止稻草猫耳桩 / 定时发射预警软球演武桩） */
 export type TrainingDummyKind = 'straw' | 'sparring';
@@ -734,6 +740,7 @@ export type ParticleKind =
   | 'lucky_star'
   | 'paper_leaf'
   | 'petal'
+  | 'steam_puff'
   | 'tandem_burst';
 
 export interface Particle {
@@ -832,6 +839,7 @@ export type AudioEventType =
   | 'book_topple'
   | 'planter_break'
   | 'pot_shatter'
+  | 'mug_shatter'
   | 'command_switch'
   | 'tandem_strike'
   | 'event_airdrop'

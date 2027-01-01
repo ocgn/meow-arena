@@ -41,7 +41,7 @@ function advance(state: GameState, seconds: number): void {
 }
 
 describe('每日随机种子挑战与战报卡片导出元数据', () => {
-  it('按北京时间 UTC+8 精准切日，相邻四天场景轮换互不重复', () => {
+  it('按北京时间 UTC+8 精准切日，相邻五天场景轮换互不重复', () => {
     const utcBeforeMidnight = Date.UTC(2027, 0, 1, 15, 59, 0); // 北京时间 2027-01-01 23:59
     const utcAfterMidnight = Date.UTC(2027, 0, 1, 16, 0, 0); // 北京时间 2027-01-02 00:00
     expect(getBeijingDateKey(utcBeforeMidnight)).toBe('2027-01-01');
@@ -51,7 +51,10 @@ describe('每日随机种子挑战与战报卡片导出元数据', () => {
     const c2 = getDailyChallengeConfig('2027-01-02');
     const c3 = getDailyChallengeConfig('2027-01-03');
     const c4 = getDailyChallengeConfig('2027-01-04');
-    expect(new Set([c1.startTheme, c2.startTheme, c3.startTheme, c4.startTheme]).size).toBe(4);
+    const c5 = getDailyChallengeConfig('2027-01-05');
+    expect(
+      new Set([c1.startTheme, c2.startTheme, c3.startTheme, c4.startTheme, c5.startTheme]).size,
+    ).toBe(5);
 
     // 同日种子严格确定，跨日种子互不相同且均为正整数
     expect(computeDailySeed('2027-01-01')).toBe(c1.seed);

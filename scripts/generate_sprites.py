@@ -3100,7 +3100,7 @@ def build_boss_nighthawk_icon() -> Image.Image:
 
 def build_props_sheet() -> Image.Image:
     """
-    场景道具精灵表 352×48：
+    场景道具精灵表 416×48：
     - (0, 16, 32, 32)：完整纸箱
     - (32, 16, 32, 32)：破损纸箱
     - (64, 0, 40, 48)：猫爬架
@@ -3112,8 +3112,10 @@ def build_props_sheet() -> Image.Image:
     - (256, 16, 32, 32)：暮光阳台裂纹破损小陶花盆
     - (288, 16, 32, 32)：暖阳温室完整青釉山茶花盆栽
     - (320, 16, 32, 32)：暖阳温室裂纹破损青釉山茶花盆栽
+    - (352, 16, 32, 32)：雨夜咖啡角完整陶瓷马克杯（拉花拿铁 + 暖白热气）
+    - (384, 16, 32, 32)：雨夜咖啡角裂纹破损陶瓷马克杯（豁口 + 洒出咖啡渍与碎瓷片）
     """
-    sheet = Image.new("RGBA", (352, 48), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (416, 48), (0, 0, 0, 0))
     outline = hex_rgba("#302016")
 
     def draw_box(damaged: bool) -> Image.Image:
@@ -3481,6 +3483,147 @@ def build_props_sheet() -> Image.Image:
         cv.apply_outline(hex_rgba("#1E2C30"))
         return cv.img
 
+    def draw_cafe_mug(damaged: bool) -> Image.Image:
+        """绘制雨夜咖啡角手工陶瓷马克杯（奶油白釉面 + 焦糖腰带咖啡豆徽 + 拿铁拉花 + C型厚耳柄 + 无描边柔雾热气）。"""
+        cv = PixelCanvas(32, 32)
+        mug_hi = hex_rgba("#FFFBF2")
+        mug_lt = hex_rgba("#F2E6D2")
+        mug_md = hex_rgba("#DAC6A9")
+        mug_dk = hex_rgba("#B4997A")
+        mug_sh = hex_rgba("#8A7058")
+        band_hi = hex_rgba("#D98C52")
+        band_md = hex_rgba("#AE6334")
+        band_dk = hex_rgba("#7A3E1E")
+        coffee_dk = hex_rgba("#4A2B1D")
+        coffee_md = hex_rgba("#6E4027")
+        foam = hex_rgba("#FBF1E0")
+        steam_hi = hex_rgba("#FFF8EC", 215)
+        steam_md = hex_rgba("#EADBC8", 160)
+        steam_soft = hex_rgba("#DECBB4", 105)
+        crack = hex_rgba("#241712")
+
+        # 右侧 C 形厚陶瓷耳柄（置于杯身后绘制，外扩 1px 留出真正的镂空透明握孔）
+        handle_pts = [
+            (22, 14, 4, 2),
+            (25, 16, 2, 6),
+            (22, 22, 4, 2),
+        ]
+        for hx, hy, hw, hh in handle_pts:
+            cv.fill_rect(hx, hy, hw, hh, mug_md)
+        cv.fill_rect(22, 14, 4, 1, mug_hi)
+        cv.fill_rect(26, 16, 1, 6, mug_dk)
+        cv.fill_rect(22, 23, 4, 1, mug_sh)
+        for hy in range(16, 22):
+            for hx in range(22, 25):
+                cv.clear_px(hx, hy)
+
+        # 马克杯圆筒主体（y=12..28，底部微收呈手工厚底陶瓷杯型）
+        for y in range(12, 29):
+            inset = 0 if y < 25 else (1 if y < 27 else 2)
+            x0 = 6 + inset
+            x1 = 22 - inset
+            for x in range(x0, x1):
+                rel = (x - x0) / max(1, x1 - x0 - 1)
+                if 18 <= y <= 23:
+                    if rel < 0.28:
+                        col = band_hi
+                    elif rel < 0.72:
+                        col = band_md
+                    else:
+                        col = band_dk
+                else:
+                    if rel < 0.22:
+                        col = mug_hi
+                    elif rel < 0.52:
+                        col = mug_lt
+                    elif rel < 0.8:
+                        col = mug_md
+                    else:
+                        col = mug_dk
+                if y >= 27:
+                    col = mug_sh
+                if y == 17 and (x % 2 == 0):
+                    col = mug_hi if rel < 0.4 else mug_lt
+                cv.set(x, y, col)
+
+        # 杯腰中央迷你奶油咖啡豆徽记（圆润椭圆 + 斜向烘焙中缝，远看清晰可读）
+        cv.fill_rect(12, 19, 4, 4, foam)
+        cv.clear_px(12, 19)
+        cv.set(12, 19, band_md)
+        cv.set(15, 22, band_md)
+        cv.set(13, 20, band_dk)
+        cv.set(14, 21, band_dk)
+
+        # 杯口圆沿（y=8..14，俯视椭圆清楚展示醇黑拿铁液面与奶油拉花）
+        cv.fill_ellipse(14, 11.0, 8.2, 3.6, lambda x, y, nx, ny: (
+            mug_hi if ny < -0.15 else mug_lt
+        ))
+        cv.fill_ellipse(14, 11.0, 6.4, 2.4, lambda x, y, nx, ny: (
+            coffee_md if ny < 0.1 else coffee_dk
+        ))
+        # 5×3 柔润奶油拉花爱心（更舒展不粘连）
+        cv.set(12, 10, foam)
+        cv.set(13, 10, foam)
+        cv.set(15, 10, foam)
+        cv.set(16, 10, foam)
+        cv.fill_rect(12, 11, 5, 1, foam)
+        cv.fill_rect(13, 12, 3, 1, foam)
+        cv.set(14, 13, foam)
+
+        # 陶瓷竖向温润釉面高光亮带
+        cv.fill_rect(8, 15, 1, 2, mug_hi)
+        cv.fill_rect(8, 19, 1, 3, hex_rgba("#FFD3A3"))
+
+        # 底部浅胡桃木小杯垫（与地板柔和区分）
+        cv.fill_rect(5, 28, 18, 2, hex_rgba("#5A3826"))
+        cv.fill_rect(6, 28, 10, 1, hex_rgba("#8E6242"))
+
+        if damaged:
+            # 左侧杯口大幅缺角豁口（注意必须使用 clear_px 真正挖空透明像素）
+            for cy in range(7, 15):
+                for cx in range(5, 11):
+                    if cy <= 11 or (cy == 12 and cx <= 10) or (cy == 13 and cx <= 9) or (cy == 14 and cx <= 8):
+                        cv.clear_px(cx, cy)
+            cv.clear_px(9, 15)
+            # 豁口边缘裸露的深烘陶坯与向下延伸的清晰锯齿裂痕
+            cv.draw_line(10, 14, 12, 19, crack)
+            cv.draw_line(12, 19, 11, 24, crack)
+            cv.draw_line(12, 19, 16, 21, crack)
+            cv.draw_line(16, 21, 18, 25, crack)
+            # 溢洒到杯垫左下侧与右侧的深棕咖啡渍
+            cv.fill_rect(3, 27, 3, 2, coffee_dk)
+            cv.set(4, 26, coffee_md)
+            cv.fill_rect(22, 27, 3, 2, coffee_md)
+            # 错开独立的两片陶瓷碎屑（留足 2px 间隙不与杯身、耳柄或杯垫粘连）
+            cv.fill_rect(27, 25, 3, 2, mug_hi)
+            cv.set(29, 26, mug_md)
+            cv.fill_rect(1, 22, 2, 2, band_hi)
+            cv.set(2, 23, band_dk)
+
+        cv.apply_outline(hex_rgba("#2B1E1A"))
+
+        # 热气蒸汽必须在描边之后绘制：纯净无黑边的柔和半透明奶白升腾热气
+        if damaged:
+            cv.set(16, 6, steam_md)
+            cv.set(17, 5, steam_hi)
+            cv.set(16, 4, steam_soft)
+        else:
+            # 左缕热气（优雅 S 形）
+            cv.set(11, 6, steam_hi)
+            cv.set(10, 5, steam_hi)
+            cv.set(11, 4, steam_md)
+            cv.set(12, 3, steam_md)
+            cv.set(11, 2, steam_soft)
+            # 右缕热气（错落升腾）
+            cv.set(17, 6, steam_md)
+            cv.set(16, 5, steam_hi)
+            cv.set(17, 4, steam_hi)
+            cv.set(16, 3, steam_md)
+            cv.set(17, 2, steam_soft)
+            cv.set(16, 1, steam_soft)
+
+        return cv.img
+
     sheet.alpha_composite(draw_box(False), (0, 16))
     sheet.alpha_composite(draw_box(True), (32, 16))
     sheet.alpha_composite(tower.img, (64, 0))
@@ -3492,6 +3635,8 @@ def build_props_sheet() -> Image.Image:
     sheet.alpha_composite(draw_planter(True), (256, 16))
     sheet.alpha_composite(draw_greenhouse_pot(False), (288, 16))
     sheet.alpha_composite(draw_greenhouse_pot(True), (320, 16))
+    sheet.alpha_composite(draw_cafe_mug(False), (352, 16))
+    sheet.alpha_composite(draw_cafe_mug(True), (384, 16))
     return sheet
 
 

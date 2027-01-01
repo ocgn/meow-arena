@@ -568,13 +568,21 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillStyle = pt.colorAlt ?? '#BDA988';
     ctx.fillRect(x - 2, y - 2 + h - 1, w, 1);
   } else if (pt.kind === 'petal') {
-    // 暮光阳台碎盆飞散的绿叶与粉/奶油小花瓣
+    // 暮光阳台/暖阳温室碎盆飞散的绿叶与粉/奶油小花瓣
     const w = Math.max(2, Math.round(pt.size));
     const h = Math.floor(pt.life * 12 + pt.angle) % 2 === 0 ? 2 : 1;
     ctx.fillStyle = pt.colorAlt ?? '#2B1814';
     ctx.fillRect(x - 1, y, w, h);
     ctx.fillStyle = pt.color;
     ctx.fillRect(x - 1, y - 1, w, h);
+  } else if (pt.kind === 'steam_puff') {
+    // 雨夜咖啡角马克杯袅袅升腾的柔和奶白热气团（无重描边，随寿命舒展淡出）
+    const sz = Math.max(2, Math.round(pt.size * (0.85 + (1 - ratio) * 0.65)));
+    const sway = Math.round(Math.sin((1 - ratio) * 6 + pt.angle) * 1.4);
+    ctx.fillStyle = pt.colorAlt ?? '#C9B29A';
+    ctx.fillRect(x + sway - Math.floor(sz / 2), y - Math.floor(sz / 2) + 1, sz, sz - 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x + sway - Math.floor(sz / 2), y - Math.floor(sz / 2), sz, Math.max(1, sz - 1));
   } else if (pt.kind === 'tandem_burst') {
     // 双猫「默契连携」银霜×金鬃双色交叉星芒与扩散共鸣环
     const progress = 1 - ratio;

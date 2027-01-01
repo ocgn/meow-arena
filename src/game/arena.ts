@@ -4,7 +4,7 @@
 
 import type { ArenaThemeId, EnemyKind, GameState, Obstacle, ObstacleKind } from './types';
 
-/** 场景主题元数据（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室，每 5 波自动切换并循环） */
+/** 场景主题元数据（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室 → 雨夜咖啡，每 5 波自动切换并循环） */
 export interface ArenaThemeDef {
   id: ArenaThemeId;
   name: string;
@@ -24,6 +24,7 @@ export const ARENA_THEME_ORDER: readonly ArenaThemeId[] = [
   'balcony',
   'study',
   'greenhouse',
+  'cafe',
 ] as const;
 
 export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
@@ -67,6 +68,16 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     transitionRgb: '200, 246, 224',
     ambientOverlay: 'rgba(64, 130, 96, 0.05)',
   },
+  cafe: {
+    id: 'cafe',
+    name: '雨夜咖啡',
+    shortName: '咖啡',
+    desc: '雨滴斜掠玻璃 · 暖灯热可可',
+    accentColor: '#E5A970',
+    frameBg: '#1B1618',
+    transitionRgb: '238, 192, 134',
+    ambientOverlay: 'rgba(38, 28, 34, 0.08)',
+  },
 };
 
 /** 场景主题幕布过渡总时长（秒） */
@@ -104,10 +115,11 @@ export function getSlotObstacleKind(theme: ArenaThemeId, slotIndex: number): Obs
   if (theme === 'study') return 'bookStack';
   if (theme === 'balcony') return 'planter';
   if (theme === 'greenhouse') return 'greenhousePot';
+  if (theme === 'cafe') return 'cafeMug';
   return 'box';
 }
 
-/** 构造指定类型的可破坏竞技场道具（纸箱 36 HP / 书房小书堆 28 HP / 温室青釉盆栽 26 HP / 阳台陶花盆 24 HP） */
+/** 构造指定类型的可破坏竞技场道具（纸箱 36 HP / 书房小书堆 28 HP / 温室青釉盆栽 26 HP / 咖啡陶瓷杯 26 HP / 阳台陶花盆 24 HP） */
 export function createDestructibleObstacle(
   id: number,
   kind: Exclude<ObstacleKind, 'catTower'>,
@@ -115,7 +127,13 @@ export function createDestructibleObstacle(
   y: number,
 ): Obstacle {
   const maxHp =
-    kind === 'bookStack' ? 28 : kind === 'greenhousePot' ? 26 : kind === 'planter' ? 24 : 36;
+    kind === 'bookStack'
+      ? 28
+      : kind === 'greenhousePot' || kind === 'cafeMug'
+        ? 26
+        : kind === 'planter'
+          ? 24
+          : 36;
   return {
     id,
     kind,

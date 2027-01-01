@@ -53,6 +53,8 @@ export const PROP_RECTS = {
   planterDamaged: { x: 256, y: 16, w: 32, h: 32 },
   greenhousePotIntact: { x: 288, y: 16, w: 32, h: 32 },
   greenhousePotDamaged: { x: 320, y: 16, w: 32, h: 32 },
+  cafeMugIntact: { x: 352, y: 16, w: 32, h: 32 },
+  cafeMugDamaged: { x: 384, y: 16, w: 32, h: 32 },
 } as const;
 
 export const ITEM_RECTS = {

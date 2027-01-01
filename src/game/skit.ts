@@ -136,6 +136,24 @@ export const SKIT_SCRIPTS: Record<string, SkitScript> = {
       },
     ],
   },
+  intro_cafe: {
+    id: 'intro_cafe',
+    trigger: 'intro',
+    lines: [
+      {
+        speaker: 'haru',
+        mood: 'calm',
+        text: '雨声刚好催眠，别撞翻窗台热可可。',
+        duration: 2.35,
+      },
+      {
+        speaker: 'chuyi',
+        mood: 'happy',
+        text: '放心！奶泡只会沾到我一点点围脖！',
+        duration: 2.35,
+      },
+    ],
+  },
   intro_boss_rush: {
     id: 'intro_boss_rush',
     trigger: 'intro',
@@ -397,6 +415,7 @@ export function selectIntroSkitScript(
   if (theme === 'balcony') return SKIT_SCRIPTS.intro_balcony;
   if (theme === 'study') return SKIT_SCRIPTS.intro_study;
   if (theme === 'greenhouse') return SKIT_SCRIPTS.intro_greenhouse;
+  if (theme === 'cafe') return SKIT_SCRIPTS.intro_cafe;
   return startCat === 'chuyi' ? SKIT_SCRIPTS.intro_living_2 : SKIT_SCRIPTS.intro_living_1;
 }
 

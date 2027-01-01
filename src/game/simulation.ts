@@ -2112,10 +2112,10 @@ export function spawnPickup(
   });
 }
 
-/** 喷射飘舞的书页或花瓣像素粒子（带柔和水平初速与上扬弧线） */
+/** 喷射飘舞的书页、花瓣或咖啡热气像素粒子（热气轻盈上浮，书页与花瓣柔和飘落） */
 function spawnFlutterBurst(
   state: GameState,
-  kind: 'paper_leaf' | 'petal',
+  kind: 'paper_leaf' | 'petal' | 'steam_puff',
   x: number,
   y: number,
   count: number,
@@ -2128,14 +2128,17 @@ function spawnFlutterBurst(
     const a = randRange(state, 0, Math.PI * 2);
     const sp = randRange(state, minSpeed, maxSpeed);
     const col = colors[i % colors.length];
-    const life = randRange(state, 0.55, 0.95);
+    const life = kind === 'steam_puff' ? randRange(state, 0.55, 0.9) : randRange(state, 0.55, 0.95);
     state.particles.push({
       kind,
       x: x + randRange(state, -6, 6),
       y: y + randRange(state, -6, 4),
-      vx: Math.cos(a) * sp,
-      vy: Math.sin(a) * sp * 0.55 - randRange(state, 26, 56),
-      size: kind === 'petal' ? (i % 2 === 0 ? 3 : 2) : 4,
+      vx: kind === 'steam_puff' ? Math.cos(a) * sp * 0.45 : Math.cos(a) * sp,
+      vy:
+        kind === 'steam_puff'
+          ? -randRange(state, 22, 42)
+          : Math.sin(a) * sp * 0.55 - randRange(state, 26, 56),
+      size: kind === 'petal' ? (i % 2 === 0 ? 3 : 2) : kind === 'steam_puff' ? (i % 2 === 0 ? 4 : 3) : 4,
       color: col,
       colorAlt: altColor,
       angle: randRange(state, 0, Math.PI * 2),
@@ -2176,6 +2179,10 @@ function damageObstacle(
     emitAudio(state, 'box_hit', 0.74);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#6AA5AA', '#D8F2EF', 18, 56);
     spawnFlutterBurst(state, 'petal', obs.x, obs.y - 12, 4, ['#FFCBD8', '#F28FAA', '#FFF4DE', '#6FC07D'], '#255A44', 18, 52);
+  } else if (obs.kind === 'cafeMug') {
+    emitAudio(state, 'box_hit', 0.72);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#F2E6D2', '#AE6334', 18, 54);
+    spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 14, 3, ['#FFF8EC', '#EADBC8'], '#C9B29A', 12, 28);
   } else {
     emitAudio(state, 'box_hit', 0.8);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
@@ -2299,6 +2306,53 @@ function damageObstacle(
           0.62,
         );
       }
+    } else if (obs.kind === 'cafeMug') {
+      emitAudio(state, 'mug_shatter', 1);
+      addShake(state, 2.4, 0.12);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 10, '#F2E6D2', '#AE6334', 26, 94);
+      spawnBurst(state, 'spark', obs.x, obs.y - 8, 6, '#6E4027', '#D98C52', 18, 64);
+      spawnFlutterBurst(
+        state,
+        'steam_puff',
+        obs.x,
+        obs.y - 14,
+        10,
+        ['#FFF8EC', '#F2E2C9', '#E6CFAF'],
+        '#C9A982',
+        16,
+        44,
+      );
+      state.particles.push({
+        kind: 'slam_ring',
+        x: obs.x,
+        y: obs.y,
+        vx: 0,
+        vy: 0,
+        size: 42,
+        color: '#FFE3B8',
+        colorAlt: '#8E532E',
+        angle: 0,
+        life: 0.3,
+        maxLife: 0.3,
+      });
+      // 雨夜暖心拿铁提神：为当前出战猫咪回复 +20 大招能量并轻续 2.0s 提神节奏（与温室回血鲜明区分）
+      const activeVital = state.player.roster[state.player.activeCat];
+      if (!activeVital.fainted) {
+        activeVital.energy = Math.min(activeVital.maxEnergy, activeVital.energy + 20);
+        state.player.catnipTimer = Math.max(state.player.catnipTimer, 2.0);
+        spawnBurst(state, 'spark', state.player.x, state.player.y - 16, 5, '#FFE0A3', '#FFFFFF', 14, 34);
+        addFloatingText(state, '提神! +20⚡', obs.x, obs.y - 18, '#FFD89B', 0.92, 0.72);
+      } else {
+        addFloatingText(
+          state,
+          state.training.active ? '碎啦!' : '醇香! +50',
+          obs.x,
+          obs.y - 16,
+          '#FFD89B',
+          0.9,
+          0.62,
+        );
+      }
     } else {
       emitAudio(state, 'box_break', 1);
       addShake(state, 2.5, 0.12);
@@ -2317,7 +2371,16 @@ function damageObstacle(
     checkAndUnlockAchievements(state, true);
 
     const roll = nextRand(state);
-    if (obs.kind === 'greenhousePot') {
+    if (obs.kind === 'cafeMug') {
+      // 雨夜咖啡角陶瓷马克杯：高罐头与猫薄荷惊喜掉落
+      if (roll < 0.35) {
+        spawnPickup(state, 'can', obs.x, obs.y);
+      } else if (roll < 0.7) {
+        spawnPickup(state, 'catnip', obs.x, obs.y);
+      } else {
+        spawnPickup(state, 'fish', obs.x, obs.y);
+      }
+    } else if (obs.kind === 'greenhousePot') {
       // 温室青釉山茶花盆栽：较高猫薄荷与罐头惊喜掉落
       if (roll < 0.4) {
         spawnPickup(state, 'catnip', obs.x, obs.y);
@@ -5341,7 +5404,10 @@ function resolvePlayerCollisions(state: GameState, actor: PlayerState = state.pl
     if (!push) continue;
 
     if (
-      (obs.kind === 'bookStack' || obs.kind === 'planter' || obs.kind === 'greenhousePot') &&
+      (obs.kind === 'bookStack' ||
+        obs.kind === 'planter' ||
+        obs.kind === 'greenhousePot' ||
+        obs.kind === 'cafeMug') &&
       (obs.pushCooldown ?? 0) <= 0
     ) {
       const pushDirX = -push.x;
@@ -5363,6 +5429,11 @@ function resolvePlayerCollisions(state: GameState, actor: PlayerState = state.pl
         obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
         obs.pushCooldown = 0.42;
         spawnFlutterBurst(state, 'petal', obs.x, obs.y - 14, 2, ['#FFCBD8', '#FFF4DE', '#6FC07D'], '#255A44', 10, 30);
+      } else if (obs.kind === 'cafeMug' && Math.hypot(p.vx, p.vy) > 40) {
+        obs.wobbleTimer = 0.24;
+        obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
+        obs.pushCooldown = 0.42;
+        spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 16, 2, ['#FFF8EC', '#EADBC8'], '#C9B29A', 10, 26);
       }
     }
 
@@ -7097,6 +7168,11 @@ function updateEffects(state: GameState, dt: number): void {
       pt.vy += 58 * dt;
       pt.vx *= Math.pow(0.28, dt);
       pt.x += Math.sin(pt.life * 11 + pt.angle) * (pt.kind === 'paper_leaf' ? 28 : 22) * dt;
+    } else if (pt.kind === 'steam_puff') {
+      // 咖啡热气团：轻盈上升、微微扩张与左右舒缓摇摆
+      pt.vy -= 14 * dt;
+      pt.vx *= Math.pow(0.35, dt);
+      pt.x += Math.sin(pt.life * 8 + pt.angle) * 14 * dt;
     } else if (pt.kind === 'heart' || pt.kind === 'note') {
       // 爱心与呼噜音符柔和上飘带轻轻左右摇摆
       pt.x += Math.sin(pt.life * 7.5 + pt.maxLife) * 8 * dt;

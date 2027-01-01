@@ -2,6 +2,23 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 03:48（北京时间）· v0.35.0 第 5 套竞技场主题「雨夜窗台咖啡角」、可碎陶瓷马克杯与 Lo-fi BGM《雨夜拿铁》
+
+- **本次目标**：推进阶段十第三项——上线竞技场第 5 套精细像素主题 **「雨夜窗台咖啡角（`cafe`）」**，包含斜掠玻璃雨丝与滑落水珠、暖黄吊灯呼吸光池、可碎陶瓷马克杯（轻蹭冒热气、碎裂回能提神）、配套舒缓芯片风 **96 BPM Lo-fi BGM《雨夜拿铁》**、专属 `intro_cafe` 双猫开场小剧场与全端版本标签对齐 `v0.35`。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `build_props_sheet()` 至 **`416×48`**，新增 `cafeMugIntact`（`352, 16, 32, 32`）与 `cafeMugDamaged`（`384, 16, 32, 32`）；经两轮 `8×` 放大目检精雕，修复了首版黑边描边包裹蒸汽、杯腰微小心形似 `Y` 字及 `fill_rect` 透明度零值未挖空豁口三处细节，最终呈现带镂空 C 形厚耳柄、咖啡豆徽腰带、爱心拿铁拉花、无黑边柔雾升腾热气及大幅左上豁口+裂痕+独立碎瓷片的高精细马克杯精灵。
+  - 在 [`src/render/arena-cache.ts`](src/render/arena-cache.ts) 新增 `drawCafeBackground`：深墨绿条纹咖啡馆壁纸、三扇 4×4 Bayer 雨夜靛蓝玻璃大窗（远景城市霓虹/暖黄散景剪影）、窗间黑板菜单与咖啡豆圆徽、窗台手冲铜壶/咖啡豆罐/蛋糕罩碟/热杯、三盏黄铜锥形吊灯、温润中暗胡桃拼花木地板及冷灰蓝×焦糖金拿铁徽记地毯（确保银猫 Haru 与金猫 Chuyi 双双高对比突出）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增 `drawCafeWindowsAndLights` 与 `drawCafeAmbience`：双层斜掠雨丝、慢速滑落凝结水珠与拖尾水痕、远景散景轻微呼吸、窗台双杯袅袅白雾、三盏吊灯暖琥珀光池（含投落北侧地板的柔和光晕与微弱雨夜玻璃水纹折射，兼容 `reduceFlash` 稳态常亮）；同步在 [`src/render/particles.ts`](src/render/particles.ts) 新增无重描边轻盈上浮 `steam_puff` 热气团粒子，并在 [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts) 新增 `cafe` 深烘焙咖啡馆格子桌布配色。
+- **核心机制、Lo-fi BGM 与小剧场亮点**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/arena.ts`](src/game/arena.ts)、[`src/game/meta.ts`](src/game/meta.ts)、[`src/game/daily.ts`](src/game/daily.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：`ARENA_THEME_ORDER` 扩至 5 套（第 21–25 波进入「雨夜咖啡」并第 26 波循环回客厅，旧档 `bestWave >= 21` 自动标记访问）；下排两槽替换为 **`cafeMug`（26 HP）**，跑动轻蹭轻晃冒 `steam_puff` 不损耐久，闪避/攻击击碎触发 **`mug_shatter`** 音效、回复出战猫 **`+20` 大招能量** 并轻续 **`2.0s` 提神节奏**（与温室花露回血差异鲜明），同时享高罐头/猫薄荷掉落率（35%/35%/30%）。
+  - 扩展 [`src/audio/bgm-patterns.ts`](src/audio/bgm-patterns.ts) 与 [`src/audio/sfx.ts`](src/audio/sfx.ts)：新增第 7 首曲目 **《雨夜拿铁》（`cafe`，96 BPM，F maj7→Em7→Dm7→Cmaj7）**，主旋律/琶音/低音采用 `triangle`/`sine` 柔润音色，鼓组使用 `0.62` 轻爵士刷鼓力度并默认施加 **`3400Hz` Lo-fi 磁带暖音低通滤波**；新增 `mug_shatter` 脆亮瓷鸣与温暖上扬双音音效。
+  - 在 [`src/game/skit.ts`](src/game/skit.ts) 新增 `intro_cafe` 双猫反差幽默开场剧本（Haru 严肃提醒别撞翻热可可、Chuyi 保证奶泡只沾一点点围脖），同步在 [`src/styles.css`](src/styles.css) 与 [`src/ui/overlay.ts`](src/ui/overlay.ts) 微收场景栏横向内边距并新增焦糖琥珀高亮 `.theme-pill.theme-cafe.selected`；全端版本标签统一对齐至 **`v0.35`**。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.35`，`panelH: 534 === panelScrollH: 534`，`pillCount: 5`，`pillUniqueRows: 1` 全部 5 枚场景胶囊单行齐平）、`雨夜咖啡` 标题实时预览、`intro_cafe` 开场气泡及实战雨夜咖啡画面逐帧截图目检，控制台 **0 报错**；依据首轮实机截图增强了三盏吊灯投落北侧地板的暖琥珀光池并叠绘微弱雨夜玻璃水纹折射光斑，进一步强化冷暖交织氛围。
+- **测试覆盖与校验**：更新 [`tests/themes.test.ts`](tests/themes.test.ts)（5 主题循环与 W21→`cafe`）、[`tests/arena-interactions.test.ts`](tests/arena-interactions.test.ts)（马克杯轻蹭冒热气与碎裂回能提神）、[`tests/audio.test.ts`](tests/audio.test.ts)（7 曲目校验与 `cafe` Lo-fi 低通 `3400Hz`）、[`tests/skit.test.ts`](tests/skit.test.ts)（`intro_cafe` 选择）与 [`tests/daily-and-share.test.ts`](tests/daily-and-share.test.ts)（相邻五天五套场景不重复）；全套 **32 文件 / 163 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.35.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十第四项（收官项）——新增「自定义挑战房」沙盒（自由勾选起始波次、Boss 组合、词缀与强化词条开局并支持分享短码），并规划阶段十一。
+
 ## 2027-01-02 02:51（北京时间）· v0.34.0 可收集「喵星玩具箱」像素纪念品与实景/拍立得双端陈列
 
 - **本次目标**：推进阶段十第二项——上线 **「喵星玩具箱」8 件可收集精细像素纪念品与木质展示柜**，打通 **随机事件 / 四位 Boss 击破 / 每日挑战** 解锁闭环，支持最多 **3 件** 同时陈列至 **竞技场猫窝旁胡桃木陈列垫** 与 **`800×960` 拍立得合照悬浮木架**，并兼容老玩家存档静默补发。

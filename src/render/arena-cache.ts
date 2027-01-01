@@ -5,6 +5,7 @@
  * - balcony（暮光阳台）：Bayer 抖动晚霞渐变、城市剪影、铁艺护栏、盆栽、赤陶方砖与青灰户外垫
  * - study（深夜书房）：深蓝护墙板、月夜格窗、满排精装书架、星图挂画、胡桃木地板与宝蓝金纹地毯
  * - greenhouse（暖阳温室）：维多利亚拱形玻璃天窗、石质花房护墙、园艺浇水壶与幼苗架、青苔石灰石棋盘砖与草木金纹地毯
+ * - cafe（雨夜咖啡）：深墨绿咖啡馆壁纸、三扇雨夜橱窗、复古黄铜吊灯与黑板菜单、温润胡桃木地板与冷灰蓝咖啡徽记地毯
  */
 
 import { ARENA_DECOR } from '../game/arena';
@@ -96,7 +97,7 @@ function drawThemedRug(
   patternCol: string,
   patternBaseCol: string,
   fringeCol: string,
-  motif: 'paw' | 'wave' | 'star' | 'botanic',
+  motif: 'paw' | 'wave' | 'star' | 'botanic' | 'coffee',
 ): void {
   const { rug } = ARENA_DECOR;
   ctx.fillStyle = 'rgba(22, 14, 16, 0.25)';
@@ -129,6 +130,13 @@ function drawThemedRug(
         }
       } else if (motif === 'botanic') {
         if ((dx === dy && dx % 6 < 2) || (dx + dy === 12 && dy < 4)) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
+      } else if (motif === 'coffee') {
+        // 复古咖啡馆菱格与豆点暗纹
+        if (dx + dy === 11 || (dx === 0 && dy === 0)) {
           px(ctx, rx, ry, 1, 1, patternCol);
         } else if ((rx + ry) % 4 === 0) {
           px(ctx, rx, ry, 1, 1, patternBaseCol);
@@ -167,6 +175,18 @@ function drawThemedRug(
     px(ctx, mx - 1, my - 1, 2, 2, '#FFF2C2');
     px(ctx, mx, my + 5, 1, 5, goldCol);
     px(ctx, mx + 1, my + 8, 2, 2, goldCol);
+  } else if (motif === 'coffee') {
+    // 热气拿铁小咖啡杯与弯月蒸汽徽记
+    px(ctx, mx - 8, my + 4, 16, 2, goldCol);
+    px(ctx, mx - 6, my - 2, 11, 6, goldCol);
+    px(ctx, mx - 4, my - 1, 7, 4, '#6E452E');
+    px(ctx, mx - 2, my, 3, 2, '#F2E6D2');
+    px(ctx, mx + 5, my - 1, 2, 4, goldCol);
+    px(ctx, mx + 5, my, 1, 2, centerCol);
+    px(ctx, mx - 3, my - 6, 1, 2, fringeCol);
+    px(ctx, mx - 2, my - 8, 1, 2, fringeCol);
+    px(ctx, mx + 1, my - 6, 1, 2, fringeCol);
+    px(ctx, mx + 2, my - 8, 1, 2, fringeCol);
   } else if (motif === 'wave') {
     // 落日与双海浪圆纹
     px(ctx, mx - 9, my - 7, 18, 14, goldCol);
@@ -746,6 +766,194 @@ function drawGreenhouseBackground(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+/** 主题 5：雨夜窗台咖啡角（三扇雨夜橱窗、黑板菜单、复古黄铜吊灯、中暗胡桃木地板与冷灰蓝咖啡徽记地毯） */
+function drawCafeBackground(ctx: CanvasRenderingContext2D): void {
+  px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#1B1618');
+
+  // 1. 顶部深墨绿细条纹复古咖啡馆壁纸
+  for (let x = 14; x < CANVAS_WIDTH - 14; x++) {
+    const isStripe = Math.floor(x / 8) % 2 === 0;
+    px(ctx, x, 6, 1, 40, isStripe ? '#223632' : '#1C2E2B');
+  }
+  px(ctx, 14, 4, CANVAS_WIDTH - 28, 3, '#4A3022');
+  px(ctx, 14, 7, CANVAS_WIDTH - 28, 1, '#8E6240');
+
+  // 2. 三扇宽幅雨夜玻璃大窗（斜掠雨丝与滑落水痕在渲染层叠绘）
+  const windows = [
+    { x: 32, w: 118 },
+    { x: 180, w: 120 },
+    { x: 330, w: 118 },
+  ];
+  for (let wi = 0; wi < windows.length; wi++) {
+    const win = windows[wi];
+    const wy = 9;
+    const wh = 33;
+    // 深胡桃木与黑铁窗框
+    px(ctx, win.x - 3, wy - 2, win.w + 6, wh + 4, '#291B14');
+    px(ctx, win.x - 2, wy - 1, win.w + 4, wh + 2, '#57392A');
+    // 4×4 Bayer 雨夜靛蓝天空渐变
+    drawDitheredSky(ctx, win.x, wy, win.w, wh, ['#0E162B', '#1A2945', '#2E3F60']);
+
+    // 远景城市低对比雨夜剪影与暖黄/珊瑚霓虹小散景窗灯
+    let bx = win.x + 2;
+    let bi = 0;
+    while (bx < win.x + win.w - 8) {
+      const bw = 12 + Math.floor(hash2D(bx, wi + 7) * 12);
+      const bh = 8 + Math.floor(hash2D(bx + wi * 13, 3) * 11);
+      px(ctx, bx, wy + wh - bh, Math.min(bw, win.x + win.w - bx), bh, '#151E32');
+      // 零星温暖街窗与微弱霓虹散景
+      for (let ly = wy + wh - bh + 2; ly < wy + wh - 2; ly += 4) {
+        for (let lx = bx + 2; lx < Math.min(bx + bw - 3, win.x + win.w - 3); lx += 4) {
+          const r = hash2D(lx, ly + wi * 19);
+          if (r > 0.62) {
+            const col = r > 0.88 ? '#F29A7A' : r > 0.78 ? '#7AD8E6' : '#FFD282';
+            px(ctx, lx, ly, 2, 2, col);
+          }
+        }
+      }
+      bx += bw + 2;
+      bi++;
+    }
+
+    // 窗外湿润暖黄街道低雾反光带
+    ctx.fillStyle = 'rgba(255, 198, 128, 0.08)';
+    ctx.fillRect(win.x, wy + wh - 6, win.w, 6);
+    // 玻璃微光斜带
+    ctx.fillStyle = 'rgba(186, 218, 255, 0.08)';
+    for (let i = 0; i < 20; i++) {
+      ctx.fillRect(win.x + 10 + i, wy + 2 + i, 4, 1);
+    }
+    // 深胡桃木加厚窗台（置于雨滴下方，留出咖啡器具陈列空间）
+    px(ctx, win.x - 4, wy + wh, win.w + 8, 3, '#724C36');
+    px(ctx, win.x - 4, wy + wh, win.w + 8, 1, '#9E7052');
+    px(ctx, win.x - 4, wy + wh + 2, win.w + 8, 2, '#3A251A');
+    void bi;
+  }
+
+  // 3. 窗间深胡桃木立柱与两枚复古小黑板菜单 / 铜制壁徽
+  for (const colX of [14, 156, 306, CANVAS_WIDTH - 28]) {
+    px(ctx, colX, 6, 18, 40, '#2E1E17');
+    px(ctx, colX + 2, 8, 14, 36, '#473024');
+    px(ctx, colX + 2, 8, 3, 36, '#6B4836');
+    px(ctx, colX + 13, 8, 3, 36, '#241611');
+  }
+  // 左侧立柱迷你手写菜单板（x=159, y=14）
+  px(ctx, 158, 13, 14, 20, '#8A603B');
+  px(ctx, 159, 14, 12, 18, '#1B2421');
+  px(ctx, 161, 16, 8, 1, '#FFE4A8');
+  px(ctx, 161, 19, 6, 1, '#DCE8E0');
+  px(ctx, 161, 22, 7, 1, '#DCE8E0');
+  px(ctx, 161, 25, 5, 1, '#E8A878');
+  px(ctx, 161, 28, 7, 1, '#DCE8E0');
+  // 右侧立柱咖啡豆圆徽挂牌（x=309, y=14）
+  px(ctx, 309, 15, 12, 12, '#A67A44');
+  px(ctx, 310, 16, 10, 10, '#3D251B');
+  px(ctx, 312, 18, 6, 6, '#F2E0C4');
+  px(ctx, 313, 19, 1, 1, '#3D251B');
+  px(ctx, 314, 20, 2, 2, '#3D251B');
+  px(ctx, 316, 22, 1, 1, '#3D251B');
+
+  // 4. 窗台咖啡馆精致小物（手冲铜壶、咖啡豆罐、热拿铁小瓷杯与蛋糕碟）
+  const sillY = 41;
+  // 左窗：手冲铜壶 + 咖啡豆玻璃罐
+  px(ctx, 56, sillY - 6, 7, 7, '#B87640');
+  px(ctx, 57, sillY - 6, 2, 5, '#E4AD72');
+  px(ctx, 63, sillY - 4, 3, 1, '#9A5F30');
+  px(ctx, 53, sillY - 5, 3, 2, '#B87640');
+  px(ctx, 52, sillY - 6, 2, 2, '#E4AD72');
+  px(ctx, 69, sillY - 5, 6, 6, '#6E4C3B');
+  px(ctx, 70, sillY - 4, 4, 4, '#3A2319');
+  px(ctx, 69, sillY - 6, 6, 1, '#C9A474');
+  // 左窗小瓷杯（热气在渲染层缓缓升起）
+  px(ctx, 120, sillY - 4, 6, 5, '#F2E6D2');
+  px(ctx, 121, sillY - 4, 2, 4, '#FFFFFF');
+  px(ctx, 126, sillY - 3, 2, 3, '#D1BBA0');
+  // 中窗：暖色小菜单牌 + 小奶壶与咖啡杯
+  px(ctx, 198, sillY - 7, 9, 8, '#3B281F');
+  px(ctx, 199, sillY - 6, 7, 6, '#1F2B28');
+  px(ctx, 200, sillY - 4, 5, 1, '#FFE4A8');
+  px(ctx, 200, sillY - 2, 4, 1, '#D8E0D4');
+  px(ctx, 274, sillY - 4, 6, 5, '#F5E7CE');
+  px(ctx, 275, sillY - 4, 2, 4, '#FFFFFF');
+  px(ctx, 280, sillY - 3, 2, 3, '#D1BBA0');
+  // 右窗：小蛋糕罩碟 + 复古小绿植
+  px(ctx, 356, sillY - 2, 12, 3, '#EAE0CF');
+  px(ctx, 358, sillY - 5, 8, 3, '#C9825A');
+  px(ctx, 358, sillY - 6, 8, 1, '#FFF3DE');
+  px(ctx, 361, sillY - 7, 2, 1, '#D95E6A');
+  px(ctx, 412, sillY - 4, 7, 5, '#A66248');
+  px(ctx, 413, sillY - 8, 5, 4, '#3B7558');
+  px(ctx, 414, sillY - 9, 3, 2, '#6AB884');
+
+  // 5. 胡桃木墙裙与踢脚线（y=44..64），点缀黄铜小铆钉
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 16, '#483024');
+  px(ctx, 14, 44, CANVAS_WIDTH - 28, 2, '#75503B');
+  px(ctx, 14, 58, CANVAS_WIDTH - 28, 3, '#312018');
+  px(ctx, 14, 61, CANVAS_WIDTH - 28, 3, '#1C120E');
+  for (let x = 22; x < CANVAS_WIDTH - 22; x += 28) {
+    px(ctx, x, 48, 20, 8, '#3B261C');
+    px(ctx, x, 48, 20, 1, '#5F4030');
+    px(ctx, x + 2, 50, 1, 1, '#CFA25A');
+    px(ctx, x + 17, 50, 1, 1, '#CFA25A');
+  }
+
+  // 三盏复古黄铜锥形吊灯座（呼吸光晕在渲染层叠绘）
+  for (const lx of [91, 240, 389]) {
+    px(ctx, lx, 6, 1, 7, '#2B201C');
+    px(ctx, lx - 5, 13, 11, 3, '#8E6234');
+    px(ctx, lx - 7, 15, 15, 2, '#CFA05A');
+    px(ctx, lx - 4, 17, 9, 2, '#FFE6A8');
+  }
+
+  // 6. 温润中暗咖啡馆胡桃拼花木地板（确保银白 Haru 与琥珀金 Chuyi 均极度醒目）
+  const plankH = 12;
+  const floorPalette = ['#684B39', '#5E4232', '#70523F', '#563C2D'];
+  for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
+    const row = Math.floor((y - 64) / plankH);
+    const localY = (y - 64) % plankH;
+    const offset = (row % 2) * 24;
+    for (let x = 18; x < CANVAS_WIDTH - 18; x++) {
+      const col = Math.floor((x + offset) / 48);
+      const localX = (x + offset) % 48;
+      let color = floorPalette[(row * 5 + col * 3) % floorPalette.length];
+      if (localY === 0) color = '#3A281E';
+      else if (localY === 1 && localX > 1 && localX < 46) color = '#81604A';
+      else if (localX === 0) color = '#34231A';
+      else if (localY % 4 === 2 && hash2D(x >> 2, y) > 0.74) color = '#4D3628';
+      px(ctx, x, y, 1, 1, color);
+    }
+  }
+
+  drawArenaBorderOverlay(ctx, '#2C1E17', '#6E4C36');
+  // 冷灰蓝×焦糖金咖啡馆复古编织垫：与暖胡桃地板及两只主角形成绝佳冷暖衬托
+  drawThemedRug(ctx, '#26343F', '#334552', '#CFA065', '#2B3B47', '#445C6C', '#25333E', '#E6D5B8', 'coffee');
+
+  // 7. 窗外淡冷雨夜蓝光 + 三盏吊灯暖琥珀咖啡光晕（裁剪至地板内）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(20, 64, CANVAS_WIDTH - 40, CANVAS_HEIGHT - 78);
+  ctx.clip();
+  for (const win of windows) {
+    ctx.fillStyle = 'rgba(130, 178, 232, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(win.x, 64);
+    ctx.lineTo(win.x + win.w, 64);
+    ctx.lineTo(win.x + win.w + 34, 152);
+    ctx.lineTo(win.x + 16, 152);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (const lx of [91, 240, 389]) {
+    const glow = ctx.createRadialGradient(lx, 62, 6, lx, 82, 74);
+    glow.addColorStop(0, 'rgba(255, 208, 128, 0.24)');
+    glow.addColorStop(0.5, 'rgba(255, 186, 102, 0.10)');
+    glow.addColorStop(1, 'rgba(255, 170, 90, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - 76, 56, 152, 110);
+  }
+  ctx.restore();
+}
+
 /** 根据主题构建完整背景离屏缓存 */
 export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -760,6 +968,8 @@ export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvas
     drawStudyBackground(ctx);
   } else if (theme === 'greenhouse') {
     drawGreenhouseBackground(ctx);
+  } else if (theme === 'cafe') {
+    drawCafeBackground(ctx);
   } else {
     drawLivingBackground(ctx);
   }

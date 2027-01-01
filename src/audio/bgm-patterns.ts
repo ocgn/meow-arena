@@ -3,13 +3,13 @@
  * - 零外部音频文件，纯音序器乐谱数据（无 DOM / AudioContext 依赖）
  * - 每首曲目包含 64 个十六分音符步进（4 小节），4 条独立声部：
  *   lead（主旋律）、arp（伴奏琶音）、bass（低音贝斯）、drum（鼓组）
- * - 支持标题、午后客厅、暮光阳台、深夜书房、暖阳温室、Boss 强敌战六套主题无缝切曲
+ * - 支持标题、午后客厅、暮光阳台、深夜书房、暖阳温室、雨夜咖啡（Lo-fi）、Boss 强敌战七套主题无缝切曲
  */
 
 import type { GameState } from '../game/types';
 
 /** BGM 曲目 ID */
-export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'greenhouse' | 'boss';
+export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'greenhouse' | 'cafe' | 'boss';
 
 /** 鼓组击打标识：K=底鼓，S=军鼓，H=闭镲，O=开镲，T=轻边击 */
 export type DrumHit = 'K' | 'S' | 'H' | 'O' | 'T' | null;
@@ -357,7 +357,56 @@ const GREENHOUSE_TRACK: BgmTrackDef = {
   ),
 };
 
-/** 6. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
+/** 6. 雨夜窗台咖啡角 · F maj7 舒缓芯片风 Lo-fi「雨夜拿铁」 */
+const CAFE_TRACK: BgmTrackDef = {
+  id: 'cafe',
+  title: '雨夜拿铁',
+  bpm: 96,
+  steps: BGM_STEP_COUNT,
+  leadWave: 'triangle',
+  leadGain: 0.145,
+  arpWave: 'triangle',
+  arpGain: 0.058,
+  bassWave: 'sine',
+  bassGain: 0.19,
+  lead: [
+    // 第 1 小节 (Fmaj7) - 慵懒雨夜电钢琴长音
+    N.A4, _, _, _, N.C5, _, N.E5, _, _, N.D5, _, _, N.C5, _, _, _,
+    // 第 2 小节 (Em7) - 轻敲窗玻璃的舒缓下行
+    N.B4, _, _, _, N.G4, _, N.D5, _, _, N.B4, _, _, N.G4, _, _, _,
+    // 第 3 小节 (Dm7) - 暖灯热可可的微微摇摆
+    N.A4, _, _, N.C5, N.F5, _, N.E5, _, N.D5, _, _, N.C5, N.A4, _, _, _,
+    // 第 4 小节 (Cmaj7) - 温柔留白衔接下一循环
+    N.G4, _, _, _, N.B4, _, N.E5, _, N.D5, _, N.C5, _, _, _, _, _,
+  ],
+  leadDur: fillDur(2.4, {
+    0: 3.4,
+    12: 3.6,
+    16: 3.4,
+    28: 3.6,
+    36: 2.0,
+    44: 3.4,
+    48: 3.4,
+    58: 4.0,
+  }),
+  arp: repeatChordArp([
+    [N.F3, _, N.A3, _, N.C4, _, N.E4, _, N.C4, _, N.A3, _, N.E4, _, N.C4, _],
+    [N.E3, _, N.G3, _, N.B3, _, N.D4, _, N.B3, _, N.G3, _, N.D4, _, N.B3, _],
+    [N.D3, _, N.F3, _, N.A3, _, N.C4, _, N.A3, _, N.F3, _, N.C4, _, N.A3, _],
+    [N.C3, _, N.E3, _, N.G3, _, N.B3, _, N.G3, _, N.E3, _, N.B3, _, N.G3, _],
+  ]),
+  bass: [
+    N.F2, _, _, _, _, _, N.C3, _, N.F2, _, _, _, _, _, N.E2, _,
+    N.E2, _, _, _, _, _, N.B2, _, N.E2, _, _, _, _, _, N.D3, _,
+    N.D3, _, _, _, _, _, N.A2, _, N.D3, _, _, _, _, _, N.C3, _,
+    N.C3, _, _, _, _, _, N.G2, _, N.C3, _, _, _, N.E3, _, _, _,
+  ],
+  drum: parseDrum(
+    'K... ..H. T... ..H. | K... ..K. T... ..H. | K... ..H. T... ..H. | K... ..K. T... O...',
+  ),
+};
+
+/** 7. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
 const BOSS_TRACK: BgmTrackDef = {
   id: 'boss',
   title: '吸尘警报!',
@@ -404,6 +453,7 @@ export const BGM_TRACKS: Record<BgmTrackId, BgmTrackDef> = {
   balcony: BALCONY_TRACK,
   study: STUDY_TRACK,
   greenhouse: GREENHOUSE_TRACK,
+  cafe: CAFE_TRACK,
   boss: BOSS_TRACK,
 };
 
@@ -414,6 +464,7 @@ export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = [
   'balcony',
   'study',
   'greenhouse',
+  'cafe',
   'boss',
 ];
 
@@ -439,28 +490,31 @@ export function resolveBgmTrack(
 
   // 招式训练道场使用对应场景舒缓乐曲，进入子弹时间同样享受经典低通慢放
   if (state.training?.active) {
+    const baseCut = state.arenaTheme === 'cafe' ? 3200 : 5600;
     if (state.phase === 'paused') {
       return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.28, filterCutoff: 950 };
     }
     if (state.bulletTimeTimer > 0) {
       return { track: state.arenaTheme, playbackRate: 0.76, duckFactor: 0.82, filterCutoff: 1350 };
     }
-    return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.88, filterCutoff: 5600 };
+    return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.88, filterCutoff: baseCut };
   }
 
   const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);
   const track: BgmTrackId = activeBoss ? 'boss' : state.arenaTheme;
   const baseRate = activeBoss && activeBoss.bossPhase === 2 ? 1.09 : 1;
+  // 雨夜咖啡角自带柔和 Lo-fi 磁带低通滤波（3400Hz）
+  const normalCutoff = track === 'cafe' ? 3400 : 6500;
 
   if (state.phase === 'paused') {
     return { track, playbackRate: baseRate, duckFactor: 0.28, filterCutoff: 950 };
   }
   if (state.phase === 'upgrade') {
-    return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.55, filterCutoff: 3000 };
+    return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.55, filterCutoff: state.arenaTheme === 'cafe' ? 2400 : 3000 };
   }
   if (state.bulletTimeTimer > 0) {
     return { track, playbackRate: baseRate * 0.78, duckFactor: 0.82, filterCutoff: 1350 };
   }
 
-  return { track, playbackRate: baseRate, duckFactor: 1, filterCutoff: 6500 };
+  return { track, playbackRate: baseRate, duckFactor: 1, filterCutoff: normalCutoff };
 }
