@@ -545,7 +545,7 @@ export class RetroAudio {
         this.tone('triangle', 784, 1046, 0.22, 0.075 * g, 0.14);
         break;
       case 'duo_finale':
-        // 银霜狮吼交响终章大三和弦 + 重低音冲击
+        // 双猫合体技终章大三和弦 + 重低音冲击
         this.tone('sawtooth', 146, 42, 0.36, 0.11 * g);
         this.tone('square', 523, 523, 0.28, 0.055 * g, 0.02);
         this.tone('triangle', 659, 659, 0.28, 0.06 * g, 0.02);
@@ -780,6 +780,20 @@ export class RetroAudio {
       case 'skit_blip_chuyi':
         // Chuyi 元气蓬松狮吼小剧场明快轻跃气泡音
         this.tone('triangle', 540, 690, 0.046, 0.034 * g);
+        break;
+      case 'duo_comet_matrix':
+        // Haru「银霜彗星破甲阵」：清冽八角冰晶阵展开泛音 + 彗星坠落破甲重击
+        this.tone('triangle', 1046, 1568, 0.14, 0.065 * g, 0.01);
+        this.tone('sine', 1318, 2093, 0.18, 0.055 * g, 0.05);
+        this.tone('sawtooth', 260, 48, 0.34, 0.115 * g, 0.12);
+        this.tone('square', 784, 392, 0.2, 0.06 * g, 0.14);
+        break;
+      case 'duo_roar_tide':
+        // Chuyi「金鬃万象狮吼潮」：恢弘双层狮吼轰鸣 + 三连渐宽金色声浪扫频
+        this.tone('sawtooth', 280, 96, 0.38, 0.11 * g);
+        this.tone('triangle', 440, 880, 0.16, 0.065 * g, 0.04);
+        this.tone('triangle', 587, 1174, 0.18, 0.065 * g, 0.11);
+        this.tone('square', 784, 1568, 0.22, 0.055 * g, 0.19);
         break;
     }
   }

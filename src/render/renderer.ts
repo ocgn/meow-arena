@@ -61,6 +61,7 @@ import {
   formatKeyCode,
 } from '../game/settings';
 import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
+import { getDuoUltVariantDef, resolveDuoUltVariant } from '../game/duo-ult';
 import { buildArenaBackground } from './arena-cache';
 import { getSpriteAccessoryPlacements } from './accessory-anchors';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
@@ -429,7 +430,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.36',
+      versionLabel: 'v0.37',
     });
   }
 
@@ -440,7 +441,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.36',
+      versionLabel: 'v0.37',
     });
   }
 
@@ -450,7 +451,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.36',
+      versionLabel: 'v0.37',
     });
   }
 
@@ -631,6 +632,8 @@ export class GameRenderer {
         pt.kind === 'slam_ring' ||
         pt.kind === 'kick_ring' ||
         pt.kind === 'duo_ring' ||
+        pt.kind === 'frost_matrix' ||
+        pt.kind === 'roar_tide' ||
         pt.kind === 'charge_ring' ||
         pt.kind === 'time_ring' ||
         pt.kind === 'boss_ring' ||
@@ -1124,6 +1127,8 @@ export class GameRenderer {
         pt.kind !== 'slam_ring' &&
         pt.kind !== 'kick_ring' &&
         pt.kind !== 'duo_ring' &&
+        pt.kind !== 'frost_matrix' &&
+        pt.kind !== 'roar_tide' &&
         pt.kind !== 'charge_ring' &&
         pt.kind !== 'time_ring' &&
         pt.kind !== 'boss_ring' &&
@@ -1878,7 +1883,7 @@ export class GameRenderer {
     ctx.fillRect(t1X, y - 1, 1, 5);
   }
 
-  /** 绘制双猫合体连携时连接的银金像素闪电光带 */
+  /** 绘制双猫合体连携时连接的变体像素能量光带（破甲阵冰蓝银光 / 狮吼潮炽金琥珀 / 唤醒银金） */
   private drawDuoTether(state: GameState): void {
     const ctx = this.ctx;
     const duo = state.duoUlt;
@@ -1887,6 +1892,8 @@ export class GameRenderer {
     const x2 = duo.chuyiX;
     const y2 = duo.chuyiY - 14;
     const steps = 8;
+    const colA = duo.reviveMode ? '#DCE8F7' : duo.variant === 'chuyi_roar' ? '#FF9E44' : '#7CE4FF';
+    const colB = duo.reviveMode ? '#FFE88A' : duo.variant === 'chuyi_roar' ? '#FFE066' : '#DCE8F7';
 
     ctx.save();
     for (let i = 0; i < steps; i++) {
@@ -1894,7 +1901,7 @@ export class GameRenderer {
       const jitter = i === 0 || i === steps - 1 ? 0 : Math.round(Math.sin(state.time * 42 + i * 2.1) * 4);
       const px = Math.round(x1 + (x2 - x1) * t);
       const py = Math.round(y1 + (y2 - y1) * t + jitter);
-      ctx.fillStyle = i % 2 === 0 ? '#DCE8F7' : '#FFE88A';
+      ctx.fillStyle = i % 2 === 0 ? colA : colB;
       ctx.fillRect(px - 2, py - 2, 4, 4);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(px - 1, py - 1, 2, 2);
@@ -3195,6 +3202,27 @@ export class GameRenderer {
       }
       ctx.restore();
     }
+
+    // 银霜彗星破甲阵「破甲易伤」冰蓝裂盾像素徽标
+    if ((enemy.armorBreakTimer ?? 0) > 0) {
+      const bx = cx + span + 3;
+      const by = cy - (enemy.isBoss ? 24 : 11);
+      ctx.save();
+      ctx.fillStyle = '#152A42';
+      ctx.fillRect(bx - 3, by - 3, 7, 6);
+      ctx.fillRect(bx - 2, by + 3, 5, 1);
+      ctx.fillRect(bx - 1, by + 4, 3, 1);
+      ctx.fillStyle = '#7CE4FF';
+      ctx.fillRect(bx - 2, by - 2, 5, 4);
+      ctx.fillRect(bx - 1, by + 2, 3, 1);
+      // 盾面裂纹像素点
+      ctx.fillStyle = '#152A42';
+      ctx.fillRect(bx, by - 2, 1, 2);
+      ctx.fillRect(bx - 1, by, 1, 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(bx - 2, by - 2, 1, 1);
+      ctx.restore();
+    }
   }
 
   /** 绘制训练道场木桩精灵（稻草猫耳桩/发条演武桩 + 受击摇晃与累计伤害小标签） */
@@ -3897,27 +3925,28 @@ export class GameRenderer {
       drawOutlinedText(ctx, '猫薄荷!', 217, 33, '#FFFFFF', 6, 'center');
     }
 
-    // --- 顶部中央偏右：双猫合体协同槽（[F] 银霜狮吼交响 / 羁绊唤醒） ---
+    // --- 顶部中央偏右：双猫合体协同槽（按主导猫提示 破甲阵! / 狮吼潮! 或 唤醒!） ---
     const synPct = Math.max(0, Math.min(1, p.synergy / p.maxSynergy));
     const synReady = synPct >= 1;
     const synBlink = reduceFlash ? true : Math.floor(state.time * 10) % 2 === 0;
+    const activeVariant = getDuoUltVariantDef(resolveDuoUltVariant(p.activeCat));
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(259, 6, 91, 24);
-    ctx.strokeStyle = synReady ? (synBlink ? '#FFE97D' : '#9CEBFF') : '#8A7058';
+    ctx.strokeStyle = synReady ? (synBlink ? activeVariant.primaryColor : activeVariant.secondaryColor) : '#8A7058';
     ctx.strokeRect(259.5, 6.5, 90, 23);
     ctx.drawImage(this.assets.duoEmblem, 0, 0, 24, 24, 262, 10, 16, 16);
 
     const synLabel = synReady
       ? partnerVital.fainted
         ? `[${duoKey}] 唤醒!`
-        : `[${duoKey}] 合体技!`
+        : `[${duoKey}] ${activeVariant.hudTag}`
       : `合体 ${Math.floor(p.synergy)}%`;
     drawOutlinedText(
       ctx,
       synLabel,
       314,
       8,
-      synReady ? (synBlink ? '#FFE97D' : '#DCE8F7') : '#F4ECE0',
+      synReady ? (synBlink ? activeVariant.primaryColor : '#FFFFFF') : '#F4ECE0',
       6,
       'center',
     );

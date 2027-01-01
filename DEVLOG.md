@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 05:48（北京时间）· v0.37.0 「双猫合体连携技」双变体（银霜彗星破甲阵 / 金鬃万象狮吼潮）
+
+- **本次目标**：正式开启阶段十一第一项——上线 **「双猫合体连携技」按主导猫区分的两套终结变体**：Haru 主导 **「银霜彗星破甲阵」**（冰霜减速 + 4.5s **+25% 破甲易伤** + 3 道高空彗星 + 双层八角符文阵），Chuyi 主导 **「金鬃万象狮吼潮」**（聚怪起拍 + 3 层声波海啸 + 正面 3 枚巨型穿透狮吼波 + 3.0s 琥珀灼烧 + 156px 大范围清弹 + 疾风猫薄荷提神），并配齐专属整数像素波纹、芯片风音效与双人合拍归属机制。
+- **核心模块与战斗机制亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/duo-ult.ts`](src/game/duo-ult.ts)：单源真理集中管理 `DUO_ULT_TIMING`（保持经典 `1.22s` 三拍节奏）、`HARU_COMET_MODS`、`CHUYI_ROAR_MODS`、`DUO_ULT_VARIANTS`、`resolveDuoUltVariant`、`getDuoUltVariantDef`、`formatDuoUltBanner` 与 `computeCometDropTargets`（阵内优先锁敌、不足 3 名以等边三角阵位补齐）；
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `DuoUltVariant`、`DuoUltState.leadCat`/`variant`、`Enemy.armorBreakTimer`/`armorBreakRatio`、粒子 `'frost_matrix' | 'comet_drop' | 'roar_tide'` 与音效 `'duo_comet_matrix' | 'duo_roar_tide'`）及 [`src/game/simulation.ts`](src/game/simulation.ts)：
+    - 单人 / AI 协战由出战猫主导，**本地双人同屏合作模式由收尾合拍方主导**（P1 收尾触发 `双人共鸣 · 银霜彗星破甲阵!`，P2 收尾触发 `双人共鸣 · 金鬃万象狮吼潮!`）；
+    - `damageEnemy` 接入 `+25%` 破甲易伤乘数，`updateEnemies` 自动递减并归零 `armorBreakTimer`；
+    - 两套变体均完整保留基础三拍兼容语义（`duo_start`、`slam_haru`、`roar_chuyi`、`duo_finale`、`duo_ring`、8 向 `duo_wave` 与双猫各 `+10 HP`、`+120` 分），同时差异化各自战术定位（打 Boss 硬骨头 vs 群怪割草清弹）。
+- **像素特效、音效与 UI 精雕亮点**：
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 3 种纯整数锐利像素粒子：`frost_matrix`（旋转双层八角形冰霜破甲符文阵 + 八向冰晶尖柱）、`comet_drop`（斜向坠落银霜彗星 + 冰银拖尾 + 落地十字碎甲星芒）与 `roar_tide`（锐利三层琥珀金/奶油白声波海啸扩散环 + 飞扬金羽）；
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 接入地面阵法分层渲染、变体能量光带 `drawDuoTether`、敌人破甲状态冰蓝碎盾像素标记，并将顶部中央偏右协同槽改为按当前出战猫实时显示冰蓝 **`[F] 破甲阵!`** 或暖金 **`[F] 狮吼潮!`**；
+  - 在 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `duo_comet_matrix`（八角冰晶阵泛音 + 彗星破甲重击）与 `duo_roar_tide`（恢弘狮吼轰鸣 + 三连金色声浪扫频）；
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 选角卡「大招」行同排精炼追加 `· 合体：破甲阵` / `· 合体：狮吼潮`（高度零增加）；全端版本标签统一对齐至 **`v0.37`**。
+- **实机校验与二轮精雕**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.37`，`534 === 534`，全部 6 行说明 `13px` 单行无溢出）、道场满协同 HUD、Haru「银霜彗星破甲阵」第 3 拍与 Chuyi「金鬃万象狮吼潮」第 3 拍逐帧截图目检，控制台 **0 报错**；依据首轮目检修复 3 处细节：修正 `comet_drop` 彗尾方向沿运动反方向向左上拖曳并加速落点节奏、精瘦 `roar_tide` 描边并拉开三层半径（`90/128/166`）消除粗黑堆叠感、精简并错开道场 `破甲` / `狮吼` 跳字垂直高度防止与伤害数字重叠。
+- **测试覆盖与校验**：扩展 [`tests/duo-ult.test.ts`](tests/duo-ult.test.ts) 至 7 项测试（新增纯逻辑映射/落点算法、破甲阵弹幕范围清除与 `+25%` 增伤实证、狮吼潮三层声浪/额外狮吼波/灼烧/156px 清弹/不缩短已有猫薄荷增益、以及双人合作收尾方决定变体）；全套 **33 文件 / 172 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.37.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十一第一项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十一第二项——新增自定义挑战房专属成就徽章外观纪念角标与「好友短码收藏夹」（最多本地保存 6 条常用沙盒短码，一键命名与复战）。
+
 ## 2027-01-02 04:49（北京时间）· v0.36.0 「自定义挑战房」沙盒与短码分享（阶段十收官）
 
 - **本次目标**：完成阶段十第四项（收官项）——上线 **「自定义挑战房」沙盒**，支持自由勾选 **起始波次（`W1–W30`）、固定场景主题、有序 Boss 组合（`0–4` 场）、3 大挑战词缀、12 张开局强化词条与满能开关**，内置 **`MC1-XXXXX-XXXXX-XXXXX` 校验短码编解码分享**（兼容 `?room=` 链接直达）、**3 套精选预设** 与 **严格零存档污染隔离**，并规划阶段十一路线图。

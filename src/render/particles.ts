@@ -583,6 +583,122 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x + sway - Math.floor(sz / 2), y - Math.floor(sz / 2) + 1, sz, sz - 1);
     ctx.fillStyle = pt.color;
     ctx.fillRect(x + sway - Math.floor(sz / 2), y - Math.floor(sz / 2), sz, Math.max(1, sz - 1));
+  } else if (pt.kind === 'frost_matrix') {
+    // Haru「银霜彗星破甲阵」：旋转双层八角形冰霜破甲符文阵 + 四正四斜冰晶尖角
+    const progress = 1 - ratio;
+    const rx = Math.max(12, Math.round(pt.size * (0.34 + progress * 0.68)));
+    const ry = Math.round(rx * 0.58);
+    ctx.strokeStyle = '#18324E';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 内旋双层菱形星阵（随时间旋转保持整数像素锐度）
+    const rot = pt.angle + progress * 1.4;
+    ctx.strokeStyle = pt.colorAlt ?? '#FFFFFF';
+    ctx.lineWidth = 1.5;
+    for (let layer = 0; layer < 2; layer++) {
+      const offset = rot + (layer * Math.PI) / 4;
+      ctx.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const a = offset + (i * Math.PI) / 2;
+        const px0 = Math.round(x + Math.cos(a) * rx * 0.86);
+        const py0 = Math.round(y + Math.sin(a) * ry * 0.86);
+        if (i === 0) ctx.moveTo(px0, py0);
+        else ctx.lineTo(px0, py0);
+      }
+      ctx.stroke();
+    }
+
+    // 八向冰晶尖柱与碎屑亮点
+    for (let i = 0; i < 8; i++) {
+      const a = rot + (i * Math.PI) / 4;
+      const vx0 = Math.round(x + Math.cos(a) * rx);
+      const vy0 = Math.round(y + Math.sin(a) * ry);
+      ctx.fillStyle = '#18324E';
+      ctx.fillRect(vx0 - 2, vy0 - 3, 5, 6);
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#9CEBFF';
+      ctx.fillRect(vx0 - 1, vy0 - 2, 3, 4);
+    }
+  } else if (pt.kind === 'comet_drop') {
+    // Haru 破甲阵斜向坠落的银霜巨型彗星（左上至右下光尾 + 落点十字冰晶爆闪）
+    const progress = 1 - ratio;
+    const tx = Math.round(pt.targetX ?? x);
+    const ty = Math.round(pt.targetY ?? y);
+    const startX = tx - 46;
+    const startY = ty - 98;
+    const travel = Math.min(1, progress * 2.3);
+    const curX = Math.round(startX + (tx - startX) * travel);
+    const curY = Math.round(startY + (ty - startY) * travel);
+
+    // 沿运动反方向（左上）拖曳冰银彗尾光束
+    for (let i = 1; i <= 5; i++) {
+      const bx = Math.round(curX - i * 6);
+      const by = Math.round(curY - i * 13);
+      if (by < -16) continue;
+      const sz = Math.max(2, 9 - i);
+      ctx.fillStyle = i <= 2 ? pt.color : (pt.colorAlt ?? '#7CE4FF');
+      ctx.fillRect(bx - Math.floor(sz / 2), by - Math.floor(sz / 2), sz, sz);
+    }
+    // 彗星冰晶核
+    ctx.fillStyle = '#1B3452';
+    ctx.fillRect(curX - 5, curY - 5, 10, 10);
+    ctx.fillStyle = pt.colorAlt ?? '#7CE4FF';
+    ctx.fillRect(curX - 4, curY - 4, 8, 8);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(curX - 2, curY - 2, 4, 4);
+
+    // 落地后绽放十字碎甲星芒与小裂环
+    if (progress > 0.36) {
+      const blast = Math.min(1, (progress - 0.36) / 0.64);
+      const arm = Math.max(4, Math.round(pt.size * (0.45 + blast * 0.8)));
+      ctx.fillStyle = '#1B3452';
+      ctx.fillRect(tx - arm - 1, ty - 2, arm * 2 + 3, 5);
+      ctx.fillRect(tx - 2, ty - arm - 1, 5, arm * 2 + 3);
+      ctx.fillStyle = pt.colorAlt ?? '#7CE4FF';
+      ctx.fillRect(tx - arm, ty - 1, arm * 2 + 1, 3);
+      ctx.fillRect(tx - 1, ty - arm, 3, arm * 2 + 1);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(tx - 2, ty - 2, 5, 5);
+    }
+  } else if (pt.kind === 'roar_tide') {
+    // Chuyi「金鬃万象狮吼潮」：锐利三层琥珀金/奶油白声波海啸扩散环 + 飞扬金羽
+    const progress = 1 - ratio;
+    const rx = Math.max(12, Math.round(pt.size * (0.28 + progress * 0.86)));
+    const ry = Math.round(rx * 0.56);
+    ctx.strokeStyle = '#3B1E0E';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.colorAlt ?? '#FF9E44';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(4, rx - 3), Math.max(3, ry - 2), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 狮鬃外涌金羽星屑与锯齿浪花点
+    for (let i = 0; i < 12; i++) {
+      const a = pt.angle + progress * 2.1 + (i * Math.PI * 2) / 12;
+      const sx = Math.round(x + Math.cos(a) * (rx + (i % 2 === 0 ? 3 : -1)));
+      const sy = Math.round(y + Math.sin(a) * (ry + (i % 2 === 0 ? 2 : -1)));
+      ctx.fillStyle = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#FFE066' : '#FF8A38';
+      ctx.fillRect(sx - 1, sy - 1, i % 2 === 0 ? 4 : 2, 2);
+    }
   } else if (pt.kind === 'tandem_burst') {
     // 双猫「默契连携」银霜×金鬃双色交叉星芒与扩散共鸣环
     const progress = 1 - ratio;

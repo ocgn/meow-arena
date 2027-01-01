@@ -13,6 +13,7 @@ import {
   getBossAffixSignature,
 } from '../game/affixes';
 import { CAT_CONFIGS } from '../game/characters';
+import { getDuoUltVariantDef, resolveDuoUltVariant } from '../game/duo-ult';
 import {
   getSkitCurrentLine,
   getSkitDomSignature,
@@ -253,7 +254,7 @@ function renderCatCard(catId: CatId, selected: boolean, portUrl: string, skinNam
           ${renderStatBar('射程', cfg.stats.rng, catId)}
         </div>
         <div class="skill-desc"><strong>连招：</strong>${cfg.basicDesc}</div>
-        <div class="skill-desc"><strong>大招：</strong>${cfg.ultName}</div>
+        <div class="skill-desc"><strong>大招：</strong>${cfg.ultName} · 合体：${getDuoUltVariantDef(resolveDuoUltVariant(catId)).shortLabel}</div>
         <div class="skill-desc"><strong>援护：</strong>${cfg.assistDesc}</div>
       </div>
     </button>
@@ -2594,7 +2595,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.36</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.37</div>
               <button
                 type="button"
                 class="title-rank-pill"

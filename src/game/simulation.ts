@@ -119,6 +119,15 @@ import {
   ULT_BASE_DAMAGE,
 } from './characters';
 import {
+  CHUYI_ROAR_MODS,
+  computeCometDropTargets,
+  DUO_ULT_TIMING,
+  formatDuoUltBanner,
+  getDuoUltVariantDef,
+  HARU_COMET_MODS,
+  resolveDuoUltVariant,
+} from './duo-ult';
+import {
   BOSS_CODEX_DEFS,
   computeCodexBonuses,
   createEmptyBossCodex,
@@ -269,8 +278,10 @@ function createInitialDuoUlt(): DuoUltState {
   return {
     active: false,
     reviveMode: false,
+    leadCat: 'haru',
+    variant: 'haru_comet',
     timer: 0,
-    duration: 1.22,
+    duration: DUO_ULT_TIMING.normalDuration,
     centerX: 240,
     centerY: 160,
     aimAngle: 0,
@@ -1580,7 +1591,7 @@ function damageTrainingDummy(
     state,
     tag ? `${finalDmg} ${tag}` : String(finalDmg),
     dummy.x + randRange(state, -5, 5),
-    dummy.y - (isHeavy ? 28 : 22),
+    dummy.y - (tag === '破甲' || tag === '狮吼' ? 38 : isHeavy ? 28 : 22),
     isHeavy ? '#FFE45E' : '#FFFFFF',
     isHeavy ? 1.25 : 1.0,
     isHeavy ? 0.72 : 0.56,
@@ -2887,7 +2898,9 @@ function damageEnemy(
   const hitCat: CatId = sourceCat ?? state.player.activeCat;
   const mods = computeUpgradeMods(state.upgrades);
   const isCrit = allowCrit && mods.critChance > 0 && nextRand(state) < mods.critChance;
-  const scaledDmg = damage * mods.damageMult * (isCrit ? mods.critMult : 1);
+  // 银霜彗星破甲阵施加的破甲易伤（如 +25% 最终伤害）
+  const armorBreakMult = (enemy.armorBreakTimer ?? 0) > 0 ? 1 + (enemy.armorBreakRatio ?? HARU_COMET_MODS.armorBreakRatio) : 1;
+  const scaledDmg = damage * mods.damageMult * armorBreakMult * (isCrit ? mods.critMult : 1);
   let finalDmg = Math.max(1, Math.round(scaledDmg));
   let tandemTriggered = false;
   let tandemBonus = 0;
@@ -4084,10 +4097,14 @@ export function castDuoUlt(state: GameState, source: 'p1' | 'p2' = 'p1'): boolea
     f.comboStep = 0;
   }
 
-  const duration = reviveMode ? 0.92 : 1.22;
+  const duration = reviveMode ? DUO_ULT_TIMING.reviveDuration : DUO_ULT_TIMING.normalDuration;
   p.invulnTimer = Math.max(p.invulnTimer, duration + 0.32);
   if (state.p2) state.p2.invulnTimer = Math.max(state.p2.invulnTimer, duration + 0.32);
   state.ultSpotlightTimer = duration + 0.12;
+
+  // 主导猫决定合体技终结变体：双人共鸣由收尾合拍方主导，单人/AI协战由出战猫主导
+  const leadCat: CatId = state.coop.active && coopResonance ? (source === 'p2' ? 'chuyi' : 'haru') : p.activeCat;
+  const variant = resolveDuoUltVariant(leadCat);
 
   // 计算双猫同屏对称阵型中心（双人存活时取双猫中点）
   const anchorX = state.coop.active && state.p2 ? (p.x + state.p2.x) * 0.5 : p.x;
@@ -4104,6 +4121,8 @@ export function castDuoUlt(state: GameState, source: 'p1' | 'p2' = 'p1'): boolea
   state.duoUlt = {
     active: true,
     reviveMode,
+    leadCat,
+    variant,
     coopResonance,
     timer: duration,
     duration,
@@ -4131,7 +4150,7 @@ export function castDuoUlt(state: GameState, source: 'p1' | 'p2' = 'p1'): boolea
     state.bannerTimer = 1.1;
     emitAudio(state, 'duo_revive', 1);
   } else {
-    state.bannerText = coopResonance ? '双人共鸣 · 银霜狮吼交响!' : '银霜狮吼交响!';
+    state.bannerText = formatDuoUltBanner(variant, coopResonance);
     state.bannerTimer = 1.25;
     emitAudio(state, 'duo_start', 1);
   }
@@ -4208,14 +4227,22 @@ function updateDuoUlt(state: GameState, dt: number): void {
       addFloatingText(state, '伙伴归队!', duo.centerX, duo.centerY - 26, '#FFE88A', 1.15, 0.9);
     }
   } else {
-    // 银霜狮吼交响：三拍递进高潮
-    duo.haruJump = elapsed < 0.38 ? Math.round(Math.sin((elapsed / 0.38) * Math.PI) * 24) : 0;
+    // 双猫合体技按主导猫区分两套三拍终结演出：
+    // - haru_comet「银霜彗星破甲阵」：寒霜减速 + 破甲易伤(+25%) + 3 道坠落彗星 + 八角符文阵
+    // - chuyi_roar「金鬃万象狮吼潮」：聚怪起拍 + 3 层声波海啸 + 正面巨型声波 + 灼烧击退 + 疾风提神
+    const variant = duo.variant ?? 'haru_comet';
+    const isHaruComet = variant === 'haru_comet';
+    const variantDef = getDuoUltVariantDef(variant);
+    const jumpAmp = isHaruComet ? 26 : 22;
+    duo.haruJump = elapsed < DUO_ULT_TIMING.beat1Time
+      ? Math.round(Math.sin((elapsed / DUO_ULT_TIMING.beat1Time) * Math.PI) * jumpAmp)
+      : 0;
 
-    // 第 1 拍：Haru 银霜黑爪重踏震慑周围敌人
-    if ((duo.phaseFlags & 1) === 0 && elapsed >= 0.38) {
+    // 第 1 拍：Haru 银霜黑爪跃起重踏
+    if ((duo.phaseFlags & 1) === 0 && elapsed >= DUO_ULT_TIMING.beat1Time) {
       duo.phaseFlags |= 1;
       emitAudio(state, 'slam_haru', 1);
-      addShake(state, 6.2, 0.24);
+      addShake(state, isHaruComet ? 6.6 : 5.4, 0.24);
       state.hitstopTimer = 0.055;
       state.particles.push({
         kind: 'slam_ring',
@@ -4223,20 +4250,46 @@ function updateDuoUlt(state: GameState, dt: number): void {
         y: duo.haruY + 2,
         vx: 0,
         vy: 0,
-        size: 98,
-        color: '#F2F4F7',
-        colorAlt: '#232934',
+        size: isHaruComet ? 104 : 96,
+        color: isHaruComet ? '#AEEBFF' : '#F2F4F7',
+        colorAlt: isHaruComet ? '#1F3A56' : '#232934',
         angle: 0,
         life: 0.44,
         maxLife: 0.44,
       });
-      spawnBurst(state, 'fur_silver', duo.haruX, duo.haruY - 6, 18, '#F2F4F7', '#6E7782', 42, 138);
+      if (isHaruComet) {
+        state.particles.push({
+          kind: 'frost_matrix',
+          x: duo.centerX,
+          y: duo.centerY + 2,
+          vx: 0,
+          vy: 0,
+          size: 86,
+          color: '#7CE4FF',
+          colorAlt: '#DCE8F7',
+          angle: duo.aimAngle,
+          life: 0.48,
+          maxLife: 0.48,
+        });
+      }
+      spawnBurst(state, 'fur_silver', duo.haruX, duo.haruY - 6, 18, '#F2F4F7', isHaruComet ? '#7CE4FF' : '#6E7782', 42, 138);
 
+      const beat1Radius = isHaruComet ? HARU_COMET_MODS.beat1Radius : CHUYI_ROAR_MODS.beat1Radius;
+      const beat1Dmg = isHaruComet ? HARU_COMET_MODS.beat1Damage : CHUYI_ROAR_MODS.beat1Damage;
       for (const enemy of state.enemies) {
         const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
-        if (d <= 104 + enemy.radius) {
+        if (d <= beat1Radius + enemy.radius) {
           const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
-          damageEnemy(state, enemy, 52 * dmgScale, Math.cos(ang) * 78, Math.sin(ang) * 78, 0.65, true, true, true, 'haru');
+          // Haru 变体震慑并挂霜/破甲；Chuyi 变体轻微向中心聚拢以便下一拍声波海啸一网打尽
+          const kb = isHaruComet ? 78 : -52;
+          damageEnemy(state, enemy, beat1Dmg * dmgScale, Math.cos(ang) * kb, Math.sin(ang) * kb, 0.65, true, true, true, 'haru');
+          if (isHaruComet && enemy.hp > 0) {
+            const slow = enemy.isBoss ? HARU_COMET_MODS.beat1FrostRatio * 0.5 : HARU_COMET_MODS.beat1FrostRatio;
+            enemy.frostTimer = Math.max(enemy.frostTimer, HARU_COMET_MODS.beat1FrostDuration);
+            enemy.frostRatio = Math.max(enemy.frostRatio, slow);
+            enemy.armorBreakTimer = Math.max(enemy.armorBreakTimer ?? 0, HARU_COMET_MODS.armorBreakDuration);
+            enemy.armorBreakRatio = Math.max(enemy.armorBreakRatio ?? 0, HARU_COMET_MODS.armorBreakRatio);
+          }
         }
       }
       for (const obs of state.obstacles) {
@@ -4244,27 +4297,67 @@ function updateDuoUlt(state: GameState, dt: number): void {
           damageObstacle(state, obs, 45);
         }
       }
-      hitTrainingDummiesInRadius(state, duo.centerX, duo.centerY, 104, 52 * dmgScale, true, '合体震击', 'duo_ult');
+      hitTrainingDummiesInRadius(state, duo.centerX, duo.centerY, beat1Radius, beat1Dmg * dmgScale, true, '合体震击', 'duo_ult');
     }
 
-    // 第 2 拍：Chuyi 狮鬃五向穿刺声波齐射
-    if ((duo.phaseFlags & 2) === 0 && elapsed >= 0.56) {
+    // 第 2 拍：Chuyi 狮鬃五向穿刺声波齐射 + 变体前兆铺垫
+    if ((duo.phaseFlags & 2) === 0 && elapsed >= DUO_ULT_TIMING.beat2Time) {
       duo.phaseFlags |= 2;
       emitAudio(state, 'roar_chuyi', 1);
-      addShake(state, 4.8, 0.18);
+      addShake(state, isHaruComet ? 4.8 : 5.6, 0.18);
       state.particles.push({
         kind: 'roar_arc',
         x: duo.chuyiX + Math.cos(duo.aimAngle) * 14,
         y: duo.chuyiY - 8 + Math.sin(duo.aimAngle) * 10,
         vx: Math.cos(duo.aimAngle) * 185,
         vy: Math.sin(duo.aimAngle) * 185,
-        size: 48,
+        size: isHaruComet ? 48 : 58,
         color: '#FAF5EC',
-        colorAlt: '#E6B873',
+        colorAlt: isHaruComet ? '#E6B873' : '#FF9E44',
         angle: duo.aimAngle,
         life: 0.46,
         maxLife: 0.46,
       });
+      if (isHaruComet) {
+        // 提前在 3 个彗星靶点标示冰蓝蓄能预警圈，强化砸落节奏感
+        const previewTargets = computeCometDropTargets(
+          duo.centerX,
+          duo.centerY,
+          duo.aimAngle,
+          state.enemies,
+          HARU_COMET_MODS.matrixRadius,
+        );
+        for (const t of previewTargets) {
+          state.particles.push({
+            kind: 'charge_ring',
+            x: t.x,
+            y: t.y + 2,
+            vx: 0,
+            vy: 0,
+            size: 26,
+            color: '#9CEBFF',
+            colorAlt: '#1B3452',
+            angle: 0,
+            life: 0.34,
+            maxLife: 0.34,
+          });
+        }
+      } else {
+        // Chuyi 变体在第二拍先掀起一道先锋金浪
+        state.particles.push({
+          kind: 'roar_tide',
+          x: duo.centerX,
+          y: duo.centerY + 2,
+          vx: 0,
+          vy: 0,
+          size: 84,
+          color: '#FFE88A',
+          colorAlt: '#FF9E44',
+          angle: duo.aimAngle,
+          life: 0.42,
+          maxLife: 0.42,
+        });
+      }
       spawnBurst(state, 'fur_gold', duo.chuyiX, duo.chuyiY - 8, 16, '#FAF5EC', '#C6833E', 50, 140);
 
       for (const offset of [-0.44, -0.22, 0, 0.22, 0.44]) {
@@ -4284,16 +4377,17 @@ function updateDuoUlt(state: GameState, dt: number): void {
       }
     }
 
-    // 第 3 拍：双猫终极共鸣八向爆裂 + 双猫温暖回血
-    if ((duo.phaseFlags & 4) === 0 && elapsed >= 0.84) {
+    // 第 3 拍：按主导猫触发专属终结大演出 + 基础共鸣环与双猫回血
+    if ((duo.phaseFlags & 4) === 0 && elapsed >= DUO_ULT_TIMING.beat3Time) {
       duo.phaseFlags |= 4;
       duo.haruAnim = 'victory';
       duo.chuyiAnim = 'victory';
       duo.haruAnimTime = 0;
       duo.chuyiAnimTime = 0;
       emitAudio(state, 'duo_finale', 1);
-      addShake(state, 8.0, 0.3);
-      state.hitstopTimer = 0.065;
+      emitAudio(state, isHaruComet ? 'duo_comet_matrix' : 'duo_roar_tide', 1.05);
+      addShake(state, isHaruComet ? 8.2 : 8.8, 0.34);
+      state.hitstopTimer = 0.068;
       state.particles.push({
         kind: 'heart',
         x: duo.haruX + 6,
@@ -4326,21 +4420,32 @@ function updateDuoUlt(state: GameState, dt: number): void {
         y: duo.centerY + 2,
         vx: 0,
         vy: 0,
-        size: 132,
-        color: '#F2F4F7',
-        colorAlt: '#FFE066',
+        size: variantDef.ringSize,
+        color: isHaruComet ? '#DCE8F7' : '#FFF4C8',
+        colorAlt: variantDef.primaryColor,
         angle: 0,
         life: 0.56,
         maxLife: 0.56,
       });
-      spawnBurst(state, 'fur_silver', duo.centerX, duo.centerY - 6, 18, '#F2F4F7', '#8EA6C2', 55, 160);
-      spawnBurst(state, 'fur_gold', duo.centerX, duo.centerY - 6, 18, '#FAF5EC', '#E6B873', 55, 160);
 
+      // 清除变体专属半径内的敌方弹幕，转化成银冰/暖金星屑
+      const clearRadius = variantDef.clearOrbRadius;
+      const orbColorA = isHaruComet ? '#9CEBFF' : '#FFE066';
+      const orbColorB = isHaruComet ? '#FFFFFF' : '#FF9E44';
+      state.enemyOrbs = state.enemyOrbs.filter((orb) => {
+        if (Math.hypot(orb.x - duo.centerX, orb.y - duo.centerY) <= clearRadius) {
+          spawnBurst(state, 'spark', orb.x, orb.y, 3, orbColorA, orbColorB, 22, 68);
+          return false;
+        }
+        return true;
+      });
+
+      // 公共 8 向双猫共鸣穿刺波（伤害按 50%/50% 均分归属）
       for (let i = 0; i < 8; i++) {
         const ang = duo.aimAngle + (i * Math.PI * 2) / 8;
         spawnProjectile(
           state,
-          state.player.activeCat,
+          duo.leadCat ?? state.player.activeCat,
           'duo_wave',
           ang,
           245,
@@ -4354,6 +4459,174 @@ function updateDuoUlt(state: GameState, dt: number): void {
         );
       }
 
+      if (isHaruComet) {
+        // 银霜彗星破甲阵专属终结：双层八角符文阵 + 3 道高空彗星砸落 + 全阵寒霜与 +25% 破甲易伤
+        state.particles.push({
+          kind: 'frost_matrix',
+          x: duo.centerX,
+          y: duo.centerY + 2,
+          vx: 0,
+          vy: 0,
+          size: HARU_COMET_MODS.matrixRadius,
+          color: '#7CE4FF',
+          colorAlt: '#FFFFFF',
+          angle: 0,
+          life: 0.72,
+          maxLife: 0.72,
+        });
+        state.particles.push({
+          kind: 'frost_matrix',
+          x: duo.centerX,
+          y: duo.centerY + 2,
+          vx: 0,
+          vy: 0,
+          size: 86,
+          color: '#DCE8F7',
+          colorAlt: '#9CEBFF',
+          angle: Math.PI / 8,
+          life: 0.62,
+          maxLife: 0.62,
+        });
+        const cometTargets = computeCometDropTargets(
+          duo.centerX,
+          duo.centerY,
+          duo.aimAngle,
+          state.enemies,
+          HARU_COMET_MODS.matrixRadius,
+        );
+        for (const t of cometTargets) {
+          state.particles.push({
+            kind: 'comet_drop',
+            x: t.x,
+            y: t.y,
+            targetX: t.x,
+            targetY: t.y + 2,
+            vx: 0,
+            vy: 0,
+            size: 16,
+            color: '#FFFFFF',
+            colorAlt: '#7CE4FF',
+            angle: 0,
+            life: 0.56,
+            maxLife: 0.56,
+          });
+        }
+        spawnBurst(state, 'fur_silver', duo.centerX, duo.centerY - 6, 24, '#F2F4F7', '#7CE4FF', 62, 175);
+
+        for (const enemy of state.enemies) {
+          const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
+          if (d <= HARU_COMET_MODS.matrixRadius + enemy.radius) {
+            const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
+            const slow = enemy.isBoss ? HARU_COMET_MODS.frostRatio * 0.5 : HARU_COMET_MODS.frostRatio;
+            enemy.frostTimer = Math.max(enemy.frostTimer, HARU_COMET_MODS.frostDuration);
+            enemy.frostRatio = Math.max(enemy.frostRatio, slow);
+            enemy.armorBreakTimer = Math.max(enemy.armorBreakTimer ?? 0, HARU_COMET_MODS.armorBreakDuration);
+            enemy.armorBreakRatio = Math.max(enemy.armorBreakRatio ?? 0, HARU_COMET_MODS.armorBreakRatio);
+            damageEnemy(
+              state,
+              enemy,
+              HARU_COMET_MODS.cometDamage * dmgScale,
+              Math.cos(ang) * 90,
+              Math.sin(ang) * 90,
+              0.42,
+              true,
+              false,
+              true,
+              'haru',
+              true,
+            );
+          }
+        }
+        for (const obs of state.obstacles) {
+          if (obs.destructible && Math.hypot(obs.x - duo.centerX, obs.y - duo.centerY) <= HARU_COMET_MODS.matrixRadius) {
+            damageObstacle(state, obs, 38);
+          }
+        }
+        hitTrainingDummiesInRadius(
+          state,
+          duo.centerX,
+          duo.centerY,
+          HARU_COMET_MODS.matrixRadius,
+          HARU_COMET_MODS.cometDamage * dmgScale,
+          true,
+          '破甲',
+          'duo_ult',
+        );
+      } else {
+        // 金鬃万象狮吼潮专属终结：三层声波海啸 + 3 枚巨型正面狮吼波 + 全阵灼烧击退 + 疾风提神
+        for (let i = 0; i < 3; i++) {
+          state.particles.push({
+            kind: 'roar_tide',
+            x: duo.centerX,
+            y: duo.centerY + 2,
+            vx: 0,
+            vy: 0,
+            size: 90 + i * 38,
+            color: i === 2 ? '#FFFFFF' : '#FFE066',
+            colorAlt: i === 0 ? '#FF8A38' : '#E0A863',
+            angle: duo.aimAngle + i * 0.45,
+            life: 0.48 + i * 0.14,
+            maxLife: 0.48 + i * 0.14,
+          });
+        }
+        spawnBurst(state, 'fur_gold', duo.centerX, duo.centerY - 6, 26, '#FAF5EC', '#FF9E44', 66, 185);
+        for (const offset of [-0.22, 0, 0.22]) {
+          spawnProjectile(
+            state,
+            'chuyi',
+            'roarwave',
+            duo.aimAngle + offset,
+            CHUYI_ROAR_MODS.surgeWaveSpeed,
+            CHUYI_ROAR_MODS.surgeWaveDamage * dmgScale,
+            210,
+            0.78,
+            14,
+            16,
+            { x: duo.centerX, y: duo.centerY },
+            true,
+          );
+        }
+        for (const enemy of state.enemies) {
+          if (enemy.hp <= 0) continue;
+          const d = Math.hypot(enemy.x - duo.centerX, enemy.y - duo.centerY);
+          if (d <= CHUYI_ROAR_MODS.tideRadius + enemy.radius) {
+            const ang = Math.atan2(enemy.y - duo.centerY, enemy.x - duo.centerX);
+            const wasUnburned = enemy.burnTimer <= 0;
+            enemy.burnTimer = Math.max(enemy.burnTimer, CHUYI_ROAR_MODS.burnDuration);
+            enemy.burnDamage = Math.max(enemy.burnDamage, CHUYI_ROAR_MODS.burnDamage);
+            if (wasUnburned) enemy.burnTickTimer = 0.5;
+            damageEnemy(
+              state,
+              enemy,
+              CHUYI_ROAR_MODS.tideDamage * dmgScale,
+              Math.cos(ang) * CHUYI_ROAR_MODS.tideKnockback,
+              Math.sin(ang) * CHUYI_ROAR_MODS.tideKnockback,
+              0.46,
+              true,
+              false,
+              true,
+              'chuyi',
+              true,
+            );
+          }
+        }
+        // 金鬃狮吼振奋士气：给予在场双猫短暂猫薄荷疾风律动（不缩短已有更长增益）
+        state.player.catnipTimer = Math.max(state.player.catnipTimer, CHUYI_ROAR_MODS.catnipRefreshDuration);
+        if (state.p2) {
+          state.p2.catnipTimer = Math.max(state.p2.catnipTimer, CHUYI_ROAR_MODS.catnipRefreshDuration);
+        }
+        hitTrainingDummiesInRadius(
+          state,
+          duo.centerX,
+          duo.centerY,
+          CHUYI_ROAR_MODS.tideRadius,
+          CHUYI_ROAR_MODS.tideDamage * dmgScale,
+          true,
+          '狮吼',
+          'duo_ult',
+        );
+      }
+
       // 合体共鸣赋予双猫各 +10 HP 奖励与风格加分
       for (const id of ['haru', 'chuyi'] as const) {
         const v = state.player.roster[id];
@@ -4364,10 +4637,10 @@ function updateDuoUlt(state: GameState, dt: number): void {
       state.score += state.training.active ? 0 : 120;
       addFloatingText(
         state,
-        state.training.active ? '合体共鸣!' : '共鸣 +120!',
+        state.training.active ? variantDef.dojoFloatText : variantDef.finaleFloatText,
         duo.centerX,
         duo.centerY - 28,
-        '#FFE97D',
+        variantDef.primaryColor,
         1.2,
         0.95,
       );
@@ -6660,6 +6933,10 @@ function updateEnemies(state: GameState, dt: number): void {
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     e.frostTimer = Math.max(0, e.frostTimer - dt);
     if (e.frostTimer <= 0) e.frostRatio = 0;
+    if ((e.armorBreakTimer ?? 0) > 0) {
+      e.armorBreakTimer = Math.max(0, (e.armorBreakTimer ?? 0) - dt);
+      if (e.armorBreakTimer <= 0) e.armorBreakRatio = 0;
+    }
     e.meltCooldown = Math.max(0, e.meltCooldown - dt);
     e.tandemCooldown = Math.max(0, (e.tandemCooldown ?? 0) - dt);
     if ((e.tandemMarkTimer ?? 0) > 0) {

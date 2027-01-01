@@ -536,11 +536,18 @@ export interface PlayerState {
   roster: Record<CatId, CatVitalState>;
 }
 
-/** 双猫合体连携技「银霜狮吼交响」同屏演出状态 */
+/** 双猫合体连携技变体：Haru 主导「银霜彗星破甲阵」/ Chuyi 主导「金鬃万象狮吼潮」 */
+export type DuoUltVariant = 'haru_comet' | 'chuyi_roar';
+
+/** 双猫合体连携技同屏演出状态 */
 export interface DuoUltState {
   active: boolean;
   /** 伙伴阵亡时触发的绝境「羁绊唤醒」模式 */
   reviveMode: boolean;
+  /** 主导猫咪（单人为出战猫，双人共鸣为收尾合拍猫） */
+  leadCat?: CatId;
+  /** 非复活态终结演出变体 */
+  variant?: DuoUltVariant;
   /** 是否为双人同屏合作模式下双按共鸣触发的强化合体技 */
   coopResonance?: boolean;
   timer: number;
@@ -626,6 +633,9 @@ export interface Enemy {
   /** 银霜寒爪减速状态剩余秒数与减速比例（0..1） */
   frostTimer: number;
   frostRatio: number;
+  /** 银霜彗星破甲阵易伤剩余秒数与增伤比例（如 0.25 表示额外承受 +25% 伤害） */
+  armorBreakTimer?: number;
+  armorBreakRatio?: number;
   /** 琥珀火尾灼烧剩余秒数、跳伤间隔计时器与单跳伤害 */
   burnTimer: number;
   burnTickTimer: number;
@@ -742,7 +752,10 @@ export type ParticleKind =
   | 'paper_leaf'
   | 'petal'
   | 'steam_puff'
-  | 'tandem_burst';
+  | 'tandem_burst'
+  | 'frost_matrix'
+  | 'comet_drop'
+  | 'roar_tide';
 
 export interface Particle {
   kind: ParticleKind;
@@ -848,7 +861,9 @@ export type AudioEventType =
   | 'event_patrol'
   | 'event_clear'
   | 'skit_blip_haru'
-  | 'skit_blip_chuyi';
+  | 'skit_blip_chuyi'
+  | 'duo_comet_matrix'
+  | 'duo_roar_tide';
 
 export interface AudioEvent {
   type: AudioEventType;

@@ -50,7 +50,7 @@ export const TRAINING_DRILL_DEFS: Record<TrainingDrillId, TrainingDrillDef> = {
   duo_ult: {
     id: 'duo_ult',
     shortLabel: '合体连携',
-    desc: '协同槽满时释放双猫同屏「银霜狮吼交响」',
+    desc: '协同槽满时释放「银霜彗星破甲阵 / 金鬃万象狮吼潮」',
     accentColor: '#FF9BB8',
   },
 };
