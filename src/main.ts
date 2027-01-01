@@ -64,7 +64,9 @@ import {
   normalizeCoopEnabled,
   P2_KEY_MAP,
 } from './game/coop';
+import { getSkitHitZone } from './game/skit';
 import {
+  advanceSkit,
   chooseUpgrade,
   clearCatAccessories,
   createEmptyInput,
@@ -76,6 +78,7 @@ import {
   purchaseAccessory,
   purchaseCatSkin,
   purchaseNestDecor,
+  replayVictorySkit,
   resetTrainingDojo,
   returnToTitle,
   selectStartCat,
@@ -86,6 +89,8 @@ import {
   setCoopEnabled,
   setDailyChallenge,
   setSelectedAffixes,
+  setSkitsEnabled,
+  skipSkit,
   startNewGame,
   startTrainingDojo,
   tickGame,
@@ -437,6 +442,7 @@ async function bootstrap(): Promise<void> {
     accessibility = normalizeAccessibilitySettings(next);
     saveAccessibilitySettings(accessibility);
     renderer.setAccessibilitySettings(accessibility);
+    setSkitsEnabled(state, accessibility.showSkits);
     document.body.dataset.reduceFlash = accessibility.reduceFlash ? 'true' : 'false';
     return accessibility;
   };
@@ -609,6 +615,23 @@ async function bootstrap(): Promise<void> {
           ...accessibility,
           showDpsOverlay: !accessibility.showDpsOverlay,
         }),
+      onToggleShowSkits: () =>
+        applyAccessibility({
+          ...accessibility,
+          showSkits: !accessibility.showSkits,
+        }),
+      onAdvanceSkit: () => {
+        audio.unlock();
+        advanceSkit(state);
+      },
+      onSkipSkit: () => {
+        audio.unlock();
+        skipSkit(state);
+      },
+      onReplayVictorySkit: () => {
+        audio.unlock();
+        replayVictorySkit(state);
+      },
       onBindKey: (action: BindableAction, code: string) => {
         const res = bindActionKey(accessibility.keyBindings, action, code);
         if (res.changed) {
@@ -695,6 +718,21 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     updateMousePos(ev);
     if (state.phase !== 'playing') return;
+    // 命中正在播出的像素小剧场热区时优先执行跳过或推进，避免误触发挥爪攻击
+    if (ev.button === 0 && state.skit.active) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = ((ev.clientX - rect.left) / rect.width) * CANVAS_WIDTH;
+      const cy = ((ev.clientY - rect.top) / rect.height) * CANVAS_HEIGHT;
+      const hit = getSkitHitZone(cx, cy);
+      if (hit === 'skip') {
+        skipSkit(state);
+        return;
+      }
+      if (hit === 'advance') {
+        advanceSkit(state);
+        return;
+      }
+    }
     if (ev.button === 0) {
       mouseLeftDown = true;
       pendingInput.attackPressed = true;
@@ -782,6 +820,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (state.phase === 'upgrade') {
+      if (code === 'KeyX' && state.skit.active) {
+        skipSkit(state);
+        return;
+      }
       const idx = code === 'Digit1' ? 0 : code === 'Digit2' ? 1 : code === 'Digit3' ? 2 : -1;
       if (idx >= 0 && state.upgradeChoices[idx]) {
         chooseUpgrade(state, state.upgradeChoices[idx]);
@@ -790,6 +832,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (state.phase === 'gameover') {
+      if (code === 'KeyX' && state.skit.active) {
+        skipSkit(state);
+        return;
+      }
       if (code === 'Enter' || code === 'Space' || code === 'KeyR') {
         startNewGame(state, state.selectedStartCat);
       }
@@ -806,6 +852,12 @@ async function bootstrap(): Promise<void> {
     }
 
     if (state.phase !== 'playing') return;
+
+    // 快捷跳过当前正在播出的双猫对话气泡小剧场（KeyX 不冲突任何 P1/P2 按键）
+    if (code === 'KeyX' && state.skit.active && !Object.values(kb).includes('KeyX')) {
+      skipSkit(state);
+      return;
+    }
 
     // 双人同屏合作模式：P2 专用键位严格独立分发给 Chuyi，与 P1 Haru 零冲突
     if (state.coop.active) {

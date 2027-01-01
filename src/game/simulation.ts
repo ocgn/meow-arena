@@ -34,6 +34,17 @@ import {
   recordLiveDpsDamage,
 } from './dps';
 import {
+  advanceSkitState,
+  createInitialSkitState,
+  selectBossKoSkitScript,
+  selectIntroSkitScript,
+  selectVictorySkitScript,
+  SKIT_SCRIPTS,
+  skipSkitState,
+  startSkit,
+  stepSkit,
+} from './skit';
+import {
   ARENA_EVENT_DEFS,
   buildAirdropKinds,
   buildPatrolSpawnList,
@@ -486,6 +497,7 @@ export function createGameState(
     p2: null,
     arenaEvent: createInitialArenaEventState(),
     liveDps: createEmptyLiveDpsState(),
+    skit: createInitialSkitState(true),
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -707,6 +719,45 @@ export function toggleSelectedAffix(state: GameState, affixId: BossAffixId): Bos
 /** 导出给测试或外部检查空档案的便捷重导出 */
 export { createEmptyMetaProgress };
 
+/** 设置双猫剧情小剧场显示开关（关闭时立即收起当前气泡） */
+export function setSkitsEnabled(state: GameState, enabled: boolean): boolean {
+  state.skit.enabled = enabled;
+  if (!enabled && state.skit.active) {
+    skipSkitState(state.skit);
+  }
+  return enabled;
+}
+
+/** 推进当前小剧场（打字中立即补全整句，已展开则进入下一句或收尾） */
+export function advanceSkit(state: GameState): 'revealed' | 'next' | 'closed' | 'idle' {
+  return advanceSkitState(state.skit);
+}
+
+/** 立即跳过当前播出的整段小剧场 */
+export function skipSkit(state: GameState): boolean {
+  return skipSkitState(state.skit);
+}
+
+/** 结算页一键重看本局对应的凯旋小剧场（即便全局开关关闭也允许主动重播） */
+export function replayVictorySkit(state: GameState): boolean {
+  if (state.phase !== 'gameover' || !state.victory) return false;
+  const savedId = state.skit.lastVictoryScriptId;
+  const script =
+    (savedId ? SKIT_SCRIPTS[savedId] : undefined) ??
+    selectVictorySkitScript(state.mode, {
+      flawless: state.runStats.damageTaken === 0,
+      balancedDuo: false,
+    });
+  return startSkit(state.skit, script, true);
+}
+
+/** 主动触发指定剧本小剧场（供模拟流程与测试使用） */
+export function triggerSkit(state: GameState, scriptId: string, force = false): boolean {
+  const script = SKIT_SCRIPTS[scriptId];
+  if (!script) return false;
+  return startSkit(state.skit, script, force);
+}
+
 /** 记录离散音效事件 */
 function emitAudio(state: GameState, type: AudioEventType, gain = 1): void {
   state.audioEvents.push({ type, gain });
@@ -927,6 +978,16 @@ function finishRunVictory(state: GameState): void {
     maxLife: 1.1,
   });
   finalizeRunEnd(state, true, titlesBefore);
+  // 触发凯旋双猫对话气泡小剧场（优先无伤 / 四冠 / 每日 / 均衡双猫专属对白）
+  const endReport = buildBattleReport(state);
+  const victoryScript = selectVictorySkitScript(state.mode, {
+    flawless: state.runStats.damageTaken === 0,
+    balancedDuo:
+      endReport.totalDamage >= 300 &&
+      endReport.haruSharePct >= 40 &&
+      endReport.haruSharePct <= 60,
+  });
+  startSkit(state.skit, victoryScript);
 }
 
 /** 选择初始开局场景主题（标题界面实时预览背景与下排互动道具） */
@@ -1046,6 +1107,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
+  skipSkitState(state.skit);
   state.bannerText = isCoop
     ? `双人合作 · ${ARENA_THEMES[state.arenaTheme].name}`
     : isBossRush
@@ -1059,6 +1121,12 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
   resetArenaEventForWave(state.arenaEvent, 1, mode);
+  // 开局播出一组轻量不阻塞战斗的双猫对话气泡小剧场
+  skipSkitState(state.skit);
+  startSkit(
+    state.skit,
+    selectIntroSkitScript(mode, state.arenaTheme, isCoop, chosen, state.dailyConfig.seed),
+  );
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
@@ -1193,6 +1261,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.shakeMagnitude = 0;
   state.ultSpotlightTimer = 0;
   state.duoUlt = createInitialDuoUlt();
+  skipSkitState(state.skit);
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
@@ -1563,6 +1632,7 @@ export function returnToTitle(state: GameState): void {
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
   state.liveDps = createEmptyLiveDpsState();
+  skipSkitState(state.skit);
   state.activeAffixes = [];
   state.mode = state.selectedStartMode;
   state.victory = false;
@@ -2279,6 +2349,9 @@ function handleEnemyDefeated(
             : 'MK-V 已瘫痪! 大胜利!';
     }
     state.bannerTimer = 1.7;
+    if (isBossKind(enemy.kind)) {
+      startSkit(state.skit, selectBossKoSkitScript(enemy.kind));
+    }
     state.particles.push({
       kind: 'boss_ring',
       x: enemy.x,
@@ -7668,11 +7741,14 @@ export function tickGame(
       });
     }
     updateEffects(state, dt * 0.6);
+    stepSkit(state.skit, dt, (speaker) =>
+      emitAudio(state, speaker === 'haru' ? 'skit_blip_haru' : 'skit_blip_chuyi', 0.9),
+    );
     return;
   }
   if (state.phase === 'paused' || state.phase === 'gameover') {
     if (state.phase === 'gameover' && state.victory) {
-      // 胜利结算画面保留主角与在场 P2 / AI 伙伴踩奶撒娇动画循环
+      // 胜利结算画面保留主角与在场 P2 / AI 伙伴踩奶撒娇动画循环，并推进凯旋小剧场
       state.player.anim = 'victory';
       state.player.animTime += dt;
       if (state.coop.active && state.p2 && !state.player.roster[state.p2.activeCat].fainted) {
@@ -7682,6 +7758,9 @@ export function tickGame(
         state.companion.anim = 'victory';
         state.companion.animTime += dt;
       }
+      stepSkit(state.skit, dt, (speaker) =>
+        emitAudio(state, speaker === 'haru' ? 'skit_blip_haru' : 'skit_blip_chuyi', 0.85),
+      );
     }
     updateEffects(state, dt * 0.5);
     return;
@@ -7699,6 +7778,9 @@ export function tickGame(
   state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
   state.chainZapCooldown = Math.max(0, state.chainZapCooldown - dt);
+  stepSkit(state.skit, dt, (speaker) =>
+    emitAudio(state, speaker === 'haru' ? 'skit_blip_haru' : 'skit_blip_chuyi', 0.9),
+  );
 
   if (state.comboTimer > 0) {
     state.comboTimer -= dt;

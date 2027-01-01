@@ -764,6 +764,14 @@ export class RetroAudio {
         this.tone('triangle', 784, 1046, 0.1, 0.07 * g, 0.12);
         this.tone('sine', 1046, 1568, 0.22, 0.075 * g, 0.18);
         break;
+      case 'skit_blip_haru':
+        // Haru 严肃冷幽默对话气泡低中频轻短声（英短沉稳口吻）
+        this.tone('triangle', 310, 265, 0.042, 0.032 * g);
+        break;
+      case 'skit_blip_chuyi':
+        // Chuyi 元气蓬松狮吼小剧场明快轻跃气泡音
+        this.tone('triangle', 540, 690, 0.046, 0.034 * g);
+        break;
     }
   }
 }

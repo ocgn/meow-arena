@@ -2,6 +2,25 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 01:52（北京时间）· v0.33.0 开场 / Boss 击败 / 凯旋像素双猫对话气泡小剧场（阶段十开启）
+
+- **本次目标**：正式开启阶段十第一项——上线 **「开场 / Boss 击败 / 凯旋像素双猫对话气泡小剧场」**（非阻塞演出、支持点击推进与 `[X]` 一键跳过、默认开启且可在设置中切换），生动呈现 **Haru（银渐层英短 · 严肃冷幽默）** 与 **Chuyi（金棕虎斑长毛 · 蓬松元气狮吼）** 的反差人设。
+- **像素美术与演出亮点**：
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 新增原生 `480×270` 像素漫画气泡剧院 `drawSkitOverlay`（固定于底部安全带 `y=198..244`，零遮挡顶栏 HUD、Boss 条与底栏按键提示，播出期间自动隐让右下角事件胶囊与 DPS 浮窗防止重叠）：
+    - 左右两侧同步渲染 Haru / Chuyi 实时换肤 + 三槽叠戴配饰合成头像（`64×64 → 32×32`），发言者上浮 `2px` 高亮、听众柔和暗化；
+    - 中央气泡配像素阶梯指向尾巴（随发言者左右翻转）、高对比无糊边名牌胶囊（`HARU · 银霜` / `CHUYI · 金鬃`）、6 种纯像素表情徽章（`calm`/`smug`/`shock`/`happy`/`roar`/`sleepy`）与 `9px` 清晰打字机中文对白；
+    - 场上发言猫头顶同步弹出迷你像素情绪气泡（自动避让 `AI` / `P1` / `P2` 徽标与 Chuyi 黑色耳尖毛簇）。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 为 **升级选卡面板**（Boss 击败衔接）与 **凯旋结算面板** 嵌入同风格 HTML 像素对话气泡条（通过 `syncSkitDom` 增量刷新避免打字机重绘弹窗，凯旋页收起后提供「重看凯旋双猫小剧场」按钮）。
+- **核心逻辑、剧本库与音效亮点**：
+  - 新增零 DOM / Canvas 依赖纯逻辑模块 [`src/game/skit.ts`](src/game/skit.ts)：内置 **17 组双猫反差幽默剧本**（开场 8 组覆盖四套场景主题 + Boss 连战 + 每日挑战 + 双人合作、Boss 击败 4 组精准对应 MK-V / G-IX / K-9 / O-IV、凯旋 5 组覆盖无伤 / 四冠 / 每日 / 双猫平分秋色 / 十波通关），每句严格 `≤ 18` 字保证单行锐利排版；共享 `SKIT_BOX_RECT` / `SKIT_SKIP_RECT` 单源命中区坐标，不消耗 `rngState` 确保每日种子确定性。
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `SkitMood`/`SkitTrigger`/`SkitLine`/`SkitScript`/`SkitState`、`GameState.skit` 及 `skit_blip_haru`/`skit_blip_chuyi`）、[`src/game/settings.ts`](src/game/settings.ts)（新增默认 `true` 的 `showSkits` 兼容旧档归一化并纳入配置签名）、[`src/audio/sfx.ts`](src/audio/sfx.ts)（新增 Haru 低中频沉稳气泡音与 Chuyi 明快轻跃气泡音，按每 3 个有效字节流播放）及 [`src/game/simulation.ts`](src/game/simulation.ts) / [`src/main.ts`](src/main.ts)（接入开局、Boss 击破、凯旋、升级/结算持续推进、画布热区点击与 `[X]` 快捷跳过，招式道场保持静默）。
+  - 全端版本标签（`package.json`、`overlay.ts`、`renderer.ts`、`share-card.ts`、`compare-chart.ts`、`polaroid-card.ts`）统一对齐至 **`v0.33`**。
+- **实机校验与两轮精雕**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.33`，`534 === 534`）、无障碍设置弹窗（将底部改为 `实时 DPS 小浮窗` + `双猫剧情小剧场` 两列并排并微收卡片间距至 `615 === 615` 彻底消除 `12px` 纵向滚动条）、开局 Haru 第一句（头顶 `..` 气泡与左下指向）、点击推进 Chuyi 第二句（右下狮吼声波徽章与右下指向）以及按 `[X]` 跳过全流程逐帧截图目检，控制台 **0 报错**；依据首轮截图将名牌/提示/跳过 pill 改为高对比无粗描边字效并将对白调至 `9px` 常规笔画，汉字锐利度大幅提升。
+- **测试覆盖与校验**：新增 [`tests/skit.test.ts`](tests/skit.test.ts)（5 项测试，覆盖 17 组剧本字数与选择矩阵、打字机/语音回调/推进/跳过/热区、`showSkits` 旧档兼容与签名、模拟层不阻塞开场且与关闭态 `rngState` 逐位一致及 Boss 击破/双人/道场隔离、四冠凯旋 `victory` 剧本与重播）；全套 **31 文件 / 156 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.33.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十第一项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十第二项——新增可收集「喵星玩具箱」像素纪念品（击破 Boss / 随机事件 / 每日挑战解锁毛线逗猫棒、发条小鱼、星辉羽毛等陈列装饰）。
+
 ## 2027-01-02 00:47（北京时间）· v0.32.0 双猫凯旋像素拍立得合照 PNG 导出（阶段九收官）
 
 - **本次目标**：完成阶段九第四项（收官项）——上线 **`800×960` 竖版复古双猫凯旋像素拍立得合照 PNG 导出**，同步渲染当前主题场景、实时皮肤、三槽叠戴配饰、双猫小窝装扮与胜场称号，接入结算页、战绩回顾与衣橱三大导出入口，并规划阶段十路线图。

@@ -825,7 +825,9 @@ export type AudioEventType =
   | 'event_airdrop'
   | 'event_catnip'
   | 'event_patrol'
-  | 'event_clear';
+  | 'event_clear'
+  | 'skit_blip_haru'
+  | 'skit_blip_chuyi';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -1038,6 +1040,45 @@ export interface LiveDpsState {
   peakHit: number;
 }
 
+/** 双猫对话气泡小剧场表情标识 */
+export type SkitMood = 'calm' | 'smug' | 'shock' | 'happy' | 'roar' | 'sleepy';
+
+/** 双猫对话气泡小剧场触发时机 */
+export type SkitTrigger = 'intro' | 'boss_ko' | 'victory';
+
+/** 小剧场单条台词 */
+export interface SkitLine {
+  speaker: CatId;
+  mood: SkitMood;
+  text: string;
+  duration?: number;
+}
+
+/** 小剧场完整剧本定义 */
+export interface SkitScript {
+  id: string;
+  trigger: SkitTrigger;
+  lines: readonly SkitLine[];
+}
+
+/** 双猫对话气泡小剧场运行时状态（非阻塞演出，不影响游戏随机流与核心计时） */
+export interface SkitState {
+  /** 是否开启剧情小剧场（默认 true，玩家可在设置中关闭） */
+  enabled: boolean;
+  /** 当前是否有正在播出的小剧场 */
+  active: boolean;
+  scriptId: string | null;
+  trigger: SkitTrigger | null;
+  lineIndex: number;
+  visibleChars: number;
+  typeTimer: number;
+  holdTimer: number;
+  lastBlipChar: number;
+  lines: SkitLine[];
+  /** 最近一次凯旋剧本 ID（供结算面板支持一键「重看剧场」） */
+  lastVictoryScriptId: string | null;
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
@@ -1149,6 +1190,8 @@ export interface GameState {
   arenaEvent: ArenaEventState;
   /** 可选实时 DPS 小浮窗统计态（纯显示，不污染存档与随机流） */
   liveDps: LiveDpsState;
+  /** 双猫像素对话气泡小剧场运行态（开场 / Boss 击败 / 凯旋，默认开启可跳过） */
+  skit: SkitState;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

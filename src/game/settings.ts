@@ -50,6 +50,8 @@ export interface AccessibilitySettings {
   highContrastTelegraph: boolean;
   /** 可选实时 DPS 小浮窗（默认关闭；开启后在画布右下角显示滚动秒伤与双猫分项） */
   showDpsOverlay: boolean;
+  /** 双猫像素对话气泡小剧场（默认开启；开场/Boss 击败/凯旋弹出可跳过对话气泡） */
+  showSkits: boolean;
   /** 自定义主键位映射 */
   keyBindings: KeyBindings;
 }
@@ -283,6 +285,7 @@ export const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
   reduceFlash: false,
   highContrastTelegraph: false,
   showDpsOverlay: false,
+  showSkits: true,
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
 };
 
@@ -293,6 +296,7 @@ export function createDefaultAccessibilitySettings(): AccessibilitySettings {
     reduceFlash: DEFAULT_ACCESSIBILITY_SETTINGS.reduceFlash,
     highContrastTelegraph: DEFAULT_ACCESSIBILITY_SETTINGS.highContrastTelegraph,
     showDpsOverlay: DEFAULT_ACCESSIBILITY_SETTINGS.showDpsOverlay,
+    showSkits: DEFAULT_ACCESSIBILITY_SETTINGS.showSkits,
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
   };
 }
@@ -372,6 +376,7 @@ export function normalizeAccessibilitySettings(
     highContrastTelegraph:
       typeof raw.highContrastTelegraph === 'boolean' ? raw.highContrastTelegraph : false,
     showDpsOverlay: typeof raw.showDpsOverlay === 'boolean' ? raw.showDpsOverlay : false,
+    showSkits: typeof raw.showSkits === 'boolean' ? raw.showSkits : true,
     keyBindings: normalizeKeyBindings(raw.keyBindings),
   };
 }
@@ -517,5 +522,5 @@ export function formatTitleControlsHint(bindings: KeyBindings): string {
 /** 生成用于 UI 变更检测的轻量签名 */
 export function getAccessibilitySignature(settings: AccessibilitySettings): string {
   const keySig = BINDABLE_ACTION_ORDER.map((action) => settings.keyBindings[action]).join(',');
-  return `${settings.shakeIntensity}|${settings.reduceFlash ? 1 : 0}|${settings.highContrastTelegraph ? 1 : 0}|${settings.showDpsOverlay ? 1 : 0}|${keySig}`;
+  return `${settings.shakeIntensity}|${settings.reduceFlash ? 1 : 0}|${settings.highContrastTelegraph ? 1 : 0}|${settings.showDpsOverlay ? 1 : 0}|${settings.showSkits ? 1 : 0}|${keySig}`;
 }

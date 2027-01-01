@@ -14,6 +14,11 @@ import {
 } from '../game/affixes';
 import { CAT_CONFIGS } from '../game/characters';
 import {
+  getSkitCurrentLine,
+  getSkitDomSignature,
+  getSkitVisibleText,
+} from '../game/skit';
+import {
   BOSS_CODEX_DEFS,
   BOSS_CODEX_ORDER,
   computeCodexBonuses,
@@ -152,6 +157,10 @@ export interface OverlayCallbacks {
   onToggleReduceFlash: () => AccessibilitySettings;
   onToggleHighContrastTelegraph: () => AccessibilitySettings;
   onToggleDpsOverlay: () => AccessibilitySettings;
+  onToggleShowSkits: () => AccessibilitySettings;
+  onAdvanceSkit: () => void;
+  onSkipSkit: () => void;
+  onReplayVictorySkit: () => void;
   onBindKey: (action: BindableAction, code: string) => BindKeyResult & { settings: AccessibilitySettings };
   onResetAccessibility: () => AccessibilitySettings;
   onTestShake: () => void;
@@ -306,6 +315,7 @@ export class UiOverlay {
   private latestHistoryRef: readonly BattleHistoryEntry[] = [];
   private latestReportEntry: BattleHistoryEntry | null = null;
   private latestStateRef: GameState | null = null;
+  private lastSkitDomSig = '';
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -514,6 +524,19 @@ export class UiOverlay {
       if (upgradeBtn) {
         const upgradeId = upgradeBtn.dataset.chooseUpgrade as UpgradeId;
         this.callbacks.onChooseUpgrade(upgradeId);
+        return;
+      }
+
+      const skitActionBtn = target.closest<HTMLElement>('[data-skit-action]');
+      if (skitActionBtn) {
+        const sAct = skitActionBtn.dataset.skitAction;
+        if (sAct === 'skip') {
+          this.callbacks.onSkipSkit();
+        } else if (sAct === 'replay') {
+          this.callbacks.onReplayVictorySkit();
+        } else {
+          this.callbacks.onAdvanceSkit();
+        }
         return;
       }
 
@@ -801,6 +824,14 @@ export class UiOverlay {
           : '已关闭「实时 DPS 小浮窗」';
         this.settingsNoticeKind = 'ok';
         this.renderSettingsModal();
+      } else if (action === 'toggle-skits') {
+        const next = this.callbacks.onToggleShowSkits();
+        this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+        this.settingsNotice = next.showSkits
+          ? '已开启「双猫剧情小剧场」：开场/Boss 击败/凯旋弹出可跳过对话气泡'
+          : '已关闭「双猫剧情小剧场」（凯旋页仍可主动重看）';
+        this.settingsNoticeKind = 'ok';
+        this.renderSettingsModal();
       } else if (action === 'cycle-touch') {
         this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
@@ -1047,9 +1078,9 @@ export class UiOverlay {
             <div class="a11y-desc">支持自动识别触屏设备、强制常显或桌面完全关闭</div>
           </div>
 
-          <div class="a11y-card full-span">
+          <div class="a11y-card">
             <div class="a11y-card-head">
-              <strong>实时 DPS 小浮窗 <span class="a11y-inline-desc">（局内右下角显示 3s 滚动总秒伤、Haru/Chuyi 分项与峰值单击，自动避让事件胶囊）</span></strong>
+              <strong>实时 DPS 小浮窗</strong>
               <button
                 type="button"
                 class="toggle-chip dps ${s.showDpsOverlay ? 'on' : ''}"
@@ -1057,6 +1088,20 @@ export class UiOverlay {
                 aria-pressed="${s.showDpsOverlay ? 'true' : 'false'}"
               >${s.showDpsOverlay ? '已开启' : '已关闭'}</button>
             </div>
+            <div class="a11y-desc">3s 滚动总秒伤、双猫分项与峰值单击</div>
+          </div>
+
+          <div class="a11y-card">
+            <div class="a11y-card-head">
+              <strong>双猫剧情小剧场</strong>
+              <button
+                type="button"
+                class="toggle-chip skit ${s.showSkits ? 'on' : ''}"
+                data-settings-action="toggle-skits"
+                aria-pressed="${s.showSkits ? 'true' : 'false'}"
+              >${s.showSkits ? '已开启' : '已关闭'}</button>
+            </div>
+            <div class="a11y-desc">开场/Boss/凯旋可跳过像素对话气泡</div>
           </div>
         </div>
 
@@ -1787,13 +1832,17 @@ export class UiOverlay {
             Object.values(state.upgrades).join(','),
           ].join('|');
 
-    if (key === this.lastKey) return;
+    if (key === this.lastKey) {
+      this.syncSkitDom(state);
+      return;
+    }
     const prevPhase = this.root.dataset.phase;
     if (prevPhase !== state.phase && state.phase !== 'gameover' && state.phase !== 'title') {
       this.exportNotice = '';
       this.exportNoticeKind = '';
     }
     this.lastKey = key;
+    this.lastSkitDomSig = '';
 
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
@@ -1988,7 +2037,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.32</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.33</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -2087,8 +2136,10 @@ export class UiOverlay {
               .join('')}
           </div>
           ${renderSynergyStrip(state.upgrades)}
+          <div class="skit-strip-host" data-skit-host="upgrade"></div>
         </div>
       `;
+      this.syncSkitDom(state);
       return;
     }
 
@@ -2306,6 +2357,7 @@ export class UiOverlay {
             ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}
           </div>
           ${exportStatusHtml}
+          ${report.victory ? '<div class="skit-strip-host" data-skit-host="victory"></div>' : ''}
           <div class="report-actions">
             <button type="button" class="primary-btn" data-action="restart">再来一局 [ENTER]</button>
             <button type="button" class="secondary-btn share-export-btn" data-action="export-report">导出战报 PNG</button>
@@ -2314,11 +2366,90 @@ export class UiOverlay {
           </div>
         </div>
       `;
+      this.syncSkitDom(state);
       return;
     }
 
     // playing 态清空主覆盖层，右下角持久音频混音坞独立悬浮不挡视野
     this.root.dataset.phase = 'playing' as GamePhase;
     this.phaseSlot.innerHTML = '';
+  }
+
+  /** 增量刷新升级/凯旋面板内的双猫像素对话气泡小剧场（避免打字机重绘整块弹窗） */
+  private syncSkitDom(state: GameState): void {
+    const host = this.phaseSlot.querySelector<HTMLElement>('.skit-strip-host');
+    if (!host) return;
+    const hostMode = host.dataset.skitHost ?? '';
+    const sig = `${hostMode}|${getSkitDomSignature(state.skit)}`;
+    if (sig === this.lastSkitDomSig) return;
+    this.lastSkitDomSig = sig;
+
+    const line = getSkitCurrentLine(state.skit);
+    if (!line) {
+      if (hostMode === 'victory') {
+        host.innerHTML = `
+          <div class="skit-replay-row">
+            <button type="button" class="skit-replay-btn" data-skit-action="replay">重看凯旋双猫小剧场</button>
+          </div>
+        `;
+      } else {
+        host.innerHTML = '';
+      }
+      return;
+    }
+
+    const isHaru = line.speaker === 'haru';
+    const haruUrl = this.callbacks.getPortraitPreviewUrl(
+      'haru',
+      state.meta.equippedHaruSkin,
+      state.meta.equippedHaruAccessories,
+    );
+    const chuyiUrl = this.callbacks.getPortraitPreviewUrl(
+      'chuyi',
+      state.meta.equippedChuyiSkin,
+      state.meta.equippedChuyiAccessories,
+    );
+    const moodTag =
+      line.mood === 'roar'
+        ? '吼!'
+        : line.mood === 'happy'
+          ? '♥'
+          : line.mood === 'shock'
+            ? '!'
+            : line.mood === 'smug'
+              ? '✦'
+              : line.mood === 'sleepy'
+                ? 'Z'
+                : '··';
+    const visibleText = getSkitVisibleText(state.skit);
+    const dots = state.skit.lines
+      .map((_, i) => `<span class="skit-dot ${i === state.skit.lineIndex ? 'active' : ''}"></span>`)
+      .join('');
+    const tip = state.skit.visibleChars < line.text.length ? '点击补全' : '点击继续';
+
+    host.innerHTML = `
+      <div class="skit-strip speaker-${line.speaker} mode-${hostMode}" data-skit-action="advance" title="点击推进对话或按 X 跳过">
+        <div class="skit-portrait ${isHaru ? 'speaking' : 'listening'} cat-haru">
+          <img src="${haruUrl}" width="64" height="64" alt="Haru" />
+          ${isHaru ? `<span class="skit-mood-chip">${moodTag}</span>` : ''}
+        </div>
+        <div class="skit-bubble">
+          <span class="skit-tail ${isHaru ? 'left' : 'right'}" aria-hidden="true"></span>
+          <div class="skit-bubble-top">
+            <span class="skit-name-pill">${isHaru ? 'HARU · 银霜' : 'CHUYI · 金鬃'}</span>
+            <span class="skit-meta-tip">${tip} · [X]跳过</span>
+          </div>
+          <div class="skit-line-text">${visibleText}<span class="skit-caret">${state.skit.visibleChars < line.text.length ? '▌' : ''}</span></div>
+          <div class="skit-bubble-foot">
+            <span class="skit-dots">${dots}</span>
+            <button type="button" class="skit-skip-btn" data-skit-action="skip">跳过 ×</button>
+          </div>
+        </div>
+        <div class="skit-portrait ${!isHaru ? 'speaking' : 'listening'} cat-chuyi">
+          <img src="${chuyiUrl}" width="64" height="64" alt="Chuyi" />
+          ${!isHaru ? `<span class="skit-mood-chip">${moodTag}</span>` : ''}
+        </div>
+      </div>
+    `;
   }
 }

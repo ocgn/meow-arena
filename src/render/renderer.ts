@@ -11,6 +11,12 @@ import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { ARENA_EVENT_DEFS, isGoldenCatnipActive } from '../game/events';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
 import {
+  getSkitCurrentLine,
+  getSkitVisibleText,
+  SKIT_BOX_RECT,
+  SKIT_SKIP_RECT,
+} from '../game/skit';
+import {
   BULLET_TIME_DURATION,
   CAT_CONFIGS,
   CATNIP_DURATION,
@@ -398,7 +404,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.32',
+      versionLabel: 'v0.33',
     });
   }
 
@@ -409,7 +415,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.32',
+      versionLabel: 'v0.33',
     });
   }
 
@@ -419,7 +425,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.32',
+      versionLabel: 'v0.33',
     });
   }
 
@@ -1091,6 +1097,11 @@ export class GameRenderer {
     // 11. 街机 HUD（非标题界面显示，不受屏幕震动影响）
     if (state.phase !== 'title') {
       this.drawHud(state);
+    }
+
+    // 12. 双猫剧情对话气泡小剧场（仅战斗阶段原生绘制于像素画布，升级/凯旋由对应面板呈现）
+    if (state.phase === 'playing' && state.skit.active) {
+      this.drawSkitOverlay(state);
     }
   }
 
@@ -1969,6 +1980,7 @@ export class GameRenderer {
 
   /** 在右下角绘制零重叠竞技场随机小事件倒计时胶囊（134×20） */
   private drawArenaEventPill(state: GameState): void {
+    if (state.skit.active && state.phase === 'playing') return;
     const ev = state.arenaEvent;
     if (!ev.activeId || ev.duration <= 0) return;
     const def = ARENA_EVENT_DEFS[ev.activeId];
@@ -2021,6 +2033,7 @@ export class GameRenderer {
    */
   private drawLiveDpsWidget(state: GameState): void {
     if (!this.accessibility.showDpsOverlay) return;
+    if (state.skit.active && state.phase === 'playing') return;
     const dps = state.liveDps;
     const ctx = this.ctx;
     const w = 108;
@@ -3851,5 +3864,272 @@ export class GameRenderer {
     }
     this.drawArenaEventPill(state);
     this.drawLiveDpsWidget(state);
+  }
+
+  /** 绘制小剧场像素表情符号（11×11 以内锐利纯像素几何） */
+  private drawMoodGlyph(
+    mood: import('../game/types').SkitMood,
+    cx: number,
+    cy: number,
+    time: number,
+    reduceFlash: boolean,
+  ): void {
+    const ctx = this.ctx;
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    switch (mood) {
+      case 'happy': {
+        // 粉红像素爱心（7×6）
+        ctx.fillStyle = '#FF6E97';
+        ctx.fillRect(x - 2, y - 2, 2, 2);
+        ctx.fillRect(x + 1, y - 2, 2, 2);
+        ctx.fillRect(x - 3, y - 1, 7, 2);
+        ctx.fillRect(x - 2, y + 1, 5, 1);
+        ctx.fillRect(x - 1, y + 2, 3, 1);
+        ctx.fillRect(x, y + 3, 1, 1);
+        ctx.fillStyle = '#FFD9E5';
+        ctx.fillRect(x - 2, y - 1, 1, 1);
+        break;
+      }
+      case 'roar': {
+        // 狮鬃咆哮三道橙金声波弧
+        const pulse = reduceFlash ? 0 : Math.floor(time * 10) % 2;
+        ctx.fillStyle = '#FF9C38';
+        ctx.fillRect(x - 3, y - 1, 2, 3);
+        ctx.fillStyle = '#FFE066';
+        ctx.fillRect(x, y - 2 - pulse, 1, 5 + pulse * 2);
+        ctx.fillRect(x + 2, y - 3, 1, 1);
+        ctx.fillRect(x + 3, y - 2, 1, 5);
+        ctx.fillRect(x + 2, y + 3, 1, 1);
+        break;
+      }
+      case 'shock': {
+        // 惊叹号闪烁标记
+        ctx.fillStyle = reduceFlash || Math.floor(time * 12) % 2 === 0 ? '#FFE44A' : '#FF6B4A';
+        ctx.fillRect(x - 1, y - 3, 2, 4);
+        ctx.fillRect(x - 1, y + 2, 2, 2);
+        break;
+      }
+      case 'smug': {
+        // 银金四角十字星
+        ctx.fillStyle = '#FFE97D';
+        ctx.fillRect(x, y - 3, 1, 7);
+        ctx.fillRect(x - 3, y, 7, 1);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(x - 1, y - 1, 3, 3);
+        break;
+      }
+      case 'sleepy': {
+        // 淡紫小 Z
+        ctx.fillStyle = '#C9B8FF';
+        ctx.fillRect(x - 2, y - 2, 5, 1);
+        ctx.fillRect(x + 1, y - 1, 1, 1);
+        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x - 1, y + 1, 1, 1);
+        ctx.fillRect(x - 2, y + 2, 5, 1);
+        break;
+      }
+      case 'calm':
+      default: {
+        // 淡定省略双点
+        ctx.fillStyle = '#A8D8FF';
+        ctx.fillRect(x - 3, y, 2, 2);
+        ctx.fillRect(x + 1, y, 2, 2);
+        break;
+      }
+    }
+  }
+
+  /** 在场内发言猫咪头顶绘制紧凑像素小情绪气泡（避开耳尖毛簇与 AI/P1/P2 徽标） */
+  private drawCatEmoteBubble(
+    state: GameState,
+    speaker: CatId,
+    mood: import('../game/types').SkitMood,
+  ): void {
+    let targetX: number | null = null;
+    let targetY: number | null = null;
+    if (state.player.activeCat === speaker) {
+      targetX = state.player.x;
+      targetY = state.player.y - (state.coop.active ? 57 : 49);
+    } else if (state.coop.active && state.p2 && state.p2.activeCat === speaker) {
+      targetX = state.p2.x;
+      targetY = state.p2.y - 57;
+    } else if (state.companion.active && state.companion.catId === speaker) {
+      targetX = state.companion.x;
+      targetY = state.companion.y - 63;
+    }
+    if (targetX === null || targetY === null) return;
+
+    const bob = this.accessibility.reduceFlash ? 0 : Math.round(Math.sin(state.time * 7) * 1.2);
+    const bx = Math.round(targetX - 7);
+    const by = Math.round(Math.max(46, targetY - 12 + bob));
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = '#1B1614';
+    ctx.fillRect(bx - 1, by - 1, 16, 13);
+    ctx.fillStyle = speaker === 'haru' ? '#F0F6FC' : '#FFF8EC';
+    ctx.fillRect(bx, by, 14, 11);
+    // 像素小尾巴
+    ctx.fillStyle = '#1B1614';
+    ctx.fillRect(bx + 6, by + 12, 3, 2);
+    ctx.fillStyle = speaker === 'haru' ? '#F0F6FC' : '#FFF8EC';
+    ctx.fillRect(bx + 6, by + 11, 3, 2);
+    ctx.fillRect(bx + 7, by + 12, 1, 1);
+    this.drawMoodGlyph(mood, bx + 7, by + 5, state.time, this.accessibility.reduceFlash);
+    ctx.restore();
+  }
+
+  /**
+   * 绘制 480×270 原生像素双猫对话气泡小剧场
+   * - 固定于底部安全带（y=198..244），零遮挡顶栏 HUD、Boss 条与底栏按键提示
+   * - 左右同步显示 Haru / Chuyi 换肤 + 三槽配饰实时 64→32 像素头像
+   * - 中央气泡尾巴动态指向当前发言猫，支持点击推进与 [跳过] 热区
+   */
+  private drawSkitOverlay(state: GameState): void {
+    const line = getSkitCurrentLine(state.skit);
+    if (!line) return;
+    const ctx = this.ctx;
+    const isHaru = line.speaker === 'haru';
+    const accent = isHaru ? '#8FD4FF' : '#FFE066';
+    const bubbleBg = isHaru ? '#EEF5FC' : '#FFF7E8';
+    const bubbleBorder = isHaru ? '#2A4058' : '#52341A';
+    const nameBg = isHaru ? '#1A2B40' : '#402612';
+    const nameFg = isHaru ? '#DCEEFF' : '#FFF0B8';
+
+    // 先在场上发言猫头顶弹出小情绪气泡
+    this.drawCatEmoteBubble(state, line.speaker, line.mood);
+
+    const { x, y, w, h } = SKIT_BOX_RECT;
+    ctx.save();
+
+    // 1. 复古像素阴影底框
+    ctx.fillStyle = 'rgba(10, 8, 12, 0.52)';
+    ctx.fillRect(x + 2, y + 2, w, h);
+    ctx.fillStyle = 'rgba(20, 14, 18, 0.94)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    // 2. 左右双猫实时合成头像框（发言者上浮 2px 高亮，听众柔和暗化）
+    const drawSpeakerFrame = (catId: CatId, fx: number): void => {
+      const speaking = line.speaker === catId;
+      const fy = y + 5 - (speaking ? 2 : 0);
+      const skin = catId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin;
+      const acc = catId === 'haru' ? this.activeHaruAccessories : this.activeChuyiAccessories;
+      const basePort = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
+      const port = this.skinCache.getComposedPortraitCanvas(
+        catId,
+        skin,
+        basePort,
+        this.assets.accessoriesPortraitSheet,
+        acc,
+      );
+
+      ctx.save();
+      ctx.fillStyle = catId === 'haru' ? '#1E2A38' : '#332216';
+      ctx.fillRect(fx, fy, 36, 36);
+      ctx.strokeStyle = speaking ? (catId === 'haru' ? '#8FD4FF' : '#FFE066') : '#5D524A';
+      ctx.strokeRect(fx + 0.5, fy + 0.5, 35, 35);
+      ctx.globalAlpha = speaking ? 1 : 0.45;
+      ctx.drawImage(port, 0, 0, 64, 64, fx + 2, fy + 2, 32, 32);
+      ctx.restore();
+
+      if (speaking) {
+        // 发言者外角小表情徽章
+        const gx = catId === 'haru' ? fx - 1 : fx + 35;
+        const gy = fy + 2;
+        ctx.fillStyle = '#141016';
+        ctx.fillRect(gx - 5, gy - 5, 11, 11);
+        ctx.strokeStyle = accent;
+        ctx.strokeRect(gx - 4.5, gy - 4.5, 10, 10);
+        this.drawMoodGlyph(line.mood, gx, gy, state.time, this.accessibility.reduceFlash);
+      }
+    };
+
+    drawSpeakerFrame('haru', x + 4);
+    drawSpeakerFrame('chuyi', x + w - 40);
+
+    // 3. 中央像素漫画气泡（含指向左右发言者的像素阶梯尾巴）
+    const bx = x + 48;
+    const by = y + 4;
+    const bw = w - 96;
+    const bh = h - 8;
+    ctx.fillStyle = bubbleBorder;
+    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = bubbleBg;
+    ctx.fillRect(bx, by, bw, bh);
+    // 顶部细高光边
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(bx + 1, by + 1, bw - 2, 1);
+
+    // 动态气泡尖尾
+    if (isHaru) {
+      ctx.fillStyle = bubbleBorder;
+      ctx.fillRect(bx - 5, by + 15, 5, 8);
+      ctx.fillRect(bx - 7, by + 17, 2, 4);
+      ctx.fillStyle = bubbleBg;
+      ctx.fillRect(bx - 4, by + 16, 5, 6);
+      ctx.fillRect(bx - 6, by + 18, 2, 2);
+    } else {
+      ctx.fillStyle = bubbleBorder;
+      ctx.fillRect(bx + bw, by + 15, 5, 8);
+      ctx.fillRect(bx + bw + 5, by + 17, 2, 4);
+      ctx.fillStyle = bubbleBg;
+      ctx.fillRect(bx + bw - 1, by + 16, 5, 6);
+      ctx.fillRect(bx + bw + 4, by + 18, 2, 2);
+    }
+
+    // 4. 发言猫名牌胶囊（骑在气泡上沿，高对比深底亮字无粗描边糊字）
+    const nameText = isHaru ? 'HARU · 银霜' : 'CHUYI · 金鬃';
+    const nw = 68;
+    const nx = isHaru ? bx + 6 : bx + bw - nw - 6;
+    const ny = by - 9;
+    ctx.fillStyle = nameBg;
+    ctx.fillRect(nx, ny, nw, 11);
+    ctx.strokeStyle = accent;
+    ctx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 10);
+    ctx.font = 'bold 7px "Microsoft YaHei", "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = nameFg;
+    ctx.fillText(nameText, Math.round(nx + nw / 2), Math.round(ny + 5.5));
+
+    // 5. 打字机对白文字（单行高清深墨色，9px 常规笔画在 480×270 像素画布下最锐利）
+    const visibleText = getSkitVisibleText(state.skit);
+    ctx.font = '9px "Microsoft YaHei", "Courier New", monospace';
+    const measuredW = ctx.measureText(line.text).width;
+    const textSize = measuredW > bw - 16 ? 8 : 9;
+    ctx.font = `${textSize}px "Microsoft YaHei", "Courier New", monospace`;
+    ctx.fillStyle = '#1E1512';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(visibleText, bx + 8, by + 8);
+
+    // 6. 底行进度圆点 + 轻提示 + [跳过] 像素热区按钮
+    const total = state.skit.lines.length;
+    for (let i = 0; i < total; i++) {
+      ctx.fillStyle = i === state.skit.lineIndex ? bubbleBorder : '#BEB4AA';
+      ctx.fillRect(bx + 8 + i * 7, by + 29, 4, 4);
+    }
+    const isTyping = state.skit.visibleChars < line.text.length;
+    const tipText = isTyping ? '点击补全 [X]跳过' : '点击继续 [X]跳过';
+    ctx.font = '7px "Microsoft YaHei", "Courier New", monospace';
+    ctx.fillStyle = '#5A4D45';
+    ctx.fillText(tipText, bx + 8 + total * 7 + 6, by + 26);
+
+    // 跳过按钮（严格对齐 SKIT_SKIP_RECT，高对比无描边确保笔画清晰）
+    const sk = SKIT_SKIP_RECT;
+    ctx.fillStyle = '#2B1F20';
+    ctx.fillRect(sk.x, sk.y, sk.w, sk.h);
+    ctx.strokeStyle = accent;
+    ctx.strokeRect(sk.x + 0.5, sk.y + 0.5, sk.w - 1, sk.h - 1);
+    ctx.font = '7px "Microsoft YaHei", "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFF2C8';
+    ctx.fillText('跳过 ×', Math.round(sk.x + sk.w / 2), Math.round(sk.y + sk.h / 2 + 0.5));
+
+    ctx.restore();
   }
 }

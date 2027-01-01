@@ -222,7 +222,7 @@ export function renderComparisonChartCanvas(
   history: readonly BattleHistoryEntry[],
   deps: CompareChartRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, getBackground, versionLabel = 'v0.32' } = deps;
+  const { assets, getBackground, versionLabel = 'v0.33' } = deps;
   const stats = buildHistoryComparisonStats(history);
   const latestTheme: ArenaThemeId =
     history.length > 0 && ARENA_THEMES[history[0].arenaTheme] ? history[0].arenaTheme : 'living';
