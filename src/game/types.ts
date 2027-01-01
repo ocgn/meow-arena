@@ -248,6 +248,10 @@ export interface TrainingDummy {
   windupTimer: number;
   orbAngle: number;
   totalDamage: number;
+  /** 默契连携标记（记录最近一次命中的猫咪、有效期与目标冷却） */
+  tandemMarkCat?: CatId;
+  tandemMarkTimer?: number;
+  tandemCooldown?: number;
 }
 
 /** 训练道场单次伤害时间戳样本（用于 3 秒滚动 DPS 计算） */
@@ -506,6 +510,10 @@ export interface Enemy {
   meltCooldown: number;
   /** 最近一次命中的猫咪来源（用于灼烧/融爆等持续伤害精确归属至战斗简报） */
   lastHitBy?: CatId;
+  /** 默契连携标记（主猫或 AI 伙伴命中后留下，另一只猫追击触发协同爆伤） */
+  tandemMarkCat?: CatId;
+  tandemMarkTimer?: number;
+  tandemCooldown?: number;
 }
 
 /** 敌方投射物（静电毛线球电球 / Boss 过载炽红尘球） */
@@ -608,7 +616,8 @@ export type ParticleKind =
   | 'steam_burst'
   | 'lucky_star'
   | 'paper_leaf'
-  | 'petal';
+  | 'petal'
+  | 'tandem_burst';
 
 export interface Particle {
   kind: ParticleKind;
@@ -703,7 +712,9 @@ export type AudioEventType =
   | 'run_victory'
   | 'book_topple'
   | 'planter_break'
-  | 'pot_shatter';
+  | 'pot_shatter'
+  | 'command_switch'
+  | 'tandem_strike';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -816,9 +827,14 @@ export interface RunStats {
   crits: number;
   maxSingleHit: number;
   maxSingleHitCat: CatId;
+  /** 本局触发双猫「默契连携」协同追击的总次数 */
+  tandemStrikes?: number;
 }
 
-/** 智能猫咪 AI 伙伴战术状态 */
+/** 玩家主动下达给 AI 伙伴的三档战术指令（护主 / 突袭 / 风筝） */
+export type CompanionCommand = 'guard' | 'assault' | 'kite';
+
+/** 智能猫咪 AI 伙伴当前帧实时行为态 */
 export type CompanionTactic = 'follow' | 'engage' | 'evade' | 'assist' | 'resting';
 
 /** 智能猫咪 AI 援护跟随伙伴运行时状态（实验开关默认关闭） */
@@ -857,6 +873,18 @@ export interface CompanionState {
   flashTimer: number;
   /** 环绕跟随相位（弧度） */
   orbitPhase: number;
+  /** 玩家主动下达的战术指令（护主 / 突袭 / 风筝） */
+  command: CompanionCommand;
+  /** 切换战术指令时头顶弹显 16×16 像素徽章的剩余秒数 */
+  commandBannerTimer: number;
+  /** 切换战术指令防连跳冷却（秒） */
+  commandCooldown: number;
+  /** 双猫「默契连携」叠加层数（0..3，满层进入「心意相通」） */
+  syncStacks: number;
+  /** 默契层数持续计时（秒） */
+  syncTimer: number;
+  /** 本局累计触发的「默契连携」次数 */
+  tandemCount: number;
 }
 
 /** 完整游戏世界状态 */

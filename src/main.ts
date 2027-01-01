@@ -48,13 +48,16 @@ import {
   normalizeAccessibilitySettings,
 } from './game/settings';
 import {
+  COMPANION_CMD_STORAGE_KEY,
   COMPANION_STORAGE_KEY,
+  normalizeCompanionCommand,
   normalizeCompanionEnabled,
 } from './game/companion-ai';
 import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
+  cycleCompanionCommand,
   equipCatSkin,
   equipNestDecor,
   purchaseCatSkin,
@@ -65,6 +68,7 @@ import {
   selectStartMode,
   selectStartTheme,
   setCompanionAiEnabled,
+  setCompanionCommand,
   setDailyChallenge,
   startNewGame,
   startTrainingDojo,
@@ -89,6 +93,7 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   type CatId,
+  type CompanionCommand,
   type DailyRecord,
   type GameMode,
   type HighScoreData,
@@ -294,6 +299,24 @@ function saveCompanionEnabled(enabled: boolean): void {
   }
 }
 
+/** 读取本地 AI 伙伴战术指令偏好 */
+function loadCompanionCommand(): CompanionCommand {
+  try {
+    return normalizeCompanionCommand(window.localStorage.getItem(COMPANION_CMD_STORAGE_KEY));
+  } catch {
+    return 'guard';
+  }
+}
+
+/** 写入本地 AI 伙伴战术指令偏好 */
+function saveCompanionCommand(cmd: CompanionCommand): void {
+  try {
+    window.localStorage.setItem(COMPANION_CMD_STORAGE_KEY, cmd);
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -338,8 +361,9 @@ async function bootstrap(): Promise<void> {
   let touchMode: TouchControlMode = loadTouchMode();
   let touchDeviceHint = probeTouchDevice();
   let accessibility: AccessibilitySettings = loadAccessibilitySettings();
-  // 应用持久化的智能 AI 伙伴实验开关（默认关闭）
+  // 应用持久化的智能 AI 伙伴实验开关与战术指令偏好（默认关闭 / 护主）
   setCompanionAiEnabled(state, loadCompanionEnabled());
+  setCompanionCommand(state, loadCompanionCommand(), false);
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -467,6 +491,12 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         const next = toggleCompanionAi(state);
         saveCompanionEnabled(next);
+        return next;
+      },
+      onSetCompanionCommand: (cmd: CompanionCommand) => {
+        audio.unlock();
+        const next = setCompanionCommand(state, cmd, true);
+        saveCompanionCommand(next);
         return next;
       },
       onSetShakeIntensity: (value: number) =>
@@ -666,6 +696,10 @@ async function bootstrap(): Promise<void> {
     if (codeMatchesAction(kb, code, 'ult')) pendingInput.ultPressed = true;
     if (codeMatchesAction(kb, code, 'swap')) pendingInput.swapPressed = true;
     if (codeMatchesAction(kb, code, 'duoUlt')) pendingInput.duoUltPressed = true;
+    if (codeMatchesAction(kb, code, 'companionCmd')) {
+      const nextCmd = cycleCompanionCommand(state);
+      saveCompanionCommand(nextCmd);
+    }
   });
 
   window.addEventListener('keyup', (ev) => {

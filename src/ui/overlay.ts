@@ -42,6 +42,10 @@ import {
   MAX_BATTLE_HISTORY,
 } from '../game/modes';
 import {
+  COMPANION_COMMAND_DEFS,
+  COMPANION_COMMAND_ORDER,
+} from '../game/companion-ai';
+import {
   DAILY_BIAS_PRESETS,
   getBossShortCode,
   getDailyRecordSignature,
@@ -52,6 +56,7 @@ import type {
   ArenaThemeId,
   BattleHistoryEntry,
   CatId,
+  CompanionCommand,
   GameMode,
   GamePhase,
   GameState,
@@ -109,6 +114,7 @@ export interface OverlayCallbacks {
   onBuyOrEquipNest: (nestId: NestDecorId) => void;
   onCycleTouchMode: () => TouchControlMode;
   onToggleCompanionAi: () => boolean;
+  onSetCompanionCommand: (cmd: CompanionCommand) => CompanionCommand;
   onSetShakeIntensity: (value: number) => AccessibilitySettings;
   onToggleReduceFlash: () => AccessibilitySettings;
   onToggleHighContrastTelegraph: () => AccessibilitySettings;
@@ -244,6 +250,7 @@ export class UiOverlay {
   private touchMode: TouchControlMode = 'auto';
   private touchActive = false;
   private companionEnabled = false;
+  private companionCommand: CompanionCommand = 'guard';
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
   private settingsOpen = false;
@@ -508,6 +515,12 @@ export class UiOverlay {
       } else if (action === 'toggle-companion') {
         this.companionEnabled = this.callbacks.onToggleCompanionAi();
         this.lastKey = '';
+      } else if (action === 'set-companion-cmd') {
+        const cmd = actionBtn.dataset.cmd as CompanionCommand | undefined;
+        if (cmd === 'guard' || cmd === 'assault' || cmd === 'kite') {
+          this.companionCommand = this.callbacks.onSetCompanionCommand(cmd);
+          this.lastKey = '';
+        }
       } else if (action === 'dojo-sparring') {
         this.callbacks.onToggleTrainingSparring();
         this.lastKey = '';
@@ -628,11 +641,21 @@ export class UiOverlay {
       } else if (action === 'toggle-companion') {
         this.companionEnabled = this.callbacks.onToggleCompanionAi();
         this.settingsNotice = this.companionEnabled
-          ? '已开启「AI 伙伴协战（实验）」：另一只猫咪将实时伴飞护主/风筝协同作战！'
+          ? '已开启「AI 伙伴协战（实验）」：另一只猫咪将实时伴飞作战，按 [G] 切换护主/突袭/风筝！'
           : '已关闭「AI 伙伴协战」，恢复经典单猫控场与援护切换玩法';
         this.settingsNoticeKind = 'ok';
         this.lastKey = '';
         this.renderSettingsModal();
+      } else if (action === 'set-companion-cmd') {
+        const cmd = btn.dataset.cmd as CompanionCommand | undefined;
+        if (cmd === 'guard' || cmd === 'assault' || cmd === 'kite') {
+          this.companionCommand = this.callbacks.onSetCompanionCommand(cmd);
+          const def = COMPANION_COMMAND_DEFS[this.companionCommand];
+          this.settingsNotice = `已切换 AI 伙伴战术为「${def.name}」：${def.desc}`;
+          this.settingsNoticeKind = 'ok';
+          this.lastKey = '';
+          this.renderSettingsModal();
+        }
       } else if (action === 'test-shake') {
         this.callbacks.onTestShake();
         this.settingsNotice =
@@ -850,14 +873,31 @@ export class UiOverlay {
         <div class="companion-settings-bar">
           <div class="companion-settings-copy">
             <strong>AI 伙伴协战 <span class="exp-badge">实验</span></strong>
-            <span>另一只猫咪由 AI 实时托管同屏协同作战（Haru 护主近战 / Chuyi 游击风筝），按 E 原地换猫，力竭后 F 唤醒</span>
+            <span>交替命中触发「默契连携」叠满 3 层心意相通；[G] 实时切令 · [E] 换猫 · [F] 唤醒</span>
           </div>
-          <button
-            type="button"
-            class="toggle-chip companion ${this.companionEnabled ? 'on' : ''}"
-            data-settings-action="toggle-companion"
-            aria-pressed="${this.companionEnabled ? 'true' : 'false'}"
-          >${this.companionEnabled ? '已开启' : '已关闭'}</button>
+          <div class="companion-settings-controls">
+            <div class="tactic-chip-row" role="group" aria-label="AI 伙伴战术指令">
+              ${COMPANION_COMMAND_ORDER.map((cid) => {
+                const def = COMPANION_COMMAND_DEFS[cid];
+                const sheetUrl = getSpriteUrl('companion_tactics_sheet.png');
+                const selected = this.companionCommand === cid;
+                return `<button
+                  type="button"
+                  class="tactic-chip tactic-${cid} ${selected ? 'selected' : ''}"
+                  data-settings-action="set-companion-cmd"
+                  data-cmd="${cid}"
+                  aria-pressed="${selected ? 'true' : 'false'}"
+                  title="${def.name}：${def.desc}"
+                ><span class="tactic-pixel-icon" style="background-image:url('${sheetUrl}');background-position:${-def.iconIndex * 16}px 0;" aria-hidden="true"></span><span>${def.shortName}</span></button>`;
+              }).join('')}
+            </div>
+            <button
+              type="button"
+              class="toggle-chip companion ${this.companionEnabled ? 'on' : ''}"
+              data-settings-action="toggle-companion"
+              aria-pressed="${this.companionEnabled ? 'true' : 'false'}"
+            >${this.companionEnabled ? '已开启' : '已关闭'}</button>
+          </div>
         </div>
 
         <div class="settings-notice kind-${this.settingsNoticeKind}">${this.settingsNotice}</div>
@@ -1316,6 +1356,7 @@ export class UiOverlay {
   public sync(state: GameState): void {
     this.latestHistoryRef = state.battleHistory;
     this.companionEnabled = state.companion.enabled;
+    this.companionCommand = state.companion.command;
     // 实时同步招式训练道场左下角快捷操作栏
     const showDojoBar = state.training.active && state.phase === 'playing';
     this.dojoBar.hidden = !showDojoBar;
@@ -1358,6 +1399,7 @@ export class UiOverlay {
             this.exportNotice,
             this.touchMode,
             state.companion.enabled ? 1 : 0,
+            state.companion.command,
             getAccessibilitySignature(this.accessibilitySettings),
             codexSig,
             metaSig,
@@ -1543,7 +1585,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.24</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.25</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1577,11 +1619,11 @@ export class UiOverlay {
             <div class="title-start-actions">
               <button
                 type="button"
-                class="secondary-btn companion-entry-btn ${state.companion.enabled ? 'on' : ''}"
+                class="secondary-btn companion-entry-btn ${state.companion.enabled ? `on cmd-${state.companion.command}` : ''}"
                 data-action="toggle-companion"
                 aria-pressed="${state.companion.enabled ? 'true' : 'false'}"
-                title="实验开关：让另一只猫咪由智能 AI 实时托管同屏协同作战"
-              >AI协战 ${state.companion.enabled ? '开' : '关'}</button>
+                title="实验开关：让另一只猫咪由智能 AI 实时托管同屏协同作战（局内按 ${formatKeyCode(this.accessibilitySettings.keyBindings.companionCmd)} 切换护主/突袭/风筝）"
+              >${state.companion.enabled ? `AI·${COMPANION_COMMAND_DEFS[state.companion.command].shortName}` : 'AI协战 关'}</button>
               <button type="button" class="secondary-btn dojo-entry-btn" data-action="training" title="无伤自由练习三段连招、蓄力重击、完美闪避与双猫合体">招式道场</button>
               <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
             </div>
@@ -1646,6 +1688,25 @@ export class UiOverlay {
                 : ''
             }
             <button type="button" class="secondary-btn" data-action="toggle-companion">AI 伙伴协战：${state.companion.enabled ? '开启中' : '已关闭'}</button>
+            ${
+              state.companion.enabled
+                ? `<div class="pause-tactic-row" role="group" aria-label="切换 AI 伙伴战术">
+                    ${COMPANION_COMMAND_ORDER.map((cid) => {
+                      const def = COMPANION_COMMAND_DEFS[cid];
+                      const sheetUrl = getSpriteUrl('companion_tactics_sheet.png');
+                      const selected = state.companion.command === cid;
+                      return `<button
+                        type="button"
+                        class="tactic-chip tactic-${cid} ${selected ? 'selected' : ''}"
+                        data-action="set-companion-cmd"
+                        data-cmd="${cid}"
+                        aria-pressed="${selected ? 'true' : 'false'}"
+                        title="${def.name}：${def.desc}"
+                      ><span class="tactic-pixel-icon" style="background-image:url('${sheetUrl}');background-position:${-def.iconIndex * 16}px 0;" aria-hidden="true"></span><span>${def.shortName}</span></button>`;
+                    }).join('')}
+                  </div>`
+                : ''
+            }
             <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
             ${inDojo ? '' : '<button type="button" class="secondary-btn" data-action="restart">重新开局</button>'}

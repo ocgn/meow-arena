@@ -4284,6 +4284,163 @@ def build_mode_icons_sheet() -> Image.Image:
     return sheet
 
 
+def build_companion_tactics_sheet() -> Image.Image:
+    """
+    绘制 48×16（3 枚 16×16）AI 伙伴战术指令精细像素徽章：
+    - 0 guard（护主）：冰蓝银霜镶金盾牌 + 清晰分离三趾猫肉球印
+    - 1 assault（突袭）：赤橙鎏金对称交叉利剑（清晰尖锋/横格护手/握柄）
+    - 2 kite（风筝）：翠绿薄荷羽翼与轻盈旋风流线（留足四边轮廓边距）
+    """
+    sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+    outline = hex_rgba("#18131A")
+
+    # 0. 护主（冰蓝银霜镶金盾牌 + 对称分离猫爪肉球）
+    c0 = PixelCanvas(16, 16)
+    s_hi = hex_rgba("#E4F7FF")
+    s_md = hex_rgba("#8FD4FF")
+    s_dk = hex_rgba("#4A7FAA")
+    s_deep = hex_rgba("#2B4F73")
+    rim_hi = hex_rgba("#FFF4C2")
+    rim_md = hex_rgba("#D8B86A")
+    paw_hi = hex_rgba("#FFF6EC")
+    paw_pk = hex_rgba("#FFB8C8")
+    for y in range(2, 14):
+        if y == 2:
+            xs = range(3, 13)
+        elif y <= 7:
+            xs = range(2, 14)
+        elif y <= 9:
+            xs = range(3, 13)
+        elif y == 10:
+            xs = range(4, 12)
+        elif y == 11:
+            xs = range(5, 11)
+        elif y == 12:
+            xs = range(6, 10)
+        else:
+            xs = range(7, 9)
+        for x in xs:
+            is_rim = y == 2 or x == min(xs) or x == max(xs) or y == 13
+            if is_rim:
+                c0.set(x, y, rim_hi if y <= 5 else rim_md)
+            elif x <= 6 and y <= 6:
+                c0.set(x, y, s_hi if (x + y <= 8) else s_md)
+            elif x >= 10 or y >= 11:
+                c0.set(x, y, s_deep if y >= 12 else s_dk)
+            else:
+                c0.set(x, y, s_md)
+    # 四颗分离圆润小趾豆（柔和蜜桃粉白对比，与下方主掌垫留出清晰间隙）
+    for px, py in [(5, 6), (6, 4), (9, 4), (10, 6)]:
+        c0.set(px, py, paw_pk if px in (5, 10) else paw_hi)
+    for px, py in [(5, 5), (10, 5)]:
+        c0.set(px, py, paw_hi)
+    # 主掌垫（上缘粉白，下缘蜜桃粉）
+    for px in range(6, 10):
+        c0.set(px, 8, paw_hi)
+    for px in range(5, 11):
+        c0.set(px, 9, paw_hi if px in (6, 9) else paw_pk)
+    for px in (6, 7, 8, 9):
+        c0.set(px, 10, paw_pk)
+    c0.apply_outline(outline)
+    sheet.alpha_composite(c0.img, (0, 0))
+
+    # 1. 突袭（精确手工对称矩阵：赤橙鎏金交叉双剑）
+    c1 = PixelCanvas(16, 16)
+    sw_map = {
+        'W': hex_rgba("#FFFDF2"),  # 锋尖炽白
+        'H': hex_rgba("#FFE07A"),  # 暖金剑脊
+        'M': hex_rgba("#FF7A38"),  # 炽橙主刃
+        'D': hex_rgba("#B83222"),  # 深绯暗刃
+        'G': hex_rgba("#F5C358"),  # 鎏金护手
+        'K': hex_rgba("#7A421D"),  # 深棕剑柄
+        'P': hex_rgba("#FFEFA6"),  # 剑首金珠
+    }
+    sword_rows = [
+        "................",
+        "................",
+        "..WH........HW..",
+        "..HMH......HMH..",
+        "...HMH....HMH...",
+        "....HMH..HMH....",
+        ".....HMHHMH.....",
+        "......HWWG......",
+        "...G..DMGD..G...",
+        "...GGDM..MDGG...",
+        "....GGD..DGG....",
+        "...K.G....G.K...",
+        "..PK........KP..",
+        "..P..........P..",
+        "................",
+        "................",
+    ]
+    for y, row in enumerate(sword_rows):
+        for x, ch in enumerate(row):
+            if ch in sw_map:
+                # 保证第 7 行中心对称炽白高光
+                if y == 7 and x == 9:
+                    c1.set(x, y, sw_map['H'])
+                elif y == 7 and x in (7, 8):
+                    c1.set(x, y, sw_map['W'])
+                else:
+                    c1.set(x, y, sw_map[ch])
+    c1.apply_outline(outline)
+    sheet.alpha_composite(c1.img, (16, 0))
+
+    # 2. 风筝（翠绿薄荷斜飞轻羽 + 象牙羽轴 + 清晰三层羽缺口 + 白色风弧）
+    c2 = PixelCanvas(16, 16)
+    wg_map = {
+        'W': hex_rgba("#F2FFF8"),  # 风弧亮白
+        'H': hex_rgba("#A8FFCC"),  # 薄荷高光
+        'M': hex_rgba("#4CD98C"),  # 翡翠主羽
+        'D': hex_rgba("#1E8055"),  # 深墨绿羽影
+        'Q': hex_rgba("#FFF6DC"),  # 象牙羽轴
+        'C': hex_rgba("#7CE8D8"),  # 清风青弧
+    }
+    wing_rows = [
+        "................",
+        "................",
+        "..........HHH...",
+        "........HHMMMH..",
+        ".......HMMMMQM..",
+        "......HMMMMQMD..",
+        ".....HMMM.QMD...",
+        "...CHMM..QMD....",
+        "..CC.MM.QMD.....",
+        "....W..QMD......",
+        "...WW.QMDD......",
+        ".....QMD........",
+        "....QMD.........",
+        "...Q............",
+        "................",
+        "................",
+    ]
+    # 手工加宽几根饱满灵动的羽片形成清晰羽毛轮廓，留足四边 >=2px 边距
+    for y, row in enumerate(wing_rows):
+        for x, ch in enumerate(row):
+            if ch in wg_map:
+                c2.set(x, y, wg_map[ch])
+    # 羽片外缘补满层次（右侧两处羽裂缺口营造轻盈羽毛感）
+    extra_feathers = [
+        (9, 2, 'H'), (10, 2, 'H'), (11, 2, 'H'), (12, 2, 'M'),
+        (13, 3, 'M'), (13, 4, 'D'),
+        (12, 5, 'M'), (12, 6, 'D'),
+        (11, 7, 'M'), (10, 8, 'D'),
+        (9, 9, 'D'), (7, 10, 'M'), (6, 11, 'M'),
+        (7, 6, 'M'), (6, 7, 'M'), (5, 8, 'M'), (6, 8, 'Q'),
+        (5, 9, 'M'), (6, 9, 'M'),
+        # 左侧灵动双道青白风弧（填补内空洞避免碎黑点）
+        (2, 6, 'C'), (3, 5, 'C'), (4, 5, 'W'), (4, 6, 'H'), (4, 7, 'C'),
+        (2, 9, 'C'), (3, 8, 'W'), (3, 7, 'C'), (7, 7, 'M'), (8, 7, 'Q'),
+        (9, 6, 'Q'), (8, 8, 'M'),
+    ]
+    for x, y, ch in extra_feathers:
+        c2.set(x, y, wg_map[ch])
+    c2.apply_outline(outline)
+    sheet.alpha_composite(c2.img, (32, 0))
+
+    return sheet
+
+
 def build_training_dummy_sheet() -> Image.Image:
     """
     绘制 192×40（4 帧 48×40）招式训练道场精细像素木桩精灵表：
@@ -4587,6 +4744,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     touch = Image.open(os.path.join(assets_dir, "touch_icons_sheet.png"))
     modes = Image.open(os.path.join(assets_dir, "mode_icons_sheet.png"))
     dummy = Image.open(os.path.join(assets_dir, "training_dummy_sheet.png"))
+    tactics = Image.open(os.path.join(assets_dir, "companion_tactics_sheet.png"))
 
     canvas = Image.new("RGBA", (1920, 2660), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
@@ -4618,6 +4776,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(touch, 16, 2420, 4)
     paste_s(modes, 380, 2420, 4)
     paste_s(dummy, 720, 2420, 4)
+    paste_s(tactics, 1540, 2420, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -4654,6 +4813,7 @@ def main() -> None:
         "touch_icons_sheet.png": build_touch_icons_sheet(),
         "mode_icons_sheet.png": build_mode_icons_sheet(),
         "training_dummy_sheet.png": build_training_dummy_sheet(),
+        "companion_tactics_sheet.png": build_companion_tactics_sheet(),
     }
 
     for name, img in assets.items():

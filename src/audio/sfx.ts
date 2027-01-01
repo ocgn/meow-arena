@@ -715,6 +715,17 @@ export class RetroAudio {
         this.tone('sine', 1480, 2217, 0.16, 0.05 * g, 0.08);
         this.tone('triangle', 260, 110, 0.11, 0.055 * g, 0.01);
         break;
+      case 'command_switch':
+        // AI 伙伴战术指令切换：清脆利落的芯片风指挥哨双音
+        this.tone('square', 659, 988, 0.055, 0.05 * g);
+        this.tone('triangle', 988, 1318, 0.08, 0.045 * g, 0.045);
+        break;
+      case 'tandem_strike':
+        // 双猫「默契连携」银金交错和谐和弦叮鸣
+        this.tone('triangle', 784, 1174, 0.09, 0.065 * g);
+        this.tone('square', 1046, 1568, 0.11, 0.05 * g, 0.03);
+        this.tone('sine', 1568, 2093, 0.14, 0.05 * g, 0.06);
+        break;
     }
   }
 }

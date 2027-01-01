@@ -2,6 +2,27 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 17:55（北京时间）· v0.25.0 AI 伙伴三档战术指令切换与双猫「默契连携」协同加成
+
+- **本次目标**：正式开启阶段八第一项——上线 **AI 伙伴三档战术指令切换（护主 / 突袭 / 风筝）** 与 **双猫交替命中「默契连携」协同加成**，并配套全新 `companion_tactics_sheet.png` 精细像素徽章与可自定义快捷键 `G`（兼容 `4`）。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_companion_tactics_sheet()` 并输出 `public/assets/sprites/companion_tactics_sheet.png`（`48×16`，3 枚 `16×16` 像素战术徽章），经三轮 `12×` 放大目检精雕：
+    - `guard`（护主阵势）：冰蓝银霜镶金盾牌 + 分离粉白猫肉球印；
+    - `assault`（突袭猛攻）：赤橙鎏金对称交叉双剑（尖锋/横格护手/握柄锐利对称）；
+    - `kite`（风筝游击）：翠绿薄荷斜飞轻羽 + 象牙羽轴 + 青白风弧（填补内空洞零碎点）。
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 `tandem_burst` 粒子（冰蓝×暖金双半环 + 交叉十字像素星芒）。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 接入战术语义色脚环（护主冰蓝 / 突袭炽橙 / 风筝翠绿虚线）、护主 `88px` 内主猫冰蓝护卫微环、满层「心意相通」银金虚线羁绊链（兼容 `reduceFlash`）、切令瞬间 `AI` 徽标上方弹出原生 `16×16` 像素徽章与 `y-78` 无遮挡短跳字，以及协同槽正下方 `x=259..350, y=31..42` 零重叠 `[G] 战术` + 3 颗 `4×3` 默契点 HUD 小牌。
+- **核心玩法、音频与交互亮点**：
+  - 升级 [`src/game/companion-ai.ts`](src/game/companion-ai.ts) 与 [`src/game/types.ts`](src/game/types.ts)：新增 `CompanionCommand`、`COMPANION_COMMAND_DEFS`（护主 12% 主猫减伤光环 + `8.2s` 援护冷却；突袭全屏追猎 Boss/精英 +20% 伤/+12% 移速/加速攻击；风筝 `1.22×` 预警灵敏 + 缩短闪避冷却 + 每次命中 `+2.0` 协同槽）、`COMPANION_CMD_STORAGE_KEY`（持久化偏好）、`computeCompanionSyncMods` 与 `getCompanionGuardPlayerReduction`。
+  - 升级 [`src/game/simulation.ts`](src/game/simulation.ts)：新增 `setCompanionCommand` / `cycleCompanionCommand`（含防抖与未开启 AI 提示）及双猫交替命中 `2.2s` 内触发的 **「默契连携」**（`+22%` / 保底 `+6` 追击伤害、`+4.5` 协同槽、`+3` 能量，叠加 0..3 层默契值满层进入「心意相通」，并完整兼容道场木桩演练且零污染存档）；跨局、开道场、回标题均保留战术偏好。
+  - 升级 [`src/game/settings.ts`](src/game/settings.ts) 与 [`src/main.ts`](src/main.ts)：新增第 14 项可重绑战斗动作槽 `companionCmd`（默认 `KeyG`，辅助 `Digit4`），全链路动态同步键帽与设置弹窗冲突互换；标题页 `AI协战` 按钮开启时直接呈现战术简称与语义色，设置弹窗与暂停菜单提供完整三枚像素图标单选芯片。
+  - 升级 [`src/audio/sfx.ts`](src/audio/sfx.ts)：新增芯片风指挥哨 `command_switch` 与银金双音和弦 `tandem_strike`。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.25`，`494 === 494` 零溢出）、设置弹窗（`585 === 585`、`barH: 49 === 49` 零滚动溢出）、招式道场实机按 `G` 切令弹出 `16×16` 翡翠羽翼徽章与 `[G] 风筝` HUD 小牌、以及暂停菜单等宽三战术芯片逐帧截图目检，零应用报错；依据实机截图修正了 HUD 战术小牌高度与色点比例、暂停战术芯片 `flex: 1` 对称布局，并将切令短跳字上移至 `y-78` 避开 `AI` 徽标与血条。
+- **测试覆盖**：扩充 [`tests/companion-ai.test.ts`](tests/companion-ai.test.ts) 至 8 项测试（新增战术指令归一化/防抖/跨局保留、突袭追 Boss/护主减伤/风筝预警差异化、以及双猫交替命中「默契连携」叠满 3 层加成与衰减校验）；全套 **23 文件 / 120 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.25.0`、标题徽章与分享卡默认版本对齐至 `v0.25`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段八第一项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段八第二项——新增本地双人同屏合作模式（P1 Haru WASD / P2 Chuyi 方向键独立操作、双血条 HUD 与合体共鸣双按判定）。
+
 ## 2027-01-01 16:47（北京时间）· v0.24.0 智能猫咪 AI 援护跟随伙伴（实验开关）与阶段七收官
 
 - **本次目标**：完成阶段七收官项——上线 **「智能猫咪 AI 援护跟随伙伴（实验开关）」**，在保留默认单猫体验零漂移的前提下，支持玩家一键召唤另一只猫咪（Haru / Chuyi）由智能 AI 实时托管同屏并肩作战，并同步规划阶段八路线图。

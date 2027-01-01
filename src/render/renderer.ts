@@ -16,6 +16,11 @@ import {
   getPartnerCat,
   SWAP_COOLDOWN,
 } from '../game/characters';
+import {
+  COMPANION_COMMAND_DEFS,
+  COMPANION_GUARD_AURA_RANGE,
+  computeCompanionSyncMods,
+} from '../game/companion-ai';
 import { BOSS_LASER_LENGTH, GOLEM_SUCTION_RADIUS, HOUND_CHAIN_LENGTH } from '../game/simulation';
 import { TRAINING_DRILL_DEFS, TRAINING_DRILL_ORDER } from '../game/training';
 import { NEST_DECORS } from '../game/meta';
@@ -324,7 +329,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.24',
+      versionLabel: 'v0.25',
     });
   }
 
@@ -680,23 +685,62 @@ export class GameRenderer {
         },
       });
 
-      // 智能猫咪 AI 援护跟随伙伴（同屏 Y-sort 实景作战，含光环、迷你血条与 AI 标识）
+      // 智能猫咪 AI 援护跟随伙伴（同屏 Y-sort 实景作战，含战术色光环、心意相通连线、迷你血条与 16×16 切令徽章）
       if (state.companion.active) {
         const c = state.companion;
         const cVital = state.player.roster[c.catId];
+        const cmdDef = COMPANION_COMMAND_DEFS[c.command];
+        const syncMods = computeCompanionSyncMods(c.syncStacks);
+        const isResting = cVital.fainted;
+
+        // 满层「心意相通」或「护主」近身光环：绘制于脚下层（极低 sortY，不遮挡角色本体）
+        if (!isResting) {
+          const pl = state.player;
+          const distToPlayer = Math.hypot(c.x - pl.x, c.y - pl.y);
+          const showGuardAura = c.command === 'guard' && distToPlayer <= COMPANION_GUARD_AURA_RANGE;
+          if (syncMods.inSync || showGuardAura) {
+            drawList.push({
+              sortY: 0,
+              draw: () => {
+                ctx.save();
+                if (syncMods.inSync) {
+                  const linkPulse = this.accessibility.reduceFlash ? 0.65 : 0.48 + Math.sin(state.time * 8) * 0.2;
+                  ctx.strokeStyle = `rgba(255, 228, 130, ${linkPulse})`;
+                  ctx.lineWidth = 1;
+                  ctx.setLineDash([3, 3]);
+                  ctx.beginPath();
+                  ctx.moveTo(Math.round(pl.x), Math.round(pl.y + 3));
+                  ctx.lineTo(Math.round(c.x), Math.round(c.y + 3));
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                }
+                if (showGuardAura) {
+                  ctx.strokeStyle = 'rgba(143, 212, 255, 0.34)';
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.ellipse(Math.round(pl.x), Math.round(pl.y + 3), 13, 6, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              },
+            });
+          }
+        }
+
         drawList.push({
           sortY: c.y,
           draw: () => {
-            const isResting = cVital.fainted;
             const ringColor = isResting
               ? 'rgba(180, 160, 195, 0.38)'
-              : c.catId === 'haru'
-                ? 'rgba(143, 212, 255, 0.56)'
-                : 'rgba(255, 218, 128, 0.56)';
+              : c.command === 'assault'
+                ? 'rgba(255, 148, 82, 0.62)'
+                : c.command === 'kite'
+                  ? 'rgba(126, 232, 168, 0.62)'
+                  : 'rgba(143, 212, 255, 0.62)';
             ctx.save();
             ctx.strokeStyle = ringColor;
             ctx.lineWidth = 1;
-            ctx.setLineDash(isResting ? [2, 2] : []);
+            ctx.setLineDash(isResting ? [2, 2] : c.command === 'kite' ? [3, 2] : []);
             ctx.beginPath();
             ctx.ellipse(Math.round(c.x), Math.round(c.y + 3), 11, 5, 0, 0, Math.PI * 2);
             ctx.stroke();
@@ -725,20 +769,34 @@ export class GameRenderer {
               true,
             );
 
-            // 头顶精致紧凑像素 AI 徽标与迷你血条（抬高避开 Chuyi 黑色耳尖毛簇）
+            // 头顶精致紧凑像素 AI 徽标（边框反映当前战术色）与迷你血条（抬高避开 Chuyi 黑色耳尖毛簇）
             const tagY = Math.round(c.y - 42);
             if (isResting) {
               const bob = Math.round(Math.sin(state.time * 4) * 1.5);
               drawOutlinedText(ctx, 'ZZZ', c.x, tagY + bob - 4, '#E8C8FF', 6, 'center');
             } else {
-              const badgeColor = c.catId === 'haru' ? '#8FD4FF' : '#FFE082';
               const bx = Math.round(c.x - 11);
               ctx.fillStyle = 'rgba(18, 16, 24, 0.9)';
               ctx.fillRect(bx, tagY, 22, 3);
               const hpPct = cVital.maxHp > 0 ? Math.max(0, cVital.hp / cVital.maxHp) : 0;
               ctx.fillStyle = hpPct > 0.35 ? '#7EE081' : '#FF7676';
               ctx.fillRect(bx + 1, tagY + 1, Math.round(20 * hpPct), 1);
-              drawPixelAiBadge(ctx, c.x, tagY - 10, badgeColor, '#111520', badgeColor);
+              drawPixelAiBadge(ctx, c.x, tagY - 10, cmdDef.borderColor, '#111520', cmdDef.color);
+              // 切换战术指令时在 AI 徽标上方短暂弹显 16×16 锐利像素战术徽章
+              if (c.commandBannerTimer > 0) {
+                const popY = tagY - 28 - (c.commandBannerTimer > 1.15 ? 2 : 0);
+                ctx.drawImage(
+                  this.assets.companionTacticsSheet,
+                  cmdDef.iconIndex * 16,
+                  0,
+                  16,
+                  16,
+                  Math.round(c.x - 8),
+                  popY,
+                  16,
+                  16,
+                );
+              }
             }
           },
         });
@@ -2525,6 +2583,7 @@ export class GameRenderer {
     const ultKey = formatKeyCode(this.accessibility.keyBindings.ult);
     const swapKey = formatKeyCode(this.accessibility.keyBindings.swap);
     const duoKey = formatKeyCode(this.accessibility.keyBindings.duoUlt);
+    const cmdKey = formatKeyCode(this.accessibility.keyBindings.companionCmd);
     ctx.fillRect(47, 32, Math.round((hpW - 2) * enPct), 5);
     drawOutlinedText(ctx, ultReady ? `[${ultKey}] 大招就绪!` : 'SP', 46 + hpW / 2, 30, ultReady ? '#1B1614' : '#F4ECE0', 6, 'center', ultReady ? '#FFE97D' : '#141010');
 
@@ -2597,7 +2656,8 @@ export class GameRenderer {
     ctx.drawImage(partnerPort, 0, 0, 64, 64, 151, 9, 20, 20);
     ctx.restore();
     if (aiOn) {
-      const pipCol = partnerVital.fainted ? '#D0AEE8' : partnerId === 'haru' ? '#8FD4FF' : '#FFE082';
+      const pipCmdDef = COMPANION_COMMAND_DEFS[state.companion.command];
+      const pipCol = partnerVital.fainted ? '#D0AEE8' : pipCmdDef.color;
       drawPixelAiBadge(ctx, 169, 3, partnerVital.fainted ? '#E6C8FF' : '#FFFFFF', partnerVital.fainted ? '#3D2E47' : '#132638', pipCol);
     }
     // 伙伴微血条
@@ -2646,7 +2706,7 @@ export class GameRenderer {
         : `剩余 ${remain}`;
     drawOutlinedText(ctx, subLabel, 217, 19, isTraining ? '#FFE478' : isChallenge ? '#A8F0FF' : '#DCE2EA', 6, 'center');
 
-    // 猫薄荷增益倒计时条（或子弹时间倒计时条）
+    // 猫薄荷增益倒计时条（或子弹时间倒计时条）；未触发子弹时间且 AI 协战开启时展示战术指令与 3 颗默契点
     if (state.bulletTimeTimer > 0) {
       const btPct = Math.min(1, state.bulletTimeTimer / BULLET_TIME_DURATION);
       ctx.fillStyle = 'rgba(16, 30, 44, 0.9)';
@@ -2654,6 +2714,29 @@ export class GameRenderer {
       ctx.fillStyle = '#6CE5FF';
       ctx.fillRect(260, 34, Math.round(89 * btPct), 6);
       drawOutlinedText(ctx, '子弹时间!', 304.5, 33, '#FFFFFF', 6, 'center');
+    } else if (aiOn) {
+      const cmdDef = COMPANION_COMMAND_DEFS[state.companion.command];
+      const inSync = state.companion.syncStacks >= 3;
+      const flashBorder = !reduceFlash && state.companion.commandBannerTimer > 1.05;
+      ctx.fillStyle = 'rgba(18, 16, 24, 0.94)';
+      ctx.fillRect(259, 31, 91, 11);
+      ctx.strokeStyle = flashBorder || (inSync && (reduceFlash || Math.floor(state.time * 8) % 2 === 0)) ? '#FFE875' : cmdDef.color;
+      ctx.strokeRect(259.5, 31.5, 90, 10);
+      const chipText = `[${cmdKey}] ${cmdDef.shortName}`;
+      drawOutlinedText(ctx, chipText, 264, 33, cmdDef.borderColor, 6, 'left');
+      // 右侧 3 颗像素默契连携点（银→金→亮黄，直观展示心意相通进度）
+      for (let i = 0; i < 3; i++) {
+        const px = 329 + i * 6;
+        const py = 35;
+        ctx.fillStyle = '#120E14';
+        ctx.fillRect(px - 1, py - 1, 6, 5);
+        if (i < state.companion.syncStacks) {
+          ctx.fillStyle = i === 0 ? '#9CE2FF' : i === 1 ? '#FFE07A' : '#FFF8B8';
+        } else {
+          ctx.fillStyle = '#3B343E';
+        }
+        ctx.fillRect(px, py, 4, 3);
+      }
     }
     if (p.catnipTimer > 0) {
       const nipPct = Math.min(1, p.catnipTimer / CATNIP_DURATION);

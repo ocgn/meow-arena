@@ -575,6 +575,30 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x - 1, y, w, h);
     ctx.fillStyle = pt.color;
     ctx.fillRect(x - 1, y - 1, w, h);
+  } else if (pt.kind === 'tandem_burst') {
+    // 双猫「默契连携」银霜×金鬃双色交叉星芒与扩散共鸣环
+    const progress = 1 - ratio;
+    const r = Math.max(5, Math.round(pt.size * (0.35 + progress * 0.8)));
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, pt.angle, pt.angle + Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = pt.colorAlt ?? '#FFE07A';
+    ctx.beginPath();
+    ctx.arc(x, y, r, pt.angle + Math.PI, pt.angle + Math.PI * 2);
+    ctx.stroke();
+    // 交叉十字像素星芒
+    const arm = Math.max(3, Math.round(pt.size * 0.52 * ratio));
+    ctx.fillStyle = '#1E161E';
+    ctx.fillRect(x - arm - 1, y - 1, arm * 2 + 3, 3);
+    ctx.fillRect(x - 1, y - arm - 1, 3, arm * 2 + 3);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - arm, y, arm * 2 + 1, 1);
+    ctx.fillStyle = pt.colorAlt ?? '#FFE07A';
+    ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

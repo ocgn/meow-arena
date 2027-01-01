@@ -29,6 +29,7 @@ export interface SpriteAssets {
   touchIconsSheet: HTMLImageElement;
   modeIconsSheet: HTMLImageElement;
   trainingDummySheet: HTMLImageElement;
+  companionTacticsSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -91,6 +92,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     touchIconsSheet,
     modeIconsSheet,
     trainingDummySheet,
+    companionTacticsSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -117,6 +119,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}touch_icons_sheet.png`),
     loadImage(`${base}mode_icons_sheet.png`),
     loadImage(`${base}training_dummy_sheet.png`),
+    loadImage(`${base}companion_tactics_sheet.png`),
   ]);
 
   return {
@@ -145,6 +148,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     touchIconsSheet,
     modeIconsSheet,
     trainingDummySheet,
+    companionTacticsSheet,
   };
 }
 

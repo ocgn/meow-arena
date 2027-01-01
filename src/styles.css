@@ -3207,6 +3207,104 @@ body[data-reduce-flash='true'] .keybind-btn.listening {
   vertical-align: 1px;
 }
 
+.companion-entry-btn.on.cmd-assault {
+  color: #2b1408;
+  background: linear-gradient(180deg, #ffbd7a 0%, #ff8647 100%);
+  border-color: #fff0b8;
+  box-shadow: 0 2px 0 #4d2212;
+}
+
+.companion-entry-btn.on.cmd-assault:hover {
+  background: linear-gradient(180deg, #ffd19e 0%, #ff9b63 100%);
+  color: #1f0d04;
+}
+
+.companion-entry-btn.on.cmd-kite {
+  color: #0b2619;
+  background: linear-gradient(180deg, #a6ffd0 0%, #5fd694 100%);
+  border-color: #fff5c8;
+  box-shadow: 0 2px 0 #173d2c;
+}
+
+.companion-entry-btn.on.cmd-kite:hover {
+  background: linear-gradient(180deg, #c2ffe0 0%, #7ce3a9 100%);
+  color: #081c12;
+}
+
+.companion-settings-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tactic-chip-row,
+.pause-tactic-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.pause-tactic-row {
+  width: 100%;
+  margin: -2px 0 2px;
+}
+
+.pause-tactic-row .tactic-chip {
+  flex: 1;
+  justify-content: center;
+  height: 26px;
+}
+
+.tactic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d6d0c8;
+  background: #1f1b24;
+  border: 2px solid #595264;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tactic-chip:hover {
+  background: #2b2633;
+  color: #ffffff;
+}
+
+.tactic-chip.tactic-guard.selected {
+  color: #0d2236;
+  background: #8fd4ff;
+  border-color: #fff4c2;
+}
+
+.tactic-chip.tactic-assault.selected {
+  color: #2c1306;
+  background: #ff9452;
+  border-color: #fff0b8;
+}
+
+.tactic-chip.tactic-kite.selected {
+  color: #0a2417;
+  background: #7ee8a8;
+  border-color: #f4ffe8;
+}
+
+.tactic-pixel-icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background-size: 48px 16px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
 .toggle-chip.companion.on {
   color: #0f2030;
   background: #8fd4ff;

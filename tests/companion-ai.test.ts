@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest';
 import {
   COMPANION_CHUYI_MAX_RANGE,
   COMPANION_CHUYI_MIN_RANGE,
+  COMPANION_GUARD_PLAYER_DR,
+  computeCompanionSyncMods,
   createInitialCompanionState,
   detectCompanionThreat,
+  findCompanionTarget,
+  getCompanionGuardPlayerReduction,
+  getNextCompanionCommand,
+  normalizeCompanionCommand,
   normalizeCompanionEnabled,
+  TANDEM_MAX_SYNC_STACKS,
 } from '../src/game/companion-ai';
 import {
   castDuoUlt,
   createEmptyInput,
   createGameState,
+  cycleCompanionCommand,
   setCompanionAiEnabled,
+  setCompanionCommand,
   spawnEnemy,
   startNewGame,
   startTrainingDojo,
@@ -217,5 +226,161 @@ describe('智能猫咪 AI 援护跟随伙伴（实验开关 v0.24）', () => {
     expect(state.score).toBe(0);
     expect(state.highScore.bestScore).toBe(bestBefore);
     expect(state.battleHistory.length).toBe(histBefore);
+  });
+
+  it('三档战术指令归一化、防抖轮换、跨局保留与未开启提示', () => {
+    expect(normalizeCompanionCommand(null)).toBe('guard');
+    expect(normalizeCompanionCommand('invalid')).toBe('guard');
+    expect(normalizeCompanionCommand('assault')).toBe('assault');
+    expect(normalizeCompanionCommand('kite')).toBe('kite');
+    expect(getNextCompanionCommand('guard')).toBe('assault');
+    expect(getNextCompanionCommand('assault')).toBe('kite');
+    expect(getNextCompanionCommand('kite')).toBe('guard');
+
+    const state = createGameState(undefined, 25001);
+    startNewGame(state, 'haru');
+    // 未开启 AI 协战时按 [G] 仅提示，不修改战术
+    expect(cycleCompanionCommand(state)).toBe('guard');
+    expect(state.bannerText).toContain('AI 协战');
+
+    setCompanionAiEnabled(state, true);
+    expect(cycleCompanionCommand(state)).toBe('assault');
+    expect(state.companion.commandBannerTimer).toBeGreaterThan(0);
+    expect(state.audioEvents.some((ev) => ev.type === 'command_switch')).toBe(true);
+    // 防抖窗口内连续触发应忽略
+    expect(cycleCompanionCommand(state)).toBe('assault');
+
+    stepSeconds(state, 0.2);
+    expect(cycleCompanionCommand(state)).toBe('kite');
+    stepSeconds(state, 0.2);
+    expect(cycleCompanionCommand(state)).toBe('guard');
+
+    // 预设突袭后开新局与进道场均保留战术偏好
+    setCompanionCommand(state, 'assault', false);
+    startNewGame(state, 'chuyi');
+    expect(state.companion.command).toBe('assault');
+    startTrainingDojo(state, 'haru');
+    expect(state.companion.command).toBe('assault');
+  });
+
+  it('战术指令差异化：突袭锁定 Boss、护主减伤光环与风筝灵敏预警', () => {
+    const state = createGameState(undefined, 25002);
+    setCompanionAiEnabled(state, true);
+    startNewGame(state, 'chuyi');
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.player.x = 120;
+    state.player.y = 160;
+    state.companion.x = 150;
+    state.companion.y = 160;
+
+    const nearMouse = spawnEnemy(state, 'mouse', { x: 168, y: 160 });
+    nearMouse.attackCooldown = 99;
+    const farBoss = spawnEnemy(state, 'boss_robovac', { x: 350, y: 160 });
+    farBoss.attackCooldown = 99;
+
+    // 护主：优先拦截主猫近身小鼠，并提供 12% 减伤光环
+    setCompanionCommand(state, 'guard', false);
+    const guardTarget = findCompanionTarget(state.companion, state.player, state.enemies, [], false);
+    expect(guardTarget?.id).toBe(nearMouse.id);
+    expect(getCompanionGuardPlayerReduction(state.companion, state.player, false)).toBe(COMPANION_GUARD_PLAYER_DR);
+
+    // 离远后护卫光环自动失效
+    state.companion.x = 310;
+    expect(getCompanionGuardPlayerReduction(state.companion, state.player, false)).toBe(0);
+
+    // 突袭：优先追猎远端 Boss 并关闭护卫减伤
+    setCompanionCommand(state, 'assault', false);
+    state.companion.x = 150;
+    const assaultTarget = findCompanionTarget(state.companion, state.player, state.enemies, [], false);
+    expect(assaultTarget?.id).toBe(farBoss.id);
+    expect(getCompanionGuardPlayerReduction(state.companion, state.player, false)).toBe(0);
+
+    // 风筝：对更远处飞来的电球即刻响应预警
+    const distantOrb = {
+      id: 9901,
+      kind: 'static_orb' as const,
+      x: state.companion.x - 53,
+      y: state.companion.y,
+      vx: 110,
+      vy: 0,
+      radius: 5,
+      damage: 10,
+      life: 2,
+      maxLife: 2,
+    };
+    setCompanionCommand(state, 'guard', false);
+    expect(detectCompanionThreat(state.companion, [], [distantOrb])).toBeNull();
+    setCompanionCommand(state, 'kite', false);
+    expect(detectCompanionThreat(state.companion, [], [distantOrb])).not.toBeNull();
+
+    // 验证护主近身减伤实际作用于玩家受击
+    setCompanionCommand(state, 'guard', false);
+    const hpBefore = state.player.roster.chuyi.hp;
+    state.player.invulnTimer = 0;
+    state.player.shieldCharges = 0;
+    state.enemyOrbs.push({
+      id: 9902,
+      kind: 'static_orb',
+      x: state.player.x,
+      y: state.player.y,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      damage: 25,
+      life: 1,
+      maxLife: 1,
+    });
+    stepSeconds(state, 0.05);
+    expect(hpBefore - state.player.roster.chuyi.hp).toBe(Math.round(25 * (1 - COMPANION_GUARD_PLAYER_DR)));
+  });
+
+  it('双猫交替命中触发「默契连携」叠满 3 层心意相通并强化协同/移速/伤害', () => {
+    const sync0 = computeCompanionSyncMods(0);
+    const sync3 = computeCompanionSyncMods(TANDEM_MAX_SYNC_STACKS);
+    expect(sync0.inSync).toBe(false);
+    expect(sync3.inSync).toBe(true);
+    expect(sync3.companionDmgMult).toBeGreaterThan(sync0.companionDmgMult);
+    expect(sync3.playerSpeedMult).toBeGreaterThan(sync0.playerSpeedMult);
+    expect(sync3.synergyGainMult).toBeGreaterThan(sync0.synergyGainMult);
+
+    const state = createGameState(undefined, 25003);
+    setCompanionAiEnabled(state, true);
+    setCompanionCommand(state, 'assault', false);
+    startNewGame(state, 'haru');
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    const target = spawnEnemy(state, 'robovac', { x: 255, y: 160 });
+    target.hp = 800;
+    target.maxHp = 800;
+    target.attackCooldown = 99;
+    state.player.x = 228;
+    state.player.y = 160;
+    state.player.aimAngle = 0;
+    state.companion.x = 305;
+    state.companion.y = 160;
+
+    // 连续数秒：主猫挥爪 + AI Chuyi 射击共同命中同一靶子，应触发默契连携与心意相通粒子
+    const input = createEmptyInput();
+    input.hasAim = true;
+    input.aimX = 255;
+    input.aimY = 160;
+    for (let i = 0; i < 180; i++) {
+      input.attackPressed = i % 18 === 0;
+      input.attackHeld = true;
+      tickGame(state, input, 1 / 60);
+    }
+
+    expect(state.companion.tandemCount).toBeGreaterThan(0);
+    expect(state.runStats.tandemStrikes ?? 0).toBe(state.companion.tandemCount);
+    expect(state.companion.syncStacks).toBeGreaterThanOrEqual(1);
+    expect(state.runStats.damageByCat.haru).toBeGreaterThan(0);
+    expect(state.runStats.damageByCat.chuyi).toBeGreaterThan(0);
+
+    // 默契计时归零后层数自然衰减至 0
+    state.companion.syncTimer = 0.01;
+    state.enemies = [];
+    stepSeconds(state, 0.05);
+    expect(state.companion.syncStacks).toBe(0);
   });
 });

@@ -18,6 +18,7 @@ export type BindableAction =
   | 'ult'
   | 'swap'
   | 'duoUlt'
+  | 'companionCmd'
   | 'pause'
   | 'toggleBgm'
   | 'toggleMute';
@@ -80,6 +81,7 @@ export const BINDABLE_ACTION_ORDER: readonly BindableAction[] = [
   'ult',
   'swap',
   'duoUlt',
+  'companionCmd',
   'pause',
   'toggleBgm',
   'toggleMute',
@@ -166,6 +168,14 @@ export const BINDABLE_ACTION_DEFS: Record<BindableAction, BindableActionDef> = {
     group: 'combat',
     defaultCode: 'KeyF',
     fallbackCodes: [],
+  },
+  companionCmd: {
+    id: 'companionCmd',
+    label: '伙伴战术',
+    shortLabel: '战术',
+    group: 'combat',
+    defaultCode: 'KeyG',
+    fallbackCodes: ['Digit4'],
   },
   pause: {
     id: 'pause',
@@ -259,6 +269,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   ult: BINDABLE_ACTION_DEFS.ult.defaultCode,
   swap: BINDABLE_ACTION_DEFS.swap.defaultCode,
   duoUlt: BINDABLE_ACTION_DEFS.duoUlt.defaultCode,
+  companionCmd: BINDABLE_ACTION_DEFS.companionCmd.defaultCode,
   pause: BINDABLE_ACTION_DEFS.pause.defaultCode,
   toggleBgm: BINDABLE_ACTION_DEFS.toggleBgm.defaultCode,
   toggleMute: BINDABLE_ACTION_DEFS.toggleMute.defaultCode,
@@ -477,10 +488,11 @@ export function formatHudControlsLine(bindings: KeyBindings): string {
   const ult = formatKeyCode(bindings.ult);
   const swap = formatKeyCode(bindings.swap);
   const duo = formatKeyCode(bindings.duoUlt);
+  const cmd = formatKeyCode(bindings.companionCmd);
   const pause = formatKeyCode(bindings.pause);
   const bgm = formatKeyCode(bindings.toggleBgm);
   const mute = formatKeyCode(bindings.toggleMute);
-  return `${move}移动 ${atk}/左键连招 ${charge}蓄力 ${dodge}闪避 ${ult}大招 ${swap}切换 ${duo}合体 ${pause}暂停 ${bgm}关乐 ${mute}静音`;
+  return `${move}移动 ${atk}/左键连招 ${charge}蓄力 ${dodge}闪避 ${ult}大招 ${swap}切换 ${duo}合体 ${cmd}战术 ${pause}暂停 ${bgm}关乐 ${mute}静音`;
 }
 
 /** 动态生成标题页操作提示行 */
@@ -492,8 +504,9 @@ export function formatTitleControlsHint(bindings: KeyBindings): string {
   const ult = formatKeyCode(bindings.ult);
   const swap = formatKeyCode(bindings.swap);
   const duo = formatKeyCode(bindings.duoUlt);
+  const cmd = formatKeyCode(bindings.companionCmd);
   const bgm = formatKeyCode(bindings.toggleBgm);
-  return `${move} 移动 · 左键/${atk} 连招 · ${charge}/中键 蓄力 · ${dodge}/右键 闪避 · ${ult} 大招 · ${swap} 切换 · ${duo} 合体 · ${bgm} 开关BGM`;
+  return `${move} 移动 · 左键/${atk} 连招 · ${charge}/中键 蓄力 · ${dodge}/右键 闪避 · ${ult} 大招 · ${swap} 切换 · ${duo} 合体 · ${cmd} 战术 · ${bgm} 开关BGM`;
 }
 
 /** 生成用于 UI 变更检测的轻量签名 */

@@ -21,18 +21,28 @@ import {
   THEME_TRANSITION_DURATION,
 } from './arena';
 import {
-  COMPANION_ASSIST_COOLDOWN,
   COMPANION_CHUYI_MAX_RANGE,
+  COMPANION_COMMAND_DEFS,
   COMPANION_DAMAGE_SCALE,
   COMPANION_HURT_IFRAMES,
   COMPANION_SPEED_SCALE,
-  COMPANION_SYNERGY_PER_HIT,
   COMPANION_TAKEN_SCALE,
   computeCompanionMoveDir,
+  computeCompanionSyncMods,
   createInitialCompanionState,
   detectCompanionThreat,
   findCompanionTarget,
+  getCompanionGuardPlayerReduction,
+  getNextCompanionCommand,
   placeCompanionBesidePlayer,
+  TANDEM_BONUS_RATIO,
+  TANDEM_COOLDOWN,
+  TANDEM_ENERGY_BONUS,
+  TANDEM_MARK_DURATION,
+  TANDEM_MAX_SYNC_STACKS,
+  TANDEM_MIN_BONUS,
+  TANDEM_SYNC_DURATION,
+  TANDEM_SYNERGY_BONUS,
 } from './companion-ai';
 import {
   findAutoAimTarget,
@@ -764,7 +774,8 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.nextEntityId = 1;
   state.player = createInitialPlayer(chosen);
   const keepCompanionEnabled = state.companion.enabled;
-  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled);
+  const keepCompanionCmd = state.companion.command;
+  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled, keepCompanionCmd);
   if (keepCompanionEnabled) {
     state.companion.active = true;
     placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
@@ -954,7 +965,8 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
   state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
   const keepCompanionEnabled = state.companion.enabled;
-  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled);
+  const keepCompanionCmd = state.companion.command;
+  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled, keepCompanionCmd);
   if (keepCompanionEnabled) {
     state.companion.active = true;
     placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
@@ -1044,7 +1056,7 @@ export function resetTrainingDojo(state: GameState): void {
   emitAudio(state, 'select', 0.95);
 }
 
-/** 对单个训练木桩造成反馈伤害（永不阵亡，更新实时 DPS / 峰值 / 摇晃 / 粒子） */
+/** 对单个训练木桩造成反馈伤害（永不阵亡，更新实时 DPS / 峰值 / 摇晃 / 粒子 / 默契连携演练） */
 function damageTrainingDummy(
   state: GameState,
   dummy: TrainingDummy,
@@ -1054,12 +1066,38 @@ function damageTrainingDummy(
   isHeavy = false,
   tag?: string,
   drillId?: TrainingDrillId,
+  sourceCat?: CatId,
+  fromCompanion = false,
 ): void {
   if (!state.training.active) return;
-  const finalDmg = Math.max(1, Math.round(damage));
+  const hitCat: CatId = sourceCat ?? (fromCompanion ? state.companion.catId : state.player.activeCat);
+  let finalDmg = Math.max(1, Math.round(damage));
+  let tandemTriggered = false;
+  let tandemBonus = 0;
+
+  // 若 AI 伙伴在场且未力竭，训练木桩同样演示双猫交替「默契连携」与满层「心意相通」
+  const partnerFainted = state.player.roster[state.companion.catId].fainted;
+  if (state.companion.active && !partnerFainted) {
+    const prevMark = dummy.tandemMarkCat;
+    const prevTimer = dummy.tandemMarkTimer ?? 0;
+    const prevCd = dummy.tandemCooldown ?? 0;
+    if (prevMark && prevTimer > 0 && prevMark !== hitCat && prevCd <= 0) {
+      tandemTriggered = true;
+      tandemBonus = Math.max(TANDEM_MIN_BONUS, Math.round(finalDmg * TANDEM_BONUS_RATIO));
+      finalDmg += tandemBonus;
+      dummy.tandemMarkCat = hitCat;
+      dummy.tandemMarkTimer = TANDEM_MARK_DURATION;
+      dummy.tandemCooldown = TANDEM_COOLDOWN;
+      triggerCompanionTandemFeedback(state, dummy.x, dummy.y - 12, tandemBonus);
+    } else {
+      dummy.tandemMarkCat = hitCat;
+      dummy.tandemMarkTimer = TANDEM_MARK_DURATION;
+    }
+  }
+
   dummy.totalDamage += finalDmg;
   dummy.flashTimer = 0.095;
-  dummy.wobbleTimer = isHeavy ? 0.36 : 0.24;
+  dummy.wobbleTimer = isHeavy || tandemTriggered ? 0.36 : 0.24;
   dummy.wobbleDir = knockDirX >= 0 ? 1 : -1;
   // 轻微位移营造击飞分量，随后由弹性弹簧拉回原木十字底座
   const pushLen = Math.hypot(knockDirX, knockDirY) || 1;
@@ -1069,13 +1107,13 @@ function damageTrainingDummy(
   dummy.y = clamp(dummy.y, dummy.homeY - 10, dummy.homeY + 10);
 
   recordTrainingDamage(state.training, finalDmg, state.time);
-  if (tag) state.training.lastActionTag = tag;
+  if (tag) state.training.lastActionTag = tandemTriggered ? '默契连携' : tag;
   bumpCombo(state, 1);
   if (!state.training.autoRefill) {
-    addEnergy(state, state.player.activeCat, isHeavy ? 10 : 6);
+    addEnergy(state, hitCat, isHeavy ? 10 : 6);
     addSynergy(state, isHeavy ? 8 : 4);
   }
-  emitAudio(state, 'hit_enemy', isHeavy ? 1.0 : 0.78);
+  emitAudio(state, 'hit_enemy', fromCompanion ? 0.45 : isHeavy ? 1.0 : 0.78);
 
   addFloatingText(
     state,
@@ -1086,7 +1124,7 @@ function damageTrainingDummy(
     isHeavy ? 1.25 : 1.0,
     isHeavy ? 0.72 : 0.56,
   );
-  if (state.player.activeCat === 'haru') {
+  if (hitCat === 'haru') {
     spawnBurst(state, 'fur_silver', dummy.x, dummy.y - 12, isHeavy ? 8 : 4, '#DCE2EA', '#6E7782', 26, 86);
   } else {
     spawnBurst(state, 'fur_gold', dummy.x, dummy.y - 12, isHeavy ? 8 : 4, '#F4ECE0', '#E6B873', 26, 86);
@@ -1113,12 +1151,14 @@ function hitTrainingDummiesInArc(
   isHeavy: boolean,
   tag?: string,
   drillId?: TrainingDrillId,
+  sourceCat?: CatId,
+  fromCompanion = false,
 ): boolean {
   if (!state.training.active || state.trainingDummies.length === 0) return false;
   let hitAny = false;
   for (const d of state.trainingDummies) {
     if (isCircleInArc(x, y, angle, range, spread, d.x, d.y, d.radius)) {
-      damageTrainingDummy(state, d, damage, Math.cos(angle), Math.sin(angle), isHeavy, tag, drillId);
+      damageTrainingDummy(state, d, damage, Math.cos(angle), Math.sin(angle), isHeavy, tag, drillId, sourceCat, fromCompanion);
       hitAny = true;
     }
   }
@@ -1135,12 +1175,14 @@ function hitTrainingDummiesInRadius(
   isHeavy: boolean,
   tag?: string,
   drillId?: TrainingDrillId,
+  sourceCat?: CatId,
+  fromCompanion = false,
 ): boolean {
   if (!state.training.active || state.trainingDummies.length === 0) return false;
   let hitAny = false;
   for (const d of state.trainingDummies) {
     if (Math.hypot(d.x - x, d.y - y) <= radius + d.radius) {
-      damageTrainingDummy(state, d, damage, d.x - x || 1, d.y - y, isHeavy, tag, drillId);
+      damageTrainingDummy(state, d, damage, d.x - x || 1, d.y - y, isHeavy, tag, drillId, sourceCat, fromCompanion);
       hitAny = true;
     }
   }
@@ -1176,6 +1218,11 @@ function updateTrainingDojo(state: GameState, dt: number): void {
   for (const d of state.trainingDummies) {
     d.flashTimer = Math.max(0, d.flashTimer - dt);
     d.wobbleTimer = Math.max(0, d.wobbleTimer - dt);
+    d.tandemCooldown = Math.max(0, (d.tandemCooldown ?? 0) - dt);
+    if ((d.tandemMarkTimer ?? 0) > 0) {
+      d.tandemMarkTimer = Math.max(0, (d.tandemMarkTimer ?? 0) - dt);
+      if (d.tandemMarkTimer <= 0) d.tandemMarkCat = undefined;
+    }
     // 弹簧拉回十字木底座原位
     const pull = 1 - Math.exp(-10 * dt);
     d.x += (d.homeX - d.x) * pull;
@@ -1265,7 +1312,11 @@ export function returnToTitle(state: GameState): void {
   state.chainZapCooldown = 0;
   state.decorBall = createInitialDecorBall();
   state.player = createInitialPlayer(state.selectedStartCat);
-  state.companion = createInitialCompanionState(state.selectedStartCat, state.companion.enabled);
+  state.companion = createInitialCompanionState(
+    state.selectedStartCat,
+    state.companion.enabled,
+    state.companion.command,
+  );
 }
 
 /**
@@ -1328,6 +1379,9 @@ export function setCompanionAiEnabled(state: GameState, enabled: boolean): boole
     state.companion.active = false;
     state.companion.attackTimer = 0;
     state.companion.dodgeTimer = 0;
+    state.companion.commandBannerTimer = 0;
+    state.companion.syncStacks = 0;
+    state.companion.syncTimer = 0;
     state.companion.tactic = 'follow';
     emitAudio(state, 'select', 0.8);
   }
@@ -1337,6 +1391,101 @@ export function setCompanionAiEnabled(state: GameState, enabled: boolean): boole
 /** 切换「智能猫咪 AI 援护跟随伙伴」实验开关 */
 export function toggleCompanionAi(state: GameState): boolean {
   return setCompanionAiEnabled(state, !state.companion.enabled);
+}
+
+/** 触发双猫交替命中「默契连携」的协同层数、能量、粒子与音效反馈 */
+function triggerCompanionTandemFeedback(
+  state: GameState,
+  x: number,
+  y: number,
+  bonusDmg: number,
+): void {
+  const c = state.companion;
+  const prevStacks = c.syncStacks;
+  c.syncStacks = Math.min(TANDEM_MAX_SYNC_STACKS, c.syncStacks + 1);
+  c.syncTimer = TANDEM_SYNC_DURATION;
+  c.tandemCount += 1;
+  if (!state.training.active) {
+    state.runStats.tandemStrikes = (state.runStats.tandemStrikes ?? 0) + 1;
+  }
+  addSynergy(state, TANDEM_SYNERGY_BONUS);
+  addEnergy(state, state.player.activeCat, TANDEM_ENERGY_BONUS);
+  emitAudio(state, 'tandem_strike', 0.9);
+  state.particles.push({
+    kind: 'tandem_burst',
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    size: c.syncStacks >= TANDEM_MAX_SYNC_STACKS ? 22 : 16,
+    color: '#A8E4FF',
+    colorAlt: '#FFE07A',
+    angle: randRange(state, 0, Math.PI * 0.5),
+    life: 0.34,
+    maxLife: 0.34,
+  });
+  const text = c.syncStacks >= TANDEM_MAX_SYNC_STACKS && prevStacks < TANDEM_MAX_SYNC_STACKS
+    ? `心意相通! +${bonusDmg}`
+    : `连携+${bonusDmg}`;
+  addFloatingText(state, text, x, y - 24, c.syncStacks >= TANDEM_MAX_SYNC_STACKS ? '#FFF09E' : '#B8F2FF', 1.12, 0.85);
+}
+
+/**
+ * 设置 AI 伙伴战术指令（护主 / 突袭 / 风筝）
+ * 支持标题页预设、设置/暂停菜单切换及局内快捷键实时下令。
+ */
+export function setCompanionCommand(
+  state: GameState,
+  command: import('./types').CompanionCommand,
+  showFeedback = true,
+): import('./types').CompanionCommand {
+  const c = state.companion;
+  const changed = c.command !== command;
+  c.command = command;
+  const def = COMPANION_COMMAND_DEFS[command];
+  if (showFeedback && (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade')) {
+    c.commandBannerTimer = 1.4;
+    c.commandCooldown = 0.16;
+    if (c.active) {
+      state.particles.push({
+        kind: 'charge_ring',
+        x: c.x,
+        y: c.y + 2,
+        vx: 0,
+        vy: 0,
+        size: 24,
+        color: def.color,
+        colorAlt: def.borderColor,
+        angle: 0,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      addFloatingText(state, `${def.shortName}!`, c.x, c.y - 78, def.color, 0.96, 0.8);
+    }
+    if (changed) {
+      emitAudio(state, 'command_switch', 0.85);
+    } else {
+      emitAudio(state, 'select', 0.65);
+    }
+  } else if (changed && showFeedback) {
+    emitAudio(state, 'select', 0.72);
+  }
+  return c.command;
+}
+
+/** 按护主 → 突袭 → 风筝顺序轮换 AI 伙伴战术指令（供快捷键 [G] / [4] 调用） */
+export function cycleCompanionCommand(state: GameState): import('./types').CompanionCommand {
+  if (!state.companion.enabled) {
+    state.bannerText = '请先开启「AI 协战」再切换战术';
+    state.bannerTimer = 1.05;
+    emitAudio(state, 'select', 0.6);
+    return state.companion.command;
+  }
+  if (state.companion.commandCooldown > 0) {
+    return state.companion.command;
+  }
+  const next = getNextCompanionCommand(state.companion.command);
+  return setCompanionCommand(state, next, true);
 }
 
 /** 递增连击并刷新计时器 */
@@ -1360,12 +1509,15 @@ function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
 }
 
-/** 增长双猫合体协同值（受猫薄荷与「双猫默契羁绊」加成） */
+/** 增长双猫合体协同值（受猫薄荷、「双猫默契羁绊」与实时默契层数加成） */
 function addSynergy(state: GameState, baseAmount: number): void {
   if (state.duoUlt.active) return;
   const p = state.player;
   const mods = computeUpgradeMods(state.upgrades);
-  const mult = (p.catnipTimer > 0 ? 1.25 : 1) * mods.synergyGainMult;
+  const syncMult = state.companion.active && !p.roster[state.companion.catId].fainted
+    ? computeCompanionSyncMods(state.companion.syncStacks).synergyGainMult
+    : 1;
+  const mult = (p.catnipTimer > 0 ? 1.25 : 1) * mods.synergyGainMult * syncMult;
   p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
@@ -1939,10 +2091,35 @@ function damageEnemy(
   const mods = computeUpgradeMods(state.upgrades);
   const isCrit = allowCrit && mods.critChance > 0 && nextRand(state) < mods.critChance;
   const scaledDmg = damage * mods.damageMult * (isCrit ? mods.critMult : 1);
-  const finalDmg = Math.max(1, Math.round(scaledDmg));
+  let finalDmg = Math.max(1, Math.round(scaledDmg));
+  let tandemTriggered = false;
+  let tandemBonus = 0;
+
+  // 双猫「默契连携」：AI 伙伴在场时，交替命中同一敌人触发额外追击与默契叠层
+  const partnerFainted = state.player.roster[state.companion.catId].fainted;
+  if (allowElemental && state.companion.active && !partnerFainted && !sharedDuo) {
+    const prevMark = enemy.tandemMarkCat;
+    const prevTimer = enemy.tandemMarkTimer ?? 0;
+    const prevCd = enemy.tandemCooldown ?? 0;
+    if (prevMark && prevTimer > 0 && prevMark !== hitCat && prevCd <= 0) {
+      tandemTriggered = true;
+      tandemBonus = Math.max(TANDEM_MIN_BONUS, Math.round(finalDmg * TANDEM_BONUS_RATIO));
+      finalDmg += tandemBonus;
+      enemy.tandemMarkCat = hitCat;
+      enemy.tandemMarkTimer = TANDEM_MARK_DURATION;
+      enemy.tandemCooldown = TANDEM_COOLDOWN;
+    } else {
+      enemy.tandemMarkCat = hitCat;
+      enemy.tandemMarkTimer = TANDEM_MARK_DURATION;
+    }
+  }
+
   enemy.hp -= finalDmg;
   enemy.lastHitBy = hitCat;
   recordCatDamage(state, finalDmg, hitCat, sharedDuo);
+  if (tandemTriggered) {
+    triggerCompanionTandemFeedback(state, enemy.x, enemy.y - 10, tandemBonus);
+  }
   if (isCrit) state.runStats.crits += 1;
   enemy.flashTimer = 0.1;
   enemy.stunTimer = Math.max(enemy.stunTimer, stunDuration * mods.stunMult * (enemy.isBoss ? 0.25 : 1));
@@ -1984,8 +2161,9 @@ function damageEnemy(
 
   bumpCombo(state, 1);
   if (fromCompanion) {
+    const cmdDef = COMPANION_COMMAND_DEFS[state.companion.command];
     addEnergy(state, hitCat, isHeavy ? 3.5 : 2.0);
-    addSynergy(state, COMPANION_SYNERGY_PER_HIT);
+    addSynergy(state, cmdDef.synergyPerHit);
     emitAudio(state, isCrit ? 'crit_hit' : 'hit_enemy', isHeavy || isCrit ? 0.52 : 0.36);
   } else {
     addEnergy(state, state.player.activeCat, isHeavy ? 8 : 4.5);
@@ -3448,9 +3626,13 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   const vital = p.roster[p.activeCat];
   const cfg = CAT_CONFIGS[p.activeCat];
+  // 护主战术光环：AI 伙伴近身守卫时为主猫提供 12% 减伤庇护
+  const partnerFainted = p.roster[state.companion.catId].fainted;
+  const guardDr = getCompanionGuardPlayerReduction(state.companion, p, partnerFainted);
+  const finalDamage = guardDr > 0 ? Math.max(1, Math.round(damage * (1 - guardDr))) : damage;
   const prevHp = vital.hp;
   // 训练道场最低保留 1 HP，让玩家能完整体验受击动画/飞毛与护盾，绝不意外判负
-  vital.hp = state.training.active ? Math.max(1, vital.hp - damage) : Math.max(0, vital.hp - damage);
+  vital.hp = state.training.active ? Math.max(1, vital.hp - finalDamage) : Math.max(0, vital.hp - finalDamage);
   if (!state.training.active) {
     state.runStats.damageTaken += Math.max(0, prevHp - vital.hp);
   }
@@ -3507,7 +3689,15 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
 
   emitAudio(state, 'player_hurt', 1);
   addShake(state, 4.5, 0.18);
-  addFloatingText(state, `-${damage}`, p.x, p.y - 20, '#FF7B7B', 1.15, 0.65);
+  addFloatingText(
+    state,
+    guardDr > 0 ? `-${finalDamage} 护卫` : `-${finalDamage}`,
+    p.x,
+    p.y - 20,
+    guardDr > 0 ? '#A8E2FF' : '#FF7B7B',
+    1.15,
+    0.65,
+  );
 
   if (vital.hp <= 0) {
     vital.fainted = true;
@@ -3542,7 +3732,8 @@ function damageCompanion(state: GameState, damage: number, fromX: number, fromY:
   if (vital.fainted) return;
 
   const cfg = CAT_CONFIGS[c.catId];
-  const scaled = Math.max(1, Math.round(damage * COMPANION_TAKEN_SCALE));
+  const cmdDef = COMPANION_COMMAND_DEFS[c.command];
+  const scaled = Math.max(1, Math.round(damage * COMPANION_TAKEN_SCALE * cmdDef.takenMult));
   vital.hp = state.training.active ? Math.max(1, vital.hp - scaled) : Math.max(0, vital.hp - scaled);
   c.invulnTimer = COMPANION_HURT_IFRAMES;
   c.hurtTimer = 0.28;
@@ -3599,12 +3790,20 @@ function updateCompanion(state: GameState, dt: number): void {
 
   const vital = p.roster[c.catId];
   const cfg = CAT_CONFIGS[c.catId];
+  const cmdDef = COMPANION_COMMAND_DEFS[c.command];
+  const syncMods = computeCompanionSyncMods(c.syncStacks);
   c.invulnTimer = Math.max(0, c.invulnTimer - dt);
   c.hurtTimer = Math.max(0, c.hurtTimer - dt);
   c.flashTimer = Math.max(0, c.flashTimer - dt);
   c.dodgeCooldown = Math.max(0, c.dodgeCooldown - dt);
   c.attackCooldown = Math.max(0, c.attackCooldown - dt);
   c.assistCooldown = Math.max(0, c.assistCooldown - dt);
+  c.commandBannerTimer = Math.max(0, c.commandBannerTimer - dt);
+  c.commandCooldown = Math.max(0, c.commandCooldown - dt);
+  if (c.syncTimer > 0) {
+    c.syncTimer = Math.max(0, c.syncTimer - dt);
+    if (c.syncTimer <= 0) c.syncStacks = 0;
+  }
 
   // 伙伴已力竭：原地安心喘息等待 [F] 羁绊唤醒或过波自动归队
   if (vital.fainted) {
@@ -3666,7 +3865,7 @@ function updateCompanion(state: GameState, dt: number): void {
     c.dodgeDirX = threat.x;
     c.dodgeDirY = threat.y;
     c.dodgeTimer = cfg.dodgeDuration * 0.9;
-    c.dodgeCooldown = cfg.dodgeCooldown * 1.45;
+    c.dodgeCooldown = cfg.dodgeCooldown * cmdDef.dodgeCdMult;
     c.invulnTimer = Math.max(c.invulnTimer, cfg.dodgeIFrames * 0.95);
     c.facing = threat.x < -0.05 ? -1 : 1;
     c.tactic = 'evade';
@@ -3693,7 +3892,7 @@ function updateCompanion(state: GameState, dt: number): void {
       c.attackHitDone = true;
       const stepIdx = Math.max(0, Math.min(2, c.comboStep - 1)) as 0 | 1 | 2;
       const mods = computeUpgradeMods(state.upgrades);
-      const baseDmg = cfg.comboDamage[stepIdx] * COMPANION_DAMAGE_SCALE;
+      const baseDmg = cfg.comboDamage[stepIdx] * COMPANION_DAMAGE_SCALE * cmdDef.damageMult * syncMods.companionDmgMult;
       const isHeavy = c.comboStep === 3;
 
       if (c.catId === 'haru') {
@@ -3743,6 +3942,9 @@ function updateCompanion(state: GameState, dt: number): void {
           baseDmg * mods.damageMult,
           isHeavy,
           isHeavy ? 'AI蹬踢' : 'AI挥爪',
+          undefined,
+          'haru',
+          true,
         );
       } else {
         // Chuyi AI：远程发射金色星火或三段穿透星弹
@@ -3766,23 +3968,24 @@ function updateCompanion(state: GameState, dt: number): void {
       }
     }
     if (c.attackTimer <= 0) {
-      c.attackCooldown = c.catId === 'haru' ? (c.comboStep === 3 ? 0.56 : 0.24) : c.comboStep === 3 ? 0.68 : 0.32;
+      const baseCd = c.catId === 'haru' ? (c.comboStep === 3 ? 0.56 : 0.24) : c.comboStep === 3 ? 0.68 : 0.32;
+      c.attackCooldown = baseCd * cmdDef.attackCdMult * syncMods.companionCdMult;
     }
   } else if (c.hurtTimer <= 0 && target) {
     // 尝试触发 AI 招牌援护小招
     if (
       c.assistCooldown <= 0 &&
       ((c.catId === 'haru' && target.distToCompanion <= 58) ||
-        (c.catId === 'chuyi' && target.distToCompanion <= 145))
+        (c.catId === 'chuyi' && target.distToCompanion <= cmdDef.chuyiEngageRange))
     ) {
-      c.assistCooldown = COMPANION_ASSIST_COOLDOWN;
+      c.assistCooldown = cmdDef.assistCooldown * syncMods.companionCdMult;
       c.tactic = 'assist';
       c.anim = 'ult';
       c.animTime = 0;
-      c.attackCooldown = 0.65;
+      c.attackCooldown = 0.65 * cmdDef.attackCdMult;
       const mods = computeUpgradeMods(state.upgrades);
       if (c.catId === 'haru') {
-        const dmg = 22 * COMPANION_DAMAGE_SCALE * mods.assistDamageMult;
+        const dmg = 22 * COMPANION_DAMAGE_SCALE * cmdDef.damageMult * syncMods.companionDmgMult * mods.assistDamageMult;
         emitAudio(state, 'slam_haru', 0.52);
         state.particles.push({
           kind: 'slam_ring',
@@ -3805,9 +4008,9 @@ function updateCompanion(state: GameState, dt: number): void {
             damageEnemy(state, e, dmg, Math.cos(ang) * 185, Math.sin(ang) * 185, 0.32, true, true, true, 'haru', false, true);
           }
         }
-        hitTrainingDummiesInRadius(state, c.x, c.y, 52, dmg * mods.damageMult, true, 'AI护卫拍');
+        hitTrainingDummiesInRadius(state, c.x, c.y, 52, dmg * mods.damageMult, true, 'AI护卫拍', undefined, 'haru', true);
       } else {
-        const dmg = 18 * COMPANION_DAMAGE_SCALE * mods.assistDamageMult;
+        const dmg = 18 * COMPANION_DAMAGE_SCALE * cmdDef.damageMult * syncMods.companionDmgMult * mods.assistDamageMult;
         emitAudio(state, 'roar_chuyi', 0.48);
         addFloatingText(state, '微吼波!', c.x, c.y - 24, '#FFE39C', 0.86, 0.72);
         for (const off of [-0.18, 0.18]) {
@@ -3832,7 +4035,7 @@ function updateCompanion(state: GameState, dt: number): void {
       const canHit =
         c.catId === 'haru'
           ? target.distToCompanion <= cfg.comboRange[Math.min(2, c.comboStep)] + target.radius + 4
-          : target.distToCompanion <= COMPANION_CHUYI_MAX_RANGE + 52;
+          : target.distToCompanion <= Math.max(COMPANION_CHUYI_MAX_RANGE + 52, cmdDef.chuyiEngageRange + 16);
       if (canHit) {
         const nextStep = ((c.comboStep % 3) + 1) as 1 | 2 | 3;
         c.comboStep = nextStep;
@@ -3851,7 +4054,7 @@ function updateCompanion(state: GameState, dt: number): void {
     c.tactic = steer.tactic;
   }
   const moveMult = c.hurtTimer > 0 ? 0.25 : c.attackTimer > 0 ? 0.38 : 1;
-  const maxSpd = cfg.moveSpeed * COMPANION_SPEED_SCALE * moveMult;
+  const maxSpd = cfg.moveSpeed * COMPANION_SPEED_SCALE * cmdDef.speedMult * moveMult;
   c.vx = c.vx * 0.72 + steer.mx * maxSpd * 0.28;
   c.vy = c.vy * 0.72 + steer.my * maxSpd * 0.28;
   c.x += c.vx * dt;
@@ -4223,8 +4426,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         maxLife: 0.3,
       });
     }
-    // 蓄力期间缓慢微调走位
-    const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult;
+    // 蓄力期间缓慢微调走位（叠加默契层数移速鼓舞）
+    const syncSpdMult = state.companion.active && !p.roster[state.companion.catId].fainted
+      ? computeCompanionSyncMods(state.companion.syncStacks).playerSpeedMult
+      : 1;
+    const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult * syncSpdMult;
     const accel = 1 - Math.exp(-14 * dt);
     p.vx += (mx * cfg.moveSpeed * speedBoost * 0.48 - p.vx) * accel;
     p.vy += (my * cfg.moveSpeed * speedBoost * 0.48 - p.vy) * accel;
@@ -4262,8 +4468,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   }
 
-  // 正常移动速度计算（叠加猫薄荷狂暴词条）
-  const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult;
+  // 正常移动速度计算（叠加猫薄荷狂暴词条与默契连携移速鼓舞）
+  const syncSpdMult = state.companion.active && !p.roster[state.companion.catId].fainted
+    ? computeCompanionSyncMods(state.companion.syncStacks).playerSpeedMult
+    : 1;
+  const speedBoost = (p.catnipTimer > 0 ? 1.26 : 1.0) * mods.moveSpeedMult * syncSpdMult;
   const moveFactor = p.attackTimer > 0 ? 0.42 : 1.0;
   const targetVx = mx * cfg.moveSpeed * speedBoost * moveFactor;
   const targetVy = my * cfg.moveSpeed * speedBoost * moveFactor;
@@ -5097,6 +5306,11 @@ function updateEnemies(state: GameState, dt: number): void {
     e.frostTimer = Math.max(0, e.frostTimer - dt);
     if (e.frostTimer <= 0) e.frostRatio = 0;
     e.meltCooldown = Math.max(0, e.meltCooldown - dt);
+    e.tandemCooldown = Math.max(0, (e.tandemCooldown ?? 0) - dt);
+    if ((e.tandemMarkTimer ?? 0) > 0) {
+      e.tandemMarkTimer = Math.max(0, (e.tandemMarkTimer ?? 0) - dt);
+      if (e.tandemMarkTimer <= 0) e.tandemMarkCat = undefined;
+    }
 
     // 琥珀火尾持续灼烧跳伤（不叠无脑连击、不打断 Boss 蓄力，保证战斗手感纯净）
     if (e.burnTimer > 0) {
@@ -5473,7 +5687,18 @@ function updateProjectiles(state: GameState, dt: number): void {
                     ? '狮吼'
                     : undefined;
           const drill = proj.kind === 'starball' ? 'combo3' : proj.kind === 'comet' ? 'charge2' : undefined;
-          damageTrainingDummy(state, dummy, proj.damage, proj.vx, proj.vy, proj.kind !== 'spark', tag, drill);
+          damageTrainingDummy(
+            state,
+            dummy,
+            proj.damage,
+            proj.vx,
+            proj.vy,
+            proj.kind !== 'spark',
+            tag,
+            drill,
+            proj.ownerCat,
+            Boolean(proj.fromCompanion),
+          );
           proj.pierceLeft -= 1;
           if (proj.pierceLeft <= 0) {
             consumed = true;
