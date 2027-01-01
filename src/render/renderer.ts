@@ -6,6 +6,7 @@
  */
 
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
+import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
 import {
@@ -51,6 +52,7 @@ import { getSpriteAccessoryPlacements } from './accessory-anchors';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
 import { renderShareCardCanvas } from './share-card';
+import { renderComparisonChartCanvas } from './compare-chart';
 import { SkinPaletteCache } from './skin-palette';
 
 /** 确定性飘浮阳光微尘粒子种子（避开每帧随机抖动） */
@@ -388,7 +390,18 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.27',
+      versionLabel: 'v0.28',
+    });
+  }
+
+  /** 生成 960×540 精细像素风最近战绩对比曲线图 Canvas */
+  public createComparisonChartCanvas(
+    history: readonly import('../game/types').BattleHistoryEntry[],
+  ): HTMLCanvasElement {
+    return renderComparisonChartCanvas(history, {
+      assets: this.assets,
+      getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
+      versionLabel: 'v0.28',
     });
   }
 
@@ -2925,6 +2938,7 @@ export class GameRenderer {
       ctx.fillRect(bx + 26, by + 13, Math.round((bw - 32) * hpPct), 5);
       ctx.fillStyle = '#FFE58F';
       ctx.fillRect(bx + 25 + Math.round((bw - 30) * 0.5), by + 11, 1, 9);
+      this.drawBossAffixBadges(state, bx + bw + 4, by + 5);
     }
 
     // 中央瞬时横幅
@@ -2948,6 +2962,20 @@ export class GameRenderer {
       ctx.fillStyle = 'rgba(24, 18, 16, 0.78)';
       ctx.fillRect(6, 253, 468, 13);
       drawOutlinedText(ctx, COOP_HUD_CONTROLS_LINE, 240, 256, '#E8DCCB', 5.5, 'center');
+    }
+  }
+
+  /** 在 Boss 血条右侧绘制当前激活的进阶挑战词缀像素小徽章 */
+  private drawBossAffixBadges(state: GameState, startX: number, startY: number): void {
+    if (state.activeAffixes.length === 0) return;
+    const ctx = this.ctx;
+    let x = startX;
+    for (const id of state.activeAffixes) {
+      const def = BOSS_AFFIX_DEFS[id];
+      ctx.fillStyle = 'rgba(18, 12, 16, 0.9)';
+      ctx.fillRect(x - 1, startY - 1, 14, 14);
+      ctx.drawImage(this.assets.affixesSheet, def.iconIndex * 16, 0, 16, 16, x, startY, 12, 12);
+      x += 15;
     }
   }
 
@@ -3356,6 +3384,7 @@ export class GameRenderer {
       // 50% 半血刻度
       ctx.fillStyle = '#FFE58F';
       ctx.fillRect(barX + Math.round(barW * 0.5), barY - 1, 1, barH + 2);
+      this.drawBossAffixBadges(state, bx + bw + 4, by + 5);
     }
 
     // --- 中央瞬时横幅（WAVE / 大招名 / 切换提示 / 图鉴解锁，宽度自适应避免长文案裁切） ---

@@ -2,6 +2,29 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 20:51（北京时间）· v0.28.0 进阶 Boss 挑战词缀（狂暴加速 / 弹幕风暴 / 双倍精英）与战绩对比曲线图导出
+
+- **本次目标**：完成阶段八收官项——上线 **三大可自由叠选的进阶 Boss 挑战词缀（狂暴加速 / 弹幕风暴 / 双倍精英）** 与 **`960×540` 精细像素战绩对比曲线图 PNG 导出**，并同步规划阶段九路线图。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_affixes_sheet()` 并输出 `public/assets/sprites/affixes_sheet.png`（`48×16`，3 枚 `16×16` 像素徽章），经两轮 `12×` 放大目检精雕：
+    - `frenzy`（狂暴加速）：深绯圆盾衬底 + 炽橙明黄斜冲火焰箭矢与分离速度残影线；
+    - `bullet_storm`（弹幕风暴）：深靛底框 + 紧凑暖金炮核与分离旋绕的青白/绯红弹珠（杜绝雪花粘连感）；
+    - `double_elite`（双倍精英）：深紫金底框 + 暗槽分明的错落红宝石/天蓝碎钻双鎏金小皇冠。
+  - 新增纯像素走势图导出器 [`src/render/compare-chart.ts`](src/render/compare-chart.ts)（`960×540`，严格关闭双线性平滑）：左主图渲染综合得分折线（梯度面积 + 均分虚线 + 胜利星标 + 原生 `16×16` 词缀徽章），右副图渲染 Haru 冰蓝 vs Chuyi 琥珀金双猫输出折线与完美闪避率青绿副柱，顶部附进步幅度印章、底部附 5 格汇总条与在线试玩水印；依据首轮实机图精调了 `computeNiceMax`（新增 `2.5/4/6/8` 阶梯使 `4820` 映射至 `6000` 纵轴）并将底部词缀图标升至原生整数 `16×16`。
+- **核心逻辑、持久化与 UI 亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/affixes.ts`](src/game/affixes.ts)（持久化键 `meow-arena-affixes-v1`，默认全关零漂移）：提供 `normalizeBossAffixes`、`toggleBossAffix`、`getBossAffixSignature`、`computeBossAffixMods`、`scaleBossWindup`、`applyDoubleEliteToQueue`、`formatBossAffixTags`。
+  - 接入 [`src/game/types.ts`](src/game/types.ts)、[`src/game/simulation.ts`](src/game/simulation.ts) 与 [`src/game/modes.ts`](src/game/modes.ts)：
+    - 新增 `selectedAffixes` / `activeAffixes` 开局快照隔离（局内切换不污染战报，道场演练自动清空）；
+    - 完整驱动 MK-V / G-IX / K-9 三位 Boss：狂暴加速提升移速 `1.22×`、激光角速度 `1.18×`、缩短冷却/收招 `0.76×` 与前摇 `0.85×`（保底 `0.34s`）；弹幕风暴增加全部环/扇/螺旋与转阶段弹幕 `+2` 颗（弹速 `1.12×`）及 G-IX 落雷阵 `+1` 道；双倍精英在 Boss 波追加 `2` 名精英护卫并令常规 W3+ 精英翻倍；
+    - 词缀风险收益：积分倍率最高 `+70%`（Boss 击杀/过波/通关），每击破 Boss 额外奖励 `+8~+28` 罐、挑战通关额外奖励 `+10~+30` 罐；
+    - `BattleReport` 与 `BattleHistoryEntry` 兼容新增可选 `affixes` 快照，新增 `buildHistoryComparisonStats` 与 `formatComparisonChartFilename` 聚合正序成长轨迹。
+  - 接入 [`src/render/renderer.ts`](src/render/renderer.ts)、[`src/render/share-card.ts`](src/render/share-card.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/styles.css`](src/styles.css) 与 [`src/main.ts`](src/main.ts)：标题页新增单行紧凑 `.affix-select-bar`、Boss 血条右侧绘制词缀小徽章与横幅后缀、战绩回顾顶栏新增 `导出对比曲线 PNG` 按钮并展示词缀徽章芯片。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.28`，`534 === 534`、`affixH: 29`）、每日挑战+三词缀全开最矮冗余态（`570 === 570`，`top: 72 / bottom: 648` 零溢出）、战绩回顾页（`462 === 462`、`296 === 296` 零滚动溢出）、实际导出的 `960×540` 对比曲线 PNG 以及 `Boss 连战` 三词缀实机 HUD（Boss 血条右侧 3 枚徽章清晰对齐）逐帧截图目检，零控制台报错；经目检优化了 `compare-chart.ts` 纵轴阶梯比例与 `16×16` 整数像素图标清晰度。
+- **测试覆盖**：新增 [`tests/affixes-and-chart.test.ts`](tests/affixes-and-chart.test.ts)（5 项测试，覆盖词缀清洗/切换/倍率/下限保护、W1–W5 与 Boss 连战双倍精英队列、局内快照隔离/狂暴移速/弹幕加量/Boss 击破额外观测及道场隔离、以及对比曲线空列表/单局基线/多局正序反转与文件名生成）；全套 **26 文件 / 135 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.28.0`、标题徽章与分享卡/对比图默认版本对齐至 `v0.28`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（阶段八全部收官并规划阶段九）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段九第一项——新增竞技场随机小事件（罐头空投雨 / 黄金猫薄荷狂欢 / 突袭发条巡逻队）。
+
 ## 2027-01-01 19:50（北京时间）· v0.27.0 双猫三槽叠戴像素配饰与胜场称号墙
 
 - **本次目标**：推进阶段八第三项——上线 **双猫像素外观配饰槽（头饰 / 颈饰 / 眼颊三槽可叠戴）** 与 **8 枚胜场称号展示墙**，打通战斗精灵、64×64 头像、街机 HUD、选角界面、历史战报与 `960×540` PNG 分享战报卡全链路外观同步。

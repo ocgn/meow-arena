@@ -4,6 +4,7 @@
  */
 
 import { ARENA_THEME_ORDER } from './arena';
+import { normalizeBossAffixes } from './affixes';
 import { DAILY_MAX_WAVES } from './daily';
 import {
   CHUYI_SKIN_ORDER,
@@ -14,6 +15,7 @@ import {
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
+  BossAffixId,
   BossKind,
   CatId,
   ChuyiSkinId,
@@ -253,6 +255,8 @@ export interface BattleReport {
   dailyDateKey?: string;
   dailySeedCode?: string;
   dailyBiasName?: string;
+  /** 可选：本局锁定的进阶 Boss 挑战词缀快照 */
+  affixes?: BossAffixId[];
 }
 
 /** 计算单局综合评级（S+ / S / A / B / C） */
@@ -376,6 +380,7 @@ export function buildBattleReport(state: GameState): BattleReport {
           dailyBiasName: state.dailyConfig.biasName,
         }
       : {}),
+    ...(state.activeAffixes.length > 0 ? { affixes: normalizeBossAffixes(state.activeAffixes) } : {}),
   };
 }
 
@@ -443,6 +448,7 @@ export function createBattleHistoryEntry(
     ...(report.dailyDateKey ? { dailyDateKey: report.dailyDateKey } : {}),
     ...(report.dailySeedCode ? { dailySeedCode: report.dailySeedCode } : {}),
     ...(report.dailyBiasName ? { dailyBiasName: report.dailyBiasName } : {}),
+    ...(report.affixes && report.affixes.length > 0 ? { affixes: normalizeBossAffixes(report.affixes) } : {}),
     equippedTitle: state.meta.equippedTitle,
     haruAccessories: { ...state.meta.equippedHaruAccessories },
     chuyiAccessories: { ...state.meta.equippedChuyiAccessories },
@@ -582,6 +588,9 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
       ...(typeof rec.dailyDateKey === 'string' && rec.dailyDateKey ? { dailyDateKey: rec.dailyDateKey } : {}),
       ...(typeof rec.dailySeedCode === 'string' && rec.dailySeedCode ? { dailySeedCode: rec.dailySeedCode } : {}),
       ...(typeof rec.dailyBiasName === 'string' && rec.dailyBiasName ? { dailyBiasName: rec.dailyBiasName } : {}),
+      ...(rec.affixes && normalizeBossAffixes(rec.affixes).length > 0
+        ? { affixes: normalizeBossAffixes(rec.affixes) }
+        : {}),
       ...(rec.equippedTitle && TITLE_ORDER.includes(rec.equippedTitle as TitleId)
         ? { equippedTitle: rec.equippedTitle as TitleId }
         : {}),
@@ -600,6 +609,153 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
 /** 计算历史战报签名（供主循环按需持久化至 localStorage） */
 export function getBattleHistorySignature(history: readonly BattleHistoryEntry[]): string {
   return history
-    .map((e) => `${e.id}:${e.mode}:${e.victory ? 1 : 0}:${e.score}:${e.wave}:${e.cansEarned}`)
+    .map(
+      (e) =>
+        `${e.id}:${e.mode}:${e.victory ? 1 : 0}:${e.score}:${e.wave}:${e.cansEarned}:${(e.affixes ?? []).join('.')}`,
+    )
     .join('|');
+}
+
+/** 战绩对比曲线图单点快照（按时间旧 → 新正序排列） */
+export interface ComparisonDataPoint {
+  index: number;
+  label: string;
+  modeName: string;
+  shortMode: string;
+  score: number;
+  totalDamage: number;
+  haruDamage: number;
+  chuyiDamage: number;
+  dodgeRatePct: number;
+  victory: boolean;
+  rank: BattleRank;
+  rankColor: string;
+  affixCount: number;
+  affixes: BossAffixId[];
+  waveLabel: string;
+}
+
+/** 战绩对比曲线图统计摘要 */
+export interface HistoryComparisonStats {
+  /** 时间正序（旧 → 新）数据点 */
+  points: ComparisonDataPoint[];
+  runCount: number;
+  bestScore: number;
+  avgScore: number;
+  latestScore: number;
+  /** 最新一局相对最早一局的得分变化百分比（仅 ≥ 2 局且首局分 > 0 时有效） */
+  scoreDeltaPct: number | null;
+  peakDamage: number;
+  avgDodgeRatePct: number;
+  winCount: number;
+  affixRunCount: number;
+  totalHaruDamage: number;
+  totalChuyiDamage: number;
+  overallHaruPct: number;
+  overallChuyiPct: number;
+}
+
+/** 将倒序历史战报聚合为时间正序的战绩对比曲线数据（零 DOM 依赖） */
+export function buildHistoryComparisonStats(
+  history: readonly BattleHistoryEntry[],
+): HistoryComparisonStats {
+  // 历史记录默认按新 → 旧存放，曲线图需反转为旧 → 新展示进步轨迹
+  const chronological = [...history].reverse();
+  const points: ComparisonDataPoint[] = chronological.map((e, i) => {
+    const waveLabel = e.maxWaves > 0 ? `${Math.min(e.wave, e.maxWaves)}/${e.maxWaves}` : `W${e.wave}`;
+    const affixes = normalizeBossAffixes(e.affixes);
+    return {
+      index: i + 1,
+      label: `#${i + 1}`,
+      modeName: e.modeName,
+      shortMode: GAME_MODE_DEFS[e.mode].shortName,
+      score: Math.max(0, Math.round(e.score)),
+      totalDamage: Math.max(0, Math.round(e.totalDamage)),
+      haruDamage: Math.max(0, Math.round(e.haruDamage)),
+      chuyiDamage: Math.max(0, Math.round(e.chuyiDamage)),
+      dodgeRatePct: Math.max(0, Math.min(100, Math.round(e.perfectDodgeRatePct))),
+      victory: Boolean(e.victory),
+      rank: e.rank,
+      rankColor: e.rankColor,
+      affixCount: affixes.length,
+      affixes,
+      waveLabel,
+    };
+  });
+
+  if (points.length === 0) {
+    return {
+      points: [],
+      runCount: 0,
+      bestScore: 0,
+      avgScore: 0,
+      latestScore: 0,
+      scoreDeltaPct: null,
+      peakDamage: 0,
+      avgDodgeRatePct: 0,
+      winCount: 0,
+      affixRunCount: 0,
+      totalHaruDamage: 0,
+      totalChuyiDamage: 0,
+      overallHaruPct: 50,
+      overallChuyiPct: 50,
+    };
+  }
+
+  let bestScore = 0;
+  let sumScore = 0;
+  let peakDamage = 0;
+  let sumDodge = 0;
+  let winCount = 0;
+  let affixRunCount = 0;
+  let totalHaruDamage = 0;
+  let totalChuyiDamage = 0;
+
+  for (const pt of points) {
+    if (pt.score > bestScore) bestScore = pt.score;
+    sumScore += pt.score;
+    if (pt.totalDamage > peakDamage) peakDamage = pt.totalDamage;
+    sumDodge += pt.dodgeRatePct;
+    if (pt.victory) winCount += 1;
+    if (pt.affixCount > 0) affixRunCount += 1;
+    totalHaruDamage += pt.haruDamage;
+    totalChuyiDamage += pt.chuyiDamage;
+  }
+
+  const firstScore = points[0].score;
+  const latestScore = points[points.length - 1].score;
+  const scoreDeltaPct =
+    points.length >= 2 && firstScore > 0
+      ? Math.round(((latestScore - firstScore) / firstScore) * 100)
+      : null;
+
+  const combinedDmg = totalHaruDamage + totalChuyiDamage;
+  const overallHaruPct = combinedDmg > 0 ? Math.round((totalHaruDamage / combinedDmg) * 100) : 50;
+  const overallChuyiPct = combinedDmg > 0 ? 100 - overallHaruPct : 50;
+
+  return {
+    points,
+    runCount: points.length,
+    bestScore,
+    avgScore: Math.round(sumScore / points.length),
+    latestScore,
+    scoreDeltaPct,
+    peakDamage,
+    avgDodgeRatePct: Math.round(sumDodge / points.length),
+    winCount,
+    affixRunCount,
+    totalHaruDamage,
+    totalChuyiDamage,
+    overallHaruPct,
+    overallChuyiPct,
+  };
+}
+
+/** 生成战绩对比曲线图 PNG 的安全下载文件名 */
+export function formatComparisonChartFilename(runCount: number, dateTag?: string): string {
+  const safeCount = Math.max(1, Math.min(99, Math.floor(runCount)));
+  const cleanDate = dateTag ? dateTag.replace(/[^0-9]/g, '').slice(0, 8) : '';
+  return cleanDate
+    ? `meow-arena-compare-${safeCount}runs-${cleanDate}.png`
+    : `meow-arena-compare-${safeCount}runs.png`;
 }

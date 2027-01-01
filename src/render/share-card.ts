@@ -9,6 +9,7 @@
  */
 
 import { ARENA_THEMES } from '../game/arena';
+import { formatBossAffixTags } from '../game/affixes';
 import { formatHistoryTime, formatShareCardFilename, GAME_MODE_DEFS } from '../game/modes';
 import { CHUYI_SKINS, HARU_SKINS, TITLE_DEFS } from '../game/meta';
 import type { ArenaThemeId, BattleHistoryEntry, CatId, EquippedAccessories } from '../game/types';
@@ -102,7 +103,7 @@ export function renderShareCardCanvas(
   entry: BattleHistoryEntry,
   deps: ShareCardRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.27' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.28' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;
@@ -159,6 +160,10 @@ export function renderShareCardCanvas(
   const titleDef = entry.equippedTitle ? TITLE_DEFS[entry.equippedTitle] : null;
   if (titleDef) {
     subParts.push(`称号「${titleDef.name}」`);
+  }
+  const affixLabel = formatBossAffixTags(entry.affixes);
+  if (affixLabel) {
+    subParts.push(`词缀 ${affixLabel}`);
   }
   drawPixelText(ctx, subParts.join('  |  '), 42, 114, '#DECBAE', 13, 'left', 'normal', 2);
 

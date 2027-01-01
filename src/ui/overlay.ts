@@ -6,6 +6,12 @@
 import { BGM_TRACKS, type BgmTrackId } from '../audio/bgm-patterns';
 import type { AudioSettings } from '../audio/preferences';
 import { ARENA_THEME_ORDER, ARENA_THEMES } from '../game/arena';
+import {
+  BOSS_AFFIX_DEFS,
+  BOSS_AFFIX_ORDER,
+  computeBossAffixMods,
+  getBossAffixSignature,
+} from '../game/affixes';
 import { CAT_CONFIGS } from '../game/characters';
 import {
   BOSS_CODEX_DEFS,
@@ -67,6 +73,7 @@ import type {
   AccessoryId,
   ArenaThemeId,
   BattleHistoryEntry,
+  BossAffixId,
   CatId,
   CompanionCommand,
   EquippedAccessories,
@@ -97,6 +104,7 @@ import { getTrainingSignature } from '../game/training';
 import {
   getAccessoriesSheetUrl,
   getAchievementsSheetUrl,
+  getAffixesSheetUrl,
   getBossIconUrl,
   getModeIconsSheetUrl,
   getNestDecorSheetUrl,
@@ -110,6 +118,7 @@ export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
   onSelectTheme: (themeId: ArenaThemeId) => void;
   onSelectMode: (mode: GameMode) => void;
+  onToggleAffix: (affixId: BossAffixId) => BossAffixId[];
   onStart: (catId: CatId) => void;
   onStartTraining: (catId: CatId) => void;
   onToggleTrainingSparring: () => boolean;
@@ -142,6 +151,7 @@ export interface OverlayCallbacks {
   onTestShake: () => void;
   onOpenSettingsAutoPause: () => void;
   onExportShareCard: (entry: BattleHistoryEntry) => Promise<{ ok: boolean; filename: string }>;
+  onExportCompareChart: (history: readonly BattleHistoryEntry[]) => Promise<{ ok: boolean; filename: string }>;
   getPortraitPreviewUrl: (
     catId: CatId,
     skinId: string,
@@ -484,6 +494,14 @@ export class UiOverlay {
         return;
       }
 
+      const affixBtn = target.closest<HTMLElement>('[data-toggle-affix]');
+      if (affixBtn) {
+        const affixId = affixBtn.dataset.toggleAffix as BossAffixId;
+        this.callbacks.onToggleAffix(affixId);
+        this.lastKey = '';
+        return;
+      }
+
       const upgradeBtn = target.closest<HTMLElement>('[data-choose-upgrade]');
       if (upgradeBtn) {
         const upgradeId = upgradeBtn.dataset.chooseUpgrade as UpgradeId;
@@ -618,6 +636,8 @@ export class UiOverlay {
         this.openSettings();
       } else if (action === 'export-report' && this.latestReportEntry) {
         this.triggerShareExport(this.latestReportEntry);
+      } else if (action === 'export-compare' && this.latestHistoryRef.length > 0) {
+        this.triggerCompareExport(this.latestHistoryRef);
       }
     });
   }
@@ -633,6 +653,23 @@ export class UiOverlay {
         this.exportNoticeKind = 'ok';
       } else {
         this.exportNotice = '导出失败，请重试或更换现代浏览器';
+        this.exportNoticeKind = 'warn';
+      }
+      this.lastKey = '';
+    });
+  }
+
+  /** 执行最近战绩对比曲线图 PNG 导出并显示非阻塞反馈 */
+  private triggerCompareExport(history: readonly BattleHistoryEntry[]): void {
+    this.exportNotice = '正在生成 960×540 战绩对比曲线图...';
+    this.exportNoticeKind = 'ok';
+    this.lastKey = '';
+    void this.callbacks.onExportCompareChart(history).then((res) => {
+      if (res.ok) {
+        this.exportNotice = `已导出对比曲线：${res.filename}`;
+        this.exportNoticeKind = 'ok';
+      } else {
+        this.exportNotice = '导出对比曲线失败，请重试或更换现代浏览器';
         this.exportNoticeKind = 'warn';
       }
       this.lastKey = '';
@@ -1242,6 +1279,7 @@ export class UiOverlay {
 
     const modeIconsUrl = getModeIconsSheetUrl();
     const upgradesUrl = getUpgradesSheetUrl();
+    const affixesUrl = getAffixesSheetUrl();
     const cards = history
       .map((entry, idx) => {
         const modeDef = GAME_MODE_DEFS[entry.mode];
@@ -1327,6 +1365,10 @@ export class UiOverlay {
                 ${upgChips}
                 ${synChips}
                 ${entry.equippedTitle ? `<span class="history-title-pill" style="border-color:${TITLE_DEFS[entry.equippedTitle].accentColor};color:${TITLE_DEFS[entry.equippedTitle].accentColor}">${TITLE_DEFS[entry.equippedTitle].name}</span>` : ''}
+                ${(entry.affixes ?? []).map((aid) => {
+                  const ad = BOSS_AFFIX_DEFS[aid];
+                  return `<span class="history-affix-pill" style="border-color:${ad.accentColor};color:${ad.accentColor}" title="${ad.desc}"><span class="affix-sprite-sm" style="background-image:url('${affixesUrl}');background-position:-${ad.iconIndex * 12}px 0;" aria-hidden="true"></span>${ad.shortName}</span>`;
+                }).join('')}
                 ${entry.dailySeedCode ? `<span class="history-seed-pill" title="每日偏置：${entry.dailyBiasName ?? ''}">${entry.dailySeedCode}</span>` : ''}
               </div>
             </div>
@@ -1339,7 +1381,15 @@ export class UiOverlay {
       ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`
       : '';
     return `
-      <div class="nest-tip">仅本地保存最近 ${MAX_BATTLE_HISTORY} 局战斗简报（当前 ${history.length}/${MAX_BATTLE_HISTORY} 局），支持一键导出 960×540 像素战报卡 PNG。</div>
+      <div class="history-toolbar">
+        <span class="nest-tip history-tip-inline">本地保存最近 ${MAX_BATTLE_HISTORY} 局战报（${history.length}/${MAX_BATTLE_HISTORY} 局），可导出单局战报卡或走势对比曲线。</span>
+        <button
+          type="button"
+          class="history-compare-btn"
+          data-action="export-compare"
+          title="导出 960×540 像素最近战绩对比曲线图 PNG"
+        >导出对比曲线 PNG</button>
+      </div>
       ${noticeHtml}
       <div class="history-list">${cards}</div>
     `;
@@ -1601,6 +1651,8 @@ export class UiOverlay {
             state.selectedStartCat,
             state.selectedStartTheme,
             state.selectedStartMode,
+            getBossAffixSignature(state.selectedAffixes),
+            getBossAffixSignature(state.activeAffixes),
             state.mode,
             state.victory ? 1 : 0,
             state.pendingUpgradePicks,
@@ -1812,11 +1864,34 @@ export class UiOverlay {
         ? `★ 档案 ${enemyCount}/${ENEMY_CODEX_ORDER.length}`
         : `档案图鉴 ${achCount}/${ACHIEVEMENT_ORDER.length}`;
 
+      const affixesUrl = getAffixesSheetUrl();
+      const affixMods = computeBossAffixMods(state.selectedAffixes);
+      const affixPills = BOSS_AFFIX_ORDER.map((id) => {
+        const def = BOSS_AFFIX_DEFS[id];
+        const on = state.selectedAffixes.includes(id);
+        return `
+          <button
+            type="button"
+            class="affix-pill affix-${id} ${on ? 'selected' : ''}"
+            data-toggle-affix="${id}"
+            aria-pressed="${on ? 'true' : 'false'}"
+            title="${def.desc}"
+          >
+            <span class="affix-sprite" style="background-image:url('${affixesUrl}');background-position:-${def.iconIndex * 14}px 0;" aria-hidden="true"></span>
+            ${def.name}
+          </button>
+        `;
+      }).join('');
+      const affixBonusText =
+        affixMods.count > 0
+          ? `已启 ${affixMods.count}/3 · 分 +${Math.round((affixMods.scoreMult - 1) * 100)}% · Boss +${affixMods.bossCanBonus}罐`
+          : '默认标准 · 可叠选增罐加分';
+
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.27</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.28</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -1836,6 +1911,11 @@ export class UiOverlay {
             <span class="theme-bar-label">模式</span>
             <div class="mode-pills">${modePills}</div>
             <span class="mode-record-note" style="color:${selectedModeDef.accentColor}">${modeRecordText}</span>
+          </div>
+          <div class="affix-select-bar" role="group" aria-label="选择进阶 Boss 挑战词缀">
+            <span class="theme-bar-label">词缀</span>
+            <div class="affix-pills">${affixPills}</div>
+            <span class="affix-bonus-note ${affixMods.count > 0 ? 'active' : ''}">${affixBonusText}</span>
           </div>
           ${dailyInfoStrip}
           <div class="theme-select-bar" role="group" aria-label="选择开局场景与档案入口">
@@ -2044,6 +2124,16 @@ export class UiOverlay {
       const dailyBannerNote = report.dailySeedCode
         ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · ${report.dailyBiasName ?? ''} · 连签 <strong>${endEffStreak}</strong> 天（最高 ${state.dailyRecord.bestStreak}）· 偏置 ${state.dailyRecord.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}</div>`
         : '';
+      const endAffixes = report.affixes ?? [];
+      const affixSummaryHtml =
+        endAffixes.length > 0
+          ? `<div class="report-affix-row">词缀：${endAffixes
+              .map((aid) => {
+                const ad = BOSS_AFFIX_DEFS[aid];
+                return `<span class="summary-syn-pill" style="border-color:${ad.accentColor};color:${ad.accentColor}">${ad.name}</span>`;
+              })
+              .join('')}</div>`
+          : '';
       const exportStatusHtml = this.exportNotice
         ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`
         : '';
@@ -2105,6 +2195,7 @@ export class UiOverlay {
           <div class="report-build-section">
             <div class="report-upg-row">${topUpgradeHtml}</div>
             ${synSummary}
+            ${affixSummaryHtml}
           </div>
           <div class="modal-desc summary-cans-row">
             ${renderCanIconHtml(14)} 本局获得 <strong>+${state.runCansEarned}</strong> 罐头（结余 ${state.meta.cans}）· ${ARENA_THEMES[state.arenaTheme].name} · 蓄力 ${report.chargeAttacks} · 合体 ${report.duoUlts}

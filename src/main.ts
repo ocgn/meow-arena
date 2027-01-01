@@ -10,6 +10,10 @@
 import './styles.css';
 import { RetroAudio } from './audio/sfx';
 import {
+  AFFIX_STORAGE_KEY,
+  normalizeBossAffixes,
+} from './game/affixes';
+import {
   BOSS_CODEX_ORDER,
   createEmptyBossCodex,
   normalizeBossCodex,
@@ -81,6 +85,7 @@ import {
   setCompanionCommand,
   setCoopEnabled,
   setDailyChallenge,
+  setSelectedAffixes,
   startNewGame,
   startTrainingDojo,
   tickGame,
@@ -88,6 +93,7 @@ import {
   toggleCompanionAi,
   toggleCoopMode,
   togglePause,
+  toggleSelectedAffix,
   toggleTrainingAutoRefill,
   toggleTrainingSparring,
 } from './game/simulation';
@@ -103,6 +109,7 @@ import {
   type AccessoryId,
   type ArenaThemeId,
   type BattleHistoryEntry,
+  type BossAffixId,
   type BossCodexData,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -121,6 +128,7 @@ import {
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
 import { GameRenderer } from './render/renderer';
+import { downloadComparisonChartPng } from './render/compare-chart';
 import { downloadShareCardPng } from './render/share-card';
 import { UiOverlay } from './ui/overlay';
 import { TouchControls } from './ui/touch-controls';
@@ -342,6 +350,24 @@ function loadCoopEnabled(): boolean {
   }
 }
 
+/** 读取进阶 Boss 挑战词缀勾选偏好 */
+function loadSelectedAffixes(): BossAffixId[] {
+  try {
+    return normalizeBossAffixes(window.localStorage.getItem(AFFIX_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/** 写入进阶 Boss 挑战词缀勾选偏好 */
+function saveSelectedAffixes(affixes: readonly BossAffixId[]): void {
+  try {
+    window.localStorage.setItem(AFFIX_STORAGE_KEY, JSON.stringify(normalizeBossAffixes(affixes)));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 写入本地双人同屏合作模式开关偏好 */
 function saveCoopEnabled(enabled: boolean): void {
   try {
@@ -402,6 +428,8 @@ async function bootstrap(): Promise<void> {
   if (loadCoopEnabled()) {
     setCoopEnabled(state, true);
   }
+  // 恢复进阶 Boss 挑战词缀偏好（默认全部关闭）
+  setSelectedAffixes(state, loadSelectedAffixes());
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -446,6 +474,12 @@ async function bootstrap(): Promise<void> {
       onSelectMode: (mode: GameMode) => {
         audio.unlock();
         selectStartMode(state, mode);
+      },
+      onToggleAffix: (affixId: BossAffixId) => {
+        audio.unlock();
+        const next = toggleSelectedAffix(state, affixId);
+        saveSelectedAffixes(next);
+        return next;
       },
       onStart: (catId: CatId) => {
         audio.unlock();
@@ -589,6 +623,10 @@ async function bootstrap(): Promise<void> {
       onExportShareCard: async (entry: BattleHistoryEntry) => {
         const cardCanvas = renderer.createShareCardCanvas(entry);
         return downloadShareCardPng(cardCanvas, entry);
+      },
+      onExportCompareChart: async (history: readonly BattleHistoryEntry[]) => {
+        const chartCanvas = renderer.createComparisonChartCanvas(history);
+        return downloadComparisonChartPng(chartCanvas, history.length, getBeijingDateKey(Date.now()));
       },
       getPortraitPreviewUrl: (
         catId: CatId,

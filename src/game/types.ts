@@ -27,6 +27,9 @@ export type ArenaThemeId = 'living' | 'balcony' | 'study' | 'greenhouse';
 /** 游戏挑战模式标识（无尽守护 / 极速十波 / Boss 连战 / 每日挑战） */
 export type GameMode = 'endless' | 'sprint10' | 'boss_rush' | 'daily';
 
+/** 进阶 Boss 挑战词缀标识（狂暴加速 / 弹幕风暴 / 双倍精英，可自由叠选） */
+export type BossAffixId = 'frenzy' | 'bullet_storm' | 'double_elite';
+
 /** 每日随机种子词条偏置标识 */
 export type DailyBiasId =
   | 'frost_ember_feast'
@@ -842,6 +845,8 @@ export interface BattleHistoryEntry {
   dailyDateKey?: string;
   dailySeedCode?: string;
   dailyBiasName?: string;
+  /** 可选：本局激活的进阶 Boss 挑战词缀快照 */
+  affixes?: BossAffixId[];
   /** 可选：结算时刻佩戴的胜场称号与双猫配饰快照（供战绩卡与分享 PNG 复原） */
   equippedTitle?: TitleId;
   haruAccessories?: EquippedAccessories;
@@ -955,6 +960,10 @@ export interface GameState {
   selectedStartTheme: ArenaThemeId;
   /** 玩家在选角界面预选的挑战模式 */
   selectedStartMode: GameMode;
+  /** 玩家在选角界面勾选的进阶 Boss 挑战词缀（持久化，默认空数组） */
+  selectedAffixes: BossAffixId[];
+  /** 当前对局开局时锁定的 Boss 挑战词缀快照（局内切换不污染当前局战报） */
+  activeAffixes: BossAffixId[];
   /** 当前对局激活的游戏模式 */
   mode: GameMode;
   /** 本局是否已达成模式通关胜利（true 时复用 gameover 阶段呈现凯旋简报） */

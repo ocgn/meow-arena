@@ -32,6 +32,7 @@ export interface SpriteAssets {
   companionTacticsSheet: HTMLImageElement;
   accessoriesSheet: HTMLImageElement;
   accessoriesPortraitSheet: HTMLImageElement;
+  affixesSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -97,6 +98,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     companionTacticsSheet,
     accessoriesSheet,
     accessoriesPortraitSheet,
+    affixesSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -126,6 +128,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}companion_tactics_sheet.png`),
     loadImage(`${base}accessories_sheet.png`),
     loadImage(`${base}accessories_portrait_sheet.png`),
+    loadImage(`${base}affixes_sheet.png`),
   ]);
 
   return {
@@ -157,6 +160,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     companionTacticsSheet,
     accessoriesSheet,
     accessoriesPortraitSheet,
+    affixesSheet,
   };
 }
 
@@ -203,4 +207,9 @@ export function getModeIconsSheetUrl(): string {
 /** 获取双猫像素外观配饰图标/精灵表 URL（96×16，6 枚 16×16） */
 export function getAccessoriesSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/accessories_sheet.png`;
+}
+
+/** 获取进阶 Boss 挑战词缀像素图标表 URL（48×16，3 枚 16×16） */
+export function getAffixesSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/affixes_sheet.png`;
 }

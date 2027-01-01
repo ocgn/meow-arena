@@ -5113,6 +5113,154 @@ def build_accessories_portrait_sheet() -> Image.Image:
     return sheet
 
 
+def build_affixes_sheet() -> Image.Image:
+    """
+    进阶 Boss 挑战词缀像素徽章表（48×16，3 枚 16×16 图标）：
+    0: frenzy（狂暴加速）— 深绯圆盾 + 炽橙明黄斜冲火焰尖矢
+    1: bullet_storm（弹幕风暴）— 深靛底框 + 旋转天蓝星芒弹幕环
+    2: double_elite（双倍精英）— 深紫金底框 + 错落双鎏金小皇冠
+    """
+    sheet = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+
+    def draw_badge_bg(cv: PixelCanvas, fill: str, rim_hi: str, rim_md: str, outline: str) -> None:
+        fc = hex_rgba(fill)
+        rh = hex_rgba(rim_hi)
+        rm = hex_rgba(rim_md)
+        ol = hex_rgba(outline)
+        for y in range(1, 15):
+            for x in range(1, 15):
+                # 切掉四角 1px 呈现复古圆角像素徽章轮廓
+                if (x in (1, 14) and y in (1, 14)):
+                    continue
+                is_ol = (
+                    y == 1 or y == 14 or x == 1 or x == 14
+                    or (x in (2, 13) and y in (2, 13))
+                )
+                if is_ol:
+                    cv.set(x, y, ol)
+                elif y == 2 or x == 2:
+                    cv.set(x, y, rh if (x + y <= 13) else rm)
+                elif y == 13 or x == 13:
+                    cv.set(x, y, rm)
+                else:
+                    cv.set(x, y, fc)
+
+    # --- 0: 狂暴加速（Frenzy） ---
+    cv0 = PixelCanvas(16, 16)
+    draw_badge_bg(cv0, "#3D121A", "#7E2430", "#551822", "#1B070B")
+    # 两条干净分离的速度残影短线（清晰传达高速冲刺）
+    cv0.set(3, 6, hex_rgba("#D9462F"))
+    cv0.set(4, 5, hex_rgba("#FF7D3B"))
+    cv0.set(5, 4, hex_rgba("#FFB83D"))
+    cv0.set(4, 12, hex_rgba("#D9462F"))
+    cv0.set(5, 11, hex_rgba("#FF7D3B"))
+    cv0.set(6, 10, hex_rgba("#FF9E44"))
+    cv0.set(8, 12, hex_rgba("#C93D2B"))
+    cv0.set(9, 11, hex_rgba("#FF7D3B"))
+    # 主火焰冲锋箭矢（左下→右上）
+    for (x, y) in [
+        (3, 11), (4, 10), (5, 9), (6, 8), (7, 7), (8, 6), (9, 5),
+        (4, 11), (5, 10), (6, 9), (7, 8), (8, 7), (9, 6),
+    ]:
+        cv0.set(x, y, hex_rgba("#FF5733"))
+    for (x, y) in [(5, 9), (6, 8), (7, 7), (8, 6), (9, 5), (6, 9), (7, 8), (8, 7)]:
+        cv0.set(x, y, hex_rgba("#FFB83D"))
+    # 箭头深红底衬影增强立体感
+    for (x, y) in [(8, 5), (9, 5), (10, 6), (11, 7), (11, 8)]:
+        cv0.set(x, y, hex_rgba("#B83227"))
+    # 锋利箭头两翼（亮金尖锋 + 白热尖端）
+    for (x, y) in [(8, 4), (9, 4), (10, 4), (11, 4), (12, 4), (12, 5), (12, 6), (12, 7), (12, 8)]:
+        cv0.set(x, y, hex_rgba("#FFE566"))
+    cv0.set(10, 5, hex_rgba("#FFE566"))
+    cv0.set(11, 5, hex_rgba("#FFF7C2"))
+    cv0.set(11, 6, hex_rgba("#FFE566"))
+    cv0.set(11, 4, hex_rgba("#FFF7C2"))
+    cv0.set(12, 4, hex_rgba("#FFFFFF"))
+    cv0.set(8, 6, hex_rgba("#FFF5B8"))
+    cv0.set(6, 8, hex_rgba("#FFE680"))
+    cv0.set(3, 11, hex_rgba("#FFE566"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # --- 1: 弹幕风暴（Bullet Storm） ---
+    cv1 = PixelCanvas(16, 16)
+    draw_badge_bg(cv1, "#10223A", "#2A5B8E", "#1B3B61", "#081220")
+    # 淡旋涡轨迹点（分离不粘连，杜绝雪花感）
+    for (x, y) in [(6, 4), (11, 5), (11, 10), (9, 12), (4, 10), (4, 5)]:
+        cv1.set(x, y, hex_rgba("#2B79B8"))
+    # 中心 4×4 紧凑热能炮核（琥珀金晕 + 白核）
+    for (x, y) in [(7, 6), (8, 6), (7, 9), (8, 9), (6, 7), (6, 8), (9, 7), (9, 8)]:
+        cv1.set(x, y, hex_rgba("#FF9B42"))
+    for (x, y) in [(7, 7), (8, 7), (7, 8), (8, 8)]:
+        cv1.set(x, y, hex_rgba("#FFFCE0"))
+    # 外圈 6 颗清晰分离的亮青弹珠（白心 + 天蓝尾焰点）
+    bullets = [
+        (7, 3, (6, 3)),
+        (11, 4, (10, 3)),
+        (12, 8, (12, 7)),
+        (9, 12, (10, 12)),
+        (4, 11, (5, 12)),
+        (3, 7, (3, 8)),
+    ]
+    for (bx, by, (tx, ty)) in bullets:
+        cv1.set(tx, ty, hex_rgba("#2BD2FF"))
+        cv1.set(bx, by, hex_rgba("#9CF7FF"))
+        if bx in (7, 12, 9, 3) and by in (3, 8, 12, 7):
+            cv1.set(bx, by, hex_rgba("#FFFFFF"))
+    # 补足外缘 2 颗绯红危险弹珠增加「弹幕风暴」辨识度
+    cv1.set(11, 11, hex_rgba("#FF6E7A"))
+    cv1.set(4, 4, hex_rgba("#FF6E7A"))
+    cv1.set(10, 11, hex_rgba("#FFD0D4"))
+    cv1.set(5, 4, hex_rgba("#FFD0D4"))
+    sheet.alpha_composite(cv1.img, (16, 0))
+
+    # --- 2: 双倍精英（Double Elite） ---
+    cv2 = PixelCanvas(16, 16)
+    ol2 = hex_rgba("#1A0D20")
+    draw_badge_bg(cv2, "#2B1638", "#5E3478", "#3E2150", "#1A0D20")
+
+    def draw_mini_crown(ox: int, oy: int, gem_hex: str, body_hex: str, hi_hex: str, dark_hex: str, bright_center: bool) -> None:
+        # 7×5 精巧三尖冠 + 清晰顶槽暗底轮廓
+        body = hex_rgba(body_hex)
+        hi = hex_rgba(hi_hex)
+        dk = hex_rgba(dark_hex)
+        gem = hex_rgba(gem_hex)
+        # 先在顶部凹槽垫深底，防止与后冠金色融在一起
+        cv2.set(ox + 1, oy + 1, ol2)
+        cv2.set(ox + 2, oy + 1, ol2)
+        cv2.set(ox + 4, oy + 1, ol2)
+        cv2.set(ox + 5, oy + 1, ol2)
+        # 顶三尖
+        cv2.set(ox, oy, hi)
+        cv2.set(ox + 3, oy, hex_rgba("#FFFFFF") if bright_center else hi)
+        cv2.set(ox + 6, oy, hi)
+        cv2.set(ox, oy + 1, hi)
+        cv2.set(ox + 3, oy + 1, hi)
+        cv2.set(ox + 6, oy + 1, hi)
+        # 冠身中排与中心宝石
+        for dx in range(7):
+            cv2.set(ox + dx, oy + 2, body if dx not in (0, 6) else hi)
+        cv2.set(ox + 3, oy + 2, gem)
+        # 冠底阴影镶边与高光小铆钉
+        for dx in range(7):
+            cv2.set(ox + dx, oy + 3, dk)
+        cv2.set(ox + 1, oy + 3, hex_rgba("#FFF6C4"))
+        cv2.set(ox + 5, oy + 3, hex_rgba("#FFF6C4"))
+        # 底部深轮廓线托底增加前后景层次
+        for dx in range(7):
+            cv2.set(ox + dx, oy + 4, ol2)
+
+    # 左上后冠（暖金 + 绯红宝石）
+    draw_mini_crown(3, 3, "#FF4E68", "#CFA036", "#F7D26A", "#865812", False)
+    # 右下前冠（亮金 + 天蓝碎钻）
+    draw_mini_crown(6, 7, "#6CF0FF", "#F2BE42", "#FFF199", "#A36B18", True)
+    # 闪烁角星强化「双倍」闪耀感
+    cv2.set(12, 4, hex_rgba("#FFF7C2"))
+    cv2.set(4, 11, hex_rgba("#FFE072"))
+    sheet.alpha_composite(cv2.img, (32, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -5146,8 +5294,9 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     tactics = Image.open(os.path.join(assets_dir, "companion_tactics_sheet.png"))
     accessories = Image.open(os.path.join(assets_dir, "accessories_sheet.png"))
     acc_portraits = Image.open(os.path.join(assets_dir, "accessories_portrait_sheet.png"))
+    affixes = Image.open(os.path.join(assets_dir, "affixes_sheet.png"))
 
-    canvas = Image.new("RGBA", (1920, 2860), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1920, 2940), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -5180,6 +5329,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(tactics, 1540, 2420, 4)
     paste_s(accessories, 16, 2600, 4)
     paste_s(acc_portraits, 440, 2580, 3)
+    paste_s(affixes, 16, 2760, 4)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -5219,6 +5369,7 @@ def main() -> None:
         "companion_tactics_sheet.png": build_companion_tactics_sheet(),
         "accessories_sheet.png": build_accessories_sheet(),
         "accessories_portrait_sheet.png": build_accessories_portrait_sheet(),
+        "affixes_sheet.png": build_affixes_sheet(),
     }
 
     for name, img in assets.items():

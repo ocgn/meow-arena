@@ -3739,3 +3739,143 @@ body[data-touch-active='true'] .dojo-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==================== v0.28 进阶 Boss 挑战词缀与战绩对比曲线导出 ==================== */
+
+.affix-select-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 2px 10px;
+  background: rgba(24, 15, 22, 0.8);
+  border: 2px solid #593b42;
+}
+
+.affix-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.affix-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #cdbdb0;
+  background: #271b20;
+  border: 1px solid #5c4348;
+  cursor: pointer;
+}
+
+.affix-pill:hover {
+  border-color: #d6b172;
+  color: #fff6dc;
+}
+
+.affix-pill.selected.affix-frenzy {
+  background: #471b1c;
+  border-color: #ff6e52;
+  color: #ffe8e0;
+}
+
+.affix-pill.selected.affix-bullet_storm {
+  background: #14324c;
+  border-color: #78e8ff;
+  color: #e6fbff;
+}
+
+.affix-pill.selected.affix-double_elite {
+  background: #3b2449;
+  border-color: #ffe066;
+  color: #fff7cf;
+}
+
+.affix-sprite {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-size: 42px 14px;
+  image-rendering: pixelated;
+}
+
+.affix-sprite-sm {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-size: 36px 12px;
+  image-rendering: pixelated;
+}
+
+.affix-bonus-note {
+  font-size: 10px;
+  color: #b5a392;
+  white-space: nowrap;
+}
+
+.affix-bonus-note.active {
+  color: #ffe066;
+  font-weight: 800;
+}
+
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.history-tip-inline {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.history-compare-btn {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #161214;
+  background: linear-gradient(180deg, #ffe580 0%, #f0b63e 100%);
+  border: 2px solid #fff3c2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.history-compare-btn:hover {
+  filter: brightness(1.08);
+}
+
+.history-affix-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 800;
+  border: 1px solid #8a7562;
+  background: rgba(18, 13, 20, 0.88);
+  white-space: nowrap;
+}
+
+.report-affix-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  color: #dacab4;
+  margin-top: 3px;
+}

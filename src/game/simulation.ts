@@ -21,6 +21,14 @@ import {
   THEME_TRANSITION_DURATION,
 } from './arena';
 import {
+  applyDoubleEliteToQueue,
+  computeBossAffixMods,
+  formatBossAffixTags,
+  normalizeBossAffixes,
+  scaleBossWindup,
+  toggleBossAffix,
+} from './affixes';
+import {
   COMPANION_CHUYI_MAX_RANGE,
   COMPANION_COMMAND_DEFS,
   COMPANION_DAMAGE_SCALE,
@@ -142,6 +150,7 @@ import {
   type ArenaThemeId,
   type AudioEventType,
   type BattleHistoryEntry,
+  type BossAffixId,
   type BossCodexData,
   type BossStrikeTarget,
   type CatId,
@@ -389,6 +398,8 @@ export function createGameState(
     selectedStartCat: 'haru',
     selectedStartTheme: 'living',
     selectedStartMode: 'endless',
+    selectedAffixes: [],
+    activeAffixes: [],
     mode: 'endless',
     victory: false,
     runDuration: 0,
@@ -654,6 +665,19 @@ export function equipTitle(state: GameState, titleId: TitleId): boolean {
   return true;
 }
 
+/** 批量设置玩家预选的进阶 Boss 挑战词缀（不影响正在进行中的对局快照） */
+export function setSelectedAffixes(state: GameState, affixes: readonly BossAffixId[]): BossAffixId[] {
+  state.selectedAffixes = normalizeBossAffixes(affixes);
+  return [...state.selectedAffixes];
+}
+
+/** 切换单项进阶 Boss 挑战词缀并返回最新规范化列表 */
+export function toggleSelectedAffix(state: GameState, affixId: BossAffixId): BossAffixId[] {
+  state.selectedAffixes = toggleBossAffix(state.selectedAffixes, affixId);
+  emitAudio(state, 'select', 0.8);
+  return [...state.selectedAffixes];
+}
+
 /** 导出给测试或外部检查空档案的便捷重导出 */
 export { createEmptyMetaProgress };
 
@@ -828,10 +852,12 @@ function finishRunVictory(state: GameState): void {
     state.p2.animTime = 0;
   }
   const clearBonus = GAME_MODE_DEFS[state.mode].clearCanBonus;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   if (clearBonus > 0) {
-    awardMetaCans(state, clearBonus);
+    awardMetaCans(state, clearBonus + affixMods.clearCanBonus);
   }
-  state.score += state.mode === 'boss_rush' ? 1200 : state.mode === 'daily' ? 1000 : 800;
+  const baseClearScore = state.mode === 'boss_rush' ? 1200 : state.mode === 'daily' ? 1000 : 800;
+  state.score += Math.round(baseClearScore * affixMods.scoreMult);
   if (state.score > state.highScore.bestScore) {
     state.highScore.bestScore = state.score;
     state.newBestScore = true;
@@ -914,6 +940,9 @@ export function startNewGame(state: GameState, catId?: CatId): void {
     state.selectedStartCat = chosen;
   }
   state.mode = mode;
+  // 开局锁定本局词缀快照，避免局内切换污染战报与平衡
+  state.activeAffixes = normalizeBossAffixes(state.selectedAffixes);
+  const startAffixMods = computeBossAffixMods(state.activeAffixes);
   state.victory = false;
   state.runDuration = 0;
   state.pendingUpgradePicks = 0;
@@ -969,11 +998,12 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.wave = 1;
   state.waveState = 'intro';
   state.waveTimer = isBossRush ? 0.95 : mode === 'sprint10' || isDaily ? 0.85 : 1.05;
-  state.pendingSpawns = isBossRush
+  const baseQueue = isBossRush
     ? buildBossRushQueue(1)
     : isDaily
       ? buildDailyWaveQueue(1, state.dailyConfig)
       : buildWaveQueue(1);
+  state.pendingSpawns = applyDoubleEliteToQueue(baseQueue, 1, mode, startAffixMods.hasDoubleElite);
   state.spawnTimer = 0.25;
   state.score = 0;
   state.kills = 0;
@@ -1096,6 +1126,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.arenaTheme = state.selectedStartTheme;
   state.themeTransitionTimer = 0;
   state.phase = 'playing';
+  state.activeAffixes = [];
   state.victory = false;
   state.runDuration = 0;
   state.pendingUpgradePicks = 0;
@@ -1495,6 +1526,7 @@ export function returnToTitle(state: GameState): void {
   state.phase = 'title';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
+  state.activeAffixes = [];
   state.mode = state.selectedStartMode;
   state.victory = false;
   state.runDuration = 0;
@@ -2162,11 +2194,12 @@ function handleEnemyDefeated(
     awardMetaCans(state, CAN_REWARDS.eliteKill + (mods.hasCanJackpot ? 1 : 0));
   }
   const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
-  const gained = Math.round(enemy.scoreValue * comboBonus);
+  const affixMods = computeBossAffixMods(state.activeAffixes);
+  const gained = Math.round(enemy.scoreValue * comboBonus * (enemy.isBoss ? affixMods.scoreMult : 1));
   state.score += gained;
   if (enemy.isBoss) {
     state.meta.stats.totalBossKills += 1;
-    awardMetaCans(state, CAN_REWARDS.bossKill);
+    awardMetaCans(state, CAN_REWARDS.bossKill + affixMods.bossCanBonus);
     const isGolem = enemy.kind === 'boss_vacuum_golem';
     const isHound = enemy.kind === 'boss_mecha_hound';
     const unlockedFirst = isBossKind(enemy.kind)
@@ -2646,16 +2679,17 @@ function spawnBossStaticRing(
 function enterBossPhase2(state: GameState, boss: Enemy): void {
   const isGolem = boss.kind === 'boss_vacuum_golem';
   const isHound = boss.kind === 'boss_mecha_hound';
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   boss.bossPhase = 2;
   boss.bossSubtitle = isGolem ? '雷暴超频态!' : isHound ? '狂吠猎杀态!' : '过载暴走态!';
   boss.speed *= isGolem ? 1.22 : isHound ? 1.25 : 1.24;
   boss.stunTimer = 0;
   boss.behavior = 'recover';
-  boss.behaviorTimer = 0.65;
+  boss.behaviorTimer = 0.65 * affixMods.bossCooldownMult;
   boss.bossPattern = 'none';
   boss.bossStrikeTargets = [];
   boss.bossChainCount = 0;
-  boss.attackCooldown = 0.45;
+  boss.attackCooldown = 0.45 * affixMods.bossCooldownMult;
   emitAudio(state, 'boss_phase2', 1.15);
   addShake(state, 6.8, 0.34);
   state.hitstopTimer = Math.max(state.hitstopTimer, 0.07);
@@ -2712,11 +2746,35 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
   const baseAng = Math.atan2(nearestP.y - boss.y, nearestP.x - boss.x);
   const orbDmg = Math.min(17, computeEnemyWaveStats(boss.kind, getEffectiveStatsWave(state)).orbDamage + 1);
   if (isGolem) {
-    spawnBossStaticRing(state, boss.x, boss.y, 8, baseAng, 92, orbDmg);
+    spawnBossStaticRing(
+      state,
+      boss.x,
+      boss.y,
+      8 + affixMods.extraOrbs,
+      baseAng,
+      Math.round(92 * affixMods.orbSpeedMult),
+      orbDmg,
+    );
   } else if (isHound) {
-    spawnBossPlasmaRing(state, boss.x, boss.y, 8, baseAng, 96, orbDmg);
+    spawnBossPlasmaRing(
+      state,
+      boss.x,
+      boss.y,
+      8 + affixMods.extraOrbs,
+      baseAng,
+      Math.round(96 * affixMods.orbSpeedMult),
+      orbDmg,
+    );
   } else {
-    spawnBossPlasmaRing(state, boss.x, boss.y, 6, baseAng, 88, orbDmg);
+    spawnBossPlasmaRing(
+      state,
+      boss.x,
+      boss.y,
+      6 + affixMods.extraOrbs,
+      baseAng,
+      Math.round(88 * affixMods.orbSpeedMult),
+      orbDmg,
+    );
   }
 }
 
@@ -2753,10 +2811,12 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
 
   const isGolem = kind === 'boss_vacuum_golem';
   const isHound = kind === 'boss_mecha_hound';
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   const maxHp =
     state.coop.active && !state.training.active
       ? Math.round(waveStats.maxHp * COOP_ENEMY_HP_MULT)
       : waveStats.maxHp;
+  const enemySpeed = tpl.isBoss ? waveStats.speed * affixMods.bossSpeedMult : waveStats.speed;
   const enemy: Enemy = {
     id: state.nextEntityId++,
     kind,
@@ -2767,7 +2827,7 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
     radius: tpl.radius,
     hp: maxHp,
     maxHp,
-    speed: waveStats.speed,
+    speed: enemySpeed,
     damage: waveStats.damage,
     scoreValue: waveStats.scoreValue,
     facing: x > state.player.x ? -1 : 1,
@@ -2847,11 +2907,13 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
       118,
     );
     if (state.phase === 'playing') {
-      state.bannerText = isGolem
+      const affixTags = formatBossAffixTags(state.activeAffixes);
+      const baseBanner = isGolem
         ? 'BOSS 来袭! 雷霆吸尘器魔像'
         : isHound
           ? 'BOSS 来袭! 机械狗王 K-9'
           : 'BOSS 来袭! 暴走扫地机 MK-V';
+      state.bannerText = affixTags ? `${baseBanner} [${affixTags}]` : baseBanner;
       state.bannerTimer = 1.65;
     }
   } else if (tpl.isElite) {
@@ -5130,6 +5192,7 @@ function updateVacuumGolemBoss(
   ny: number,
 ): void {
   const p2 = e.bossPhase === 2;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
   if (e.stunTimer > 0) {
@@ -5199,7 +5262,7 @@ function updateVacuumGolemBoss(
       }
       e.bossStrikeTargets = [];
       e.behavior = 'recover';
-      e.behaviorTimer = p2 ? 0.56 : 0.72;
+      e.behaviorTimer = (p2 ? 0.56 : 0.72) * affixMods.bossCooldownMult;
       e.bossPattern = 'none';
     } else if (e.bossPattern === 'arc_burst' && e.behaviorTimer <= 0) {
       e.behavior = 'dash';
@@ -5280,17 +5343,25 @@ function updateVacuumGolemBoss(
     if (e.bossPattern === 'arc_burst') {
       e.bossVolleyTimer -= dt;
       if (e.bossVolleyTimer <= 0) {
-        e.bossVolleyTimer = p2 ? 0.32 : 0.42;
-        const count = p2 ? 6 : 4;
+        e.bossVolleyTimer = (p2 ? 0.32 : 0.42) * affixMods.bossCooldownMult;
+        const count = (p2 ? 6 : 4) + affixMods.extraOrbs;
         const angleOffset = e.telegraphAngle + e.bossVolleyStep * (p2 ? 0.38 : 0.46);
         e.bossVolleyStep += 1;
         const orbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
-        spawnBossStaticRing(state, e.x, e.y, count, angleOffset, p2 ? 104 : 92, orbDmg);
+        spawnBossStaticRing(
+          state,
+          e.x,
+          e.y,
+          count,
+          angleOffset,
+          Math.round((p2 ? 104 : 92) * affixMods.orbSpeedMult),
+          orbDmg,
+        );
         emitAudio(state, 'elite_zap', 0.85);
       }
       if (e.behaviorTimer <= 0) {
         e.behavior = 'recover';
-        e.behaviorTimer = p2 ? 0.58 : 0.76;
+        e.behaviorTimer = (p2 ? 0.58 : 0.76) * affixMods.bossCooldownMult;
         e.bossPattern = 'none';
       }
       return;
@@ -5310,7 +5381,7 @@ function updateVacuumGolemBoss(
     e.vy *= Math.pow(0.06, dt);
     if (e.behaviorTimer <= 0) {
       e.behavior = 'chase';
-      e.attackCooldown = p2 ? 0.68 : 0.96;
+      e.attackCooldown = (p2 ? 0.68 : 0.96) * affixMods.bossCooldownMult;
     }
     return;
   }
@@ -5326,18 +5397,18 @@ function updateVacuumGolemBoss(
     if (patternIndex === 0) {
       e.bossPattern = 'suction';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.48 : 0.62;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.48 : 0.62, affixMods);
       emitAudio(state, 'robovac_warn', 1.1);
     } else if (patternIndex === 1) {
       e.bossPattern = 'lightning_strikes';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.7 : 0.85;
-      e.bossStrikeTargets = buildGolemStrikeTargets(state, p2 ? 5 : 3);
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.7 : 0.85, affixMods);
+      e.bossStrikeTargets = buildGolemStrikeTargets(state, (p2 ? 5 : 3) + affixMods.extraStrikes);
       emitAudio(state, 'robovac_warn', 1.2);
     } else {
       e.bossPattern = 'arc_burst';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.5 : 0.64;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.5 : 0.64, affixMods);
       e.telegraphAngle = Math.atan2(dy, dx);
       emitAudio(state, 'mouse_charge', 1.05);
     }
@@ -5356,6 +5427,7 @@ function updateMechaHoundBoss(
 ): void {
   const p = getNearestLivingFighter(state, e.x, e.y);
   const p2 = e.bossPhase === 2;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
   if (e.stunTimer > 0) {
@@ -5386,7 +5458,7 @@ function updateMechaHoundBoss(
         e.bossChainEndX = e.x;
         e.bossChainEndY = e.y;
         e.bossChainCount = Math.max(0, e.bossChainCount - 1);
-        const speed = p2 ? 276 : 238;
+        const speed = Math.round((p2 ? 276 : 238) * (affixMods.hasFrenzy ? 1.14 : 1));
         e.vx = e.dashDirX * speed;
         e.vy = e.dashDirY * speed;
         emitAudio(state, 'boss_chain', 1.15);
@@ -5447,13 +5519,13 @@ function updateMechaHoundBoss(
           state,
           e.x,
           e.y,
-          p2 ? 8 : 6,
+          (p2 ? 8 : 6) + affixMods.extraOrbs,
           Math.atan2(aimTarget.y - e.y, aimTarget.x - e.x),
-          p2 ? 102 : 88,
+          Math.round((p2 ? 102 : 88) * affixMods.orbSpeedMult),
           orbDmg,
         );
         e.behavior = 'recover';
-        e.behaviorTimer = p2 ? 0.54 : 0.72;
+        e.behaviorTimer = (p2 ? 0.54 : 0.72) * affixMods.bossCooldownMult;
         e.bossPattern = 'none';
       }
     }
@@ -5500,12 +5572,13 @@ function updateMechaHoundBoss(
       e.vy *= Math.pow(0.05, dt);
       e.bossVolleyTimer -= dt;
       if (e.bossVolleyTimer <= 0) {
-        e.bossVolleyTimer = p2 ? 0.36 : 0.4;
+        e.bossVolleyTimer = (p2 ? 0.36 : 0.4) * affixMods.bossCooldownMult;
         const aimAng = Math.atan2(dy, dx);
         e.telegraphAngle = aimAng;
-        const pellets = p2 ? 7 : 5;
+        const pellets = (p2 ? 7 : 5) + affixMods.extraOrbs;
         const arcSpan = p2 ? 1.18 : 0.96;
         const orbDmg = computeEnemyWaveStats(e.kind, state.wave).orbDamage;
+        const pelletSpeed = Math.round((p2 ? 128 : 112) * affixMods.orbSpeedMult);
         for (let i = 0; i < pellets; i++) {
           const t = i / (pellets - 1) - 0.5;
           const ang = aimAng + t * arcSpan;
@@ -5514,8 +5587,8 @@ function updateMechaHoundBoss(
             kind: 'plasma_orb',
             x: e.x + Math.cos(ang) * 20,
             y: e.y - 8 + Math.sin(ang) * 14,
-            vx: Math.cos(ang) * (p2 ? 128 : 112),
-            vy: Math.sin(ang) * (p2 ? 128 : 112),
+            vx: Math.cos(ang) * pelletSpeed,
+            vy: Math.sin(ang) * pelletSpeed,
             radius: 5,
             damage: orbDmg,
             life: 2.3,
@@ -5561,7 +5634,7 @@ function updateMechaHoundBoss(
     e.vy *= Math.pow(0.06, dt);
     if (e.behaviorTimer <= 0) {
       e.behavior = 'chase';
-      e.attackCooldown = p2 ? 0.62 : 0.9;
+      e.attackCooldown = (p2 ? 0.62 : 0.9) * affixMods.bossCooldownMult;
     }
     return;
   }
@@ -5577,7 +5650,7 @@ function updateMechaHoundBoss(
     if (patternIndex === 0) {
       e.bossPattern = 'chain_lunge';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.48 : 0.62;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.48 : 0.62, affixMods);
       e.bossChainCount = p2 ? 2 : 1;
       e.telegraphAngle = Math.atan2(dy, dx);
       e.dashDirX = Math.cos(e.telegraphAngle);
@@ -5588,13 +5661,13 @@ function updateMechaHoundBoss(
     } else if (patternIndex === 1) {
       e.bossPattern = 'bark_wave';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.5 : 0.64;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.5 : 0.64, affixMods);
       e.telegraphAngle = Math.atan2(dy, dx);
       emitAudio(state, 'robovac_warn', 1.15);
     } else {
       e.bossPattern = 'hound_leap';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.64 : 0.78;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.64 : 0.78, affixMods);
       e.bossSlamRadius = p2 ? HOUND_LEAP_RADIUS + 8 : HOUND_LEAP_RADIUS;
       e.bossSlamTargetX = clamp(p.x, ARENA_BOUNDS.left + 28, ARENA_BOUNDS.right - 28);
       e.bossSlamTargetY = clamp(p.y, ARENA_BOUNDS.top + 28, ARENA_BOUNDS.bottom - 24);
@@ -5623,6 +5696,7 @@ function updateBossEnemy(
   }
   const p = getNearestLivingFighter(state, e.x, e.y);
   const p2 = e.bossPhase === 2;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
   e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
 
   if (e.stunTimer > 0) {
@@ -5646,7 +5720,7 @@ function updateBossEnemy(
       if (e.behaviorTimer <= 0) {
         e.behavior = 'dash';
         e.behaviorTimer = p2 ? 0.68 : 0.72;
-        const speed = p2 ? 248 : 212;
+        const speed = Math.round((p2 ? 248 : 212) * (affixMods.hasFrenzy ? 1.15 : 1));
         e.vx = e.dashDirX * speed;
         e.vy = e.dashDirY * speed;
         emitAudio(state, 'mouse_charge', 1.15);
@@ -5697,13 +5771,13 @@ function updateBossEnemy(
           state,
           e.x,
           e.y,
-          p2 ? 8 : 6,
+          (p2 ? 8 : 6) + affixMods.extraOrbs,
           Math.atan2(slamTarget.y - e.y, slamTarget.x - e.x),
-          p2 ? 96 : 82,
+          Math.round((p2 ? 96 : 82) * affixMods.orbSpeedMult),
           slamOrbDmg,
         );
         e.behavior = 'recover';
-        e.behaviorTimer = p2 ? 0.56 : 0.74;
+        e.behaviorTimer = (p2 ? 0.56 : 0.74) * affixMods.bossCooldownMult;
         e.bossPattern = 'none';
       }
     } else if (e.bossPattern === 'spin_laser') {
@@ -5723,7 +5797,7 @@ function updateBossEnemy(
     if (e.bossPattern === 'spin_laser') {
       e.vx *= Math.pow(0.03, dt);
       e.vy *= Math.pow(0.03, dt);
-      const rotSpeed = p2 ? 2.15 : 1.65;
+      const rotSpeed = (p2 ? 2.15 : 1.65) * affixMods.bossLaserSpeedMult;
       e.bossLaserAngle += rotSpeed * dt;
       // 激光扫射判定（一阶段单束，二阶段双束对称 180°）
       const beams = p2 ? 2 : 1;
@@ -5766,7 +5840,7 @@ function updateBossEnemy(
     e.vy *= Math.pow(0.06, dt);
     if (e.behaviorTimer <= 0) {
       e.behavior = 'chase';
-      e.attackCooldown = p2 ? 0.68 : 0.96;
+      e.attackCooldown = (p2 ? 0.68 : 0.96) * affixMods.bossCooldownMult;
     }
     return;
   }
@@ -5782,7 +5856,7 @@ function updateBossEnemy(
     if (patternIndex === 0) {
       e.bossPattern = 'charge';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.6 : 0.78;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.6 : 0.78, affixMods);
       e.telegraphAngle = Math.atan2(dy, dx);
       e.dashDirX = Math.cos(e.telegraphAngle);
       e.dashDirY = Math.sin(e.telegraphAngle);
@@ -5790,7 +5864,7 @@ function updateBossEnemy(
     } else if (patternIndex === 1) {
       e.bossPattern = 'slam';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.78 : 0.95;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.78 : 0.95, affixMods);
       e.bossSlamRadius = p2 ? 60 : 52;
       e.bossSlamTargetX = clamp(p.x, ARENA_BOUNDS.left + 26, ARENA_BOUNDS.right - 26);
       e.bossSlamTargetY = clamp(p.y, ARENA_BOUNDS.top + 26, ARENA_BOUNDS.bottom - 24);
@@ -5798,7 +5872,7 @@ function updateBossEnemy(
     } else {
       e.bossPattern = 'spin_laser';
       e.behavior = 'windup';
-      e.behaviorTimer = p2 ? 0.56 : 0.72;
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.56 : 0.72, affixMods);
       e.bossLaserAngle = Math.atan2(dy, dx) - 0.5;
       emitAudio(state, 'robovac_warn', 1.2);
     }
@@ -6685,12 +6759,19 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   }
   recordVisitedTheme(state.meta, nextTheme);
 
-  state.pendingSpawns =
+  const baseNextQueue =
     state.mode === 'boss_rush'
       ? buildBossRushQueue(state.wave)
       : state.mode === 'daily'
         ? buildDailyWaveQueue(state.wave, state.dailyConfig)
         : buildWaveQueue(state.wave);
+  const nextAffixMods = computeBossAffixMods(state.activeAffixes);
+  state.pendingSpawns = applyDoubleEliteToQueue(
+    baseNextQueue,
+    state.wave,
+    state.mode,
+    nextAffixMods.hasDoubleElite,
+  );
   state.waveState = 'intro';
   state.waveTimer =
     state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' || state.mode === 'daily' ? 0.85 : 1.05;
@@ -6838,7 +6919,8 @@ function updateWaves(state: GameState, dt: number): void {
           : state.mode === 'sprint10' || state.mode === 'daily'
             ? 0.9
             : 1.35;
-      state.score += state.wave * 150;
+      const waveClearMods = computeBossAffixMods(state.activeAffixes);
+      state.score += Math.round(state.wave * 150 * waveClearMods.scoreMult);
       awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
       if (state.mode === 'boss_rush' && !isFinalWave) {
