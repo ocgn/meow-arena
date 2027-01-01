@@ -2,6 +2,32 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 10:47（北京时间）· v0.18.0 无障碍与操作手感设置（屏震强度 / 减少闪烁 / 高对比预警 / 自定义键位）
+
+- **本次目标**：推进阶段六第二项——打造完整的 **无障碍与操作手感设置系统**，涵盖屏震强度滑块（`0%–100%` + 试震）、减少闪烁模式、高对比度预警描边以及 13 动作槽可自定义键位映射，并全链路实时同步渲染与 HUD 键帽提示。
+- **核心模块与交互亮点**：
+  - 新增纯逻辑模块 [`src/game/settings.ts`](src/game/settings.ts)（零 DOM/Canvas 依赖，持久化键 `meow-arena-accessibility-v1`）：
+    - 涵盖 `shakeIntensity`（`0..1` 按 5% 步长对齐）、`reduceFlash`、`highContrastTelegraph` 与 13 项可重绑主键 `keyBindings`（移动 4 / 战斗 6 / 系统 3）；
+    - 内置 `bindActionKey`（拦截 `Escape`/`F1–F12`/`Meta` 等系统保留键，目标键已被另一动作占为主键时**自动互换零死锁**）；
+    - 内置 `getEffectiveKeyCodes` 智能辅助键让位（默认 `方向键`/`C`/`Shift`/`K`/`Tab` 兼容生效；一旦某辅助键被玩家设为其他动作主键，即自动退出原辅助键池避免双触发）；
+    - 提供 `computeShakeOffset`、`formatHudControlsLine` 与 `formatTitleControlsHint` 单源纯函数。
+  - 升级 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css)：
+    - 在右下角持久栏新增 `⚙ 设置` 按钮（任何阶段一键开启，**战斗中开启自动暂停**避免调整时挨打），暂停菜单同步新增入口；
+    - 独立持久模态弹窗 `.settings-modal-wrap` 一屏完整陈列 2×2 视觉/手感卡片（含 `试震` 按钮、减少闪烁、高对比预警描边、触控手柄开关）、状态提示条、三栏 13 枚复古键帽按钮及「恢复默认设置」/「完成并关闭 [ESC]」；
+    - `body[data-reduce-flash="true"]` 同步禁用触控就绪按钮与键位监听态的脉冲闪烁动画；标题页操作提示动态跟随自定义键位更新。
+  - 升级 [`src/main.ts`](src/main.ts)：全部键鼠移动、攻击、蓄力、闪避、大招、切换、合体、暂停、BGM 开关与静音逻辑统一走 `codeMatchesAction` / `isAnyActionKeyHeld`；设置弹窗开启或监听重绑时优先消费 `keydown` 杜绝误触。
+- **渲染与视觉舒适度亮点**：
+  - 升级 [`src/render/renderer.ts`](src/render/renderer.ts) 与 [`src/render/particles.ts`](src/render/particles.ts)：
+    - **屏震强度**：统一经 `computeShakeOffset` 计算，`0%` 时完全静止零抖动；
+    - **减少闪烁**：受击纯白爆闪改为柔淡米灰 `#D6C8B8`；无敌帧改为稳定半透明 `alpha = 0.62` 常显；掉落物消失前改为稳定半透明；预警、蓄力满阶、大招/合体槽就绪、子弹时间边框及 Boss 光环全部禁用高频交替爆闪；场景切场幕布峰值从 `0.56` 降至 `0.22`；
+    - **高对比度预警描边**：抽离 `strokeTelegraphLine`、`strokeTelegraphEllipse` 与 `drawTelegraphLabel`，全量覆盖扫地机/精英/三位 Boss 全部招式预警（叠加深黑 `#09060C` 外描边 + 明黄 `#FFF176` 主描边与黄底黑字徽标），并为敌方 `static_orb` / `plasma_orb` 弹幕包裹明黄像素方框；
+    - **动态 HUD 键帽**：左上大招 `[键]`、伙伴 `[键]`、合体 `[键]` 与底部紧凑键位提示条全部实时同步自定义键位。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.18`）、设置弹窗默认态（`clientH: 501, scrollH: 501` 零滚动溢出）、切换减少闪烁/高对比/40% 屏震与 `连招[Q]↔大招[J]` 冲突互换态、`localStorage` 落盘、战斗 HUD 底部键位条零重叠（右下三按钮仅占逻辑 X `421..475`）及战斗中自动暂停逐帧截图目检，控制台 **0 报错**；微调底部键位条宽度下限使底框紧贴文本更精致。
+- **测试覆盖**：新增 [`tests/settings.test.ts`](tests/settings.test.ts)（6 项测试，覆盖默认隔离与屏震边界钳制、脏数据/保留键/重复主键归一化、重绑冲突互换与系统键拦截、辅助键自动让位防双触发、屏震归零与倍率缩放、动态键帽格式化与签名变更）。全套 19 文件 / 96 项用例与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.18.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.18`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段六第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段六第三项——细化三套竞技场可破坏与动态环境互动（如客厅窗帘微风摆动、阳台落日海鸥掠影、书房蜡烛/壁灯暖光飞蛾与可推倒的小书堆）。
+
 ## 2027-01-01 09:46（北京时间）· v0.17.0 模式专属成就徽章（16 枚）与「最近 5 局战绩回顾」页签
 
 - **本次目标**：正式开启阶段六——扩充 4 枚模式/协同专属成就徽章至 **16 枚**（4×4 一屏陈列荣誉墙），并在「喵星档案」新增独立持久化的 **「战绩回顾（最近 5 局）」** 页签。

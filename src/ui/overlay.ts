@@ -49,6 +49,16 @@ import type {
   NestDecorId,
   UpgradeId,
 } from '../game/types';
+import {
+  type AccessibilitySettings,
+  BINDABLE_ACTION_DEFS,
+  BINDABLE_ACTION_ORDER,
+  type BindableAction,
+  type BindKeyResult,
+  formatKeyCode,
+  formatTitleControlsHint,
+  getAccessibilitySignature,
+} from '../game/settings';
 import type { TouchControlMode } from '../game/touch';
 import {
   getCandidateSynergyTriggers,
@@ -84,6 +94,13 @@ export interface OverlayCallbacks {
   onBuyOrEquipSkin: (catId: CatId, skinId: string) => void;
   onBuyOrEquipNest: (nestId: NestDecorId) => void;
   onCycleTouchMode: () => TouchControlMode;
+  onSetShakeIntensity: (value: number) => AccessibilitySettings;
+  onToggleReduceFlash: () => AccessibilitySettings;
+  onToggleHighContrastTelegraph: () => AccessibilitySettings;
+  onBindKey: (action: BindableAction, code: string) => BindKeyResult & { settings: AccessibilitySettings };
+  onResetAccessibility: () => AccessibilitySettings;
+  onTestShake: () => void;
+  onOpenSettingsAutoPause: () => void;
   getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
 }
 
@@ -201,14 +218,20 @@ function renderSynergyStrip(currentUpgrades: Record<UpgradeId, number>): string 
 export class UiOverlay {
   private readonly root: HTMLElement;
   private readonly phaseSlot: HTMLElement;
+  private readonly settingsSlot: HTMLElement;
   private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
   private lastKey = '';
   private audioSettings: AudioSettings;
+  private accessibilitySettings: AccessibilitySettings;
   private touchMode: TouchControlMode = 'auto';
   private touchActive = false;
   private currentTrack: BgmTrackId = 'title';
   private audioPanelOpen = false;
+  private settingsOpen = false;
+  private rebindingAction: BindableAction | null = null;
+  private settingsNotice = '点击任意键帽即可重绑，冲突按键自动互换；ESC 取消';
+  private settingsNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private archiveOpen = false;
   private archiveTab: ArchiveTab = 'boss';
 
@@ -222,6 +245,7 @@ export class UiOverlay {
   private readonly bgmPctEl: HTMLElement;
   private readonly sfxPctEl: HTMLElement;
   private readonly touchModeBtn: HTMLButtonElement;
+  private readonly settingsDockBtn: HTMLButtonElement;
   private readonly mixerBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
 
@@ -229,17 +253,25 @@ export class UiOverlay {
     root: HTMLElement,
     callbacks: OverlayCallbacks,
     initialAudio: AudioSettings,
+    initialAccessibility: AccessibilitySettings,
     initialTouchMode: TouchControlMode = 'auto',
   ) {
     this.root = root;
     this.callbacks = callbacks;
     this.audioSettings = { ...initialAudio };
+    this.accessibilitySettings = {
+      ...initialAccessibility,
+      keyBindings: { ...initialAccessibility.keyBindings },
+    };
     this.touchMode = initialTouchMode;
 
-    // 分离主阶段覆盖层与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
+    // 分离主阶段覆盖层、无障碍设置弹窗与右下角持久音频混音坞，保证拖动滑块与切屏互不干扰
     this.root.innerHTML = '';
     this.phaseSlot = document.createElement('div');
     this.phaseSlot.className = 'phase-slot';
+    this.settingsSlot = document.createElement('div');
+    this.settingsSlot.className = 'settings-modal-wrap';
+    this.settingsSlot.hidden = true;
     this.audioDock = document.createElement('div');
     this.audioDock.className = 'audio-dock';
     this.audioDock.innerHTML = `
@@ -262,9 +294,12 @@ export class UiOverlay {
           <span class="audio-now-label">触控手柄</span>
           <button type="button" class="audio-chip-btn touch-mode-btn" data-audio-action="cycle-touch" title="切换移动端虚拟摇杆显示模式"></button>
         </div>
-        <div class="audio-panel-hint">M 总静音 · B 开关BGM</div>
+        <div class="audio-panel-hint">M 总静音 · B 开关BGM · ⚙ 无障碍/键位</div>
       </div>
       <div class="audio-bar">
+        <button type="button" class="audio-bar-btn settings-dock-btn" data-audio-action="toggle-settings" title="无障碍与自定义键位设置">
+          ⚙ 设置
+        </button>
         <button type="button" class="audio-bar-btn mixer-btn" data-audio-action="toggle-panel" title="音量与音轨设置">
           ♫ 音轨
         </button>
@@ -272,6 +307,7 @@ export class UiOverlay {
       </div>
     `;
     this.root.appendChild(this.phaseSlot);
+    this.root.appendChild(this.settingsSlot);
     this.root.appendChild(this.audioDock);
 
     this.audioPanelEl = this.audioDock.querySelector('.audio-panel') as HTMLElement;
@@ -283,10 +319,12 @@ export class UiOverlay {
     this.bgmPctEl = this.audioDock.querySelector('[data-audio-pct="bgm"]') as HTMLElement;
     this.sfxPctEl = this.audioDock.querySelector('[data-audio-pct="sfx"]') as HTMLElement;
     this.touchModeBtn = this.audioDock.querySelector('[data-audio-action="cycle-touch"]') as HTMLButtonElement;
+    this.settingsDockBtn = this.audioDock.querySelector('[data-audio-action="toggle-settings"]') as HTMLButtonElement;
     this.mixerBtn = this.audioDock.querySelector('[data-audio-action="toggle-panel"]') as HTMLButtonElement;
     this.muteBtn = this.audioDock.querySelector('[data-audio-action="toggle-mute"]') as HTMLButtonElement;
 
     this.refreshAudioDock();
+    this.bindSettingsEvents();
 
     // 音频混音坞独立事件监听（避免冒泡触发 canvas 或其他按钮）
     this.audioDock.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -296,7 +334,10 @@ export class UiOverlay {
       const btn = target?.closest<HTMLElement>('[data-audio-action]');
       if (!btn) return;
       const action = btn.dataset.audioAction;
-      if (action === 'toggle-panel') {
+      if (action === 'toggle-settings') {
+        if (this.settingsOpen) this.closeSettings();
+        else this.openSettings();
+      } else if (action === 'toggle-panel') {
         this.audioPanelOpen = !this.audioPanelOpen;
         this.refreshAudioDock();
       } else if (action === 'toggle-mute') {
@@ -311,6 +352,7 @@ export class UiOverlay {
       } else if (action === 'cycle-touch') {
         this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
+        if (this.settingsOpen) this.renderSettingsModal();
       }
     });
 
@@ -419,8 +461,302 @@ export class UiOverlay {
         this.touchMode = this.callbacks.onCycleTouchMode();
         this.refreshAudioDock();
         this.lastKey = '';
+      } else if (action === 'settings-open') {
+        this.openSettings();
       }
     });
+  }
+
+  /** 绑定无障碍与键位设置弹窗事件（支持滑块实时更新且不失焦） */
+  private bindSettingsEvents(): void {
+    this.settingsSlot.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.settingsSlot.addEventListener('input', (ev) => {
+      const target = ev.target as HTMLInputElement | null;
+      if (!target || target.dataset.settingsSlider !== 'shake') return;
+      const next = this.callbacks.onSetShakeIntensity(Number(target.value) / 100);
+      this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+      const pctEl = this.settingsSlot.querySelector<HTMLElement>('[data-settings-pct="shake"]');
+      if (pctEl) {
+        const pct = Math.round(next.shakeIntensity * 100);
+        pctEl.textContent = pct === 0 ? '关闭' : `${pct}%`;
+      }
+    });
+    this.settingsSlot.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (target === this.settingsSlot) {
+        this.closeSettings();
+        return;
+      }
+      const bindBtn = target.closest<HTMLElement>('[data-bind-action]');
+      if (bindBtn) {
+        const action = bindBtn.dataset.bindAction as BindableAction;
+        if (this.rebindingAction === action) {
+          this.rebindingAction = null;
+          this.settingsNotice = '已取消改键';
+          this.settingsNoticeKind = 'info';
+        } else {
+          this.rebindingAction = action;
+          this.settingsNotice = `正在绑定「${BINDABLE_ACTION_DEFS[action].label}」，请按下新按键（ESC 取消）`;
+          this.settingsNoticeKind = 'warn';
+        }
+        this.renderSettingsModal();
+        return;
+      }
+      const btn = target.closest<HTMLElement>('[data-settings-action]');
+      if (!btn) return;
+      const action = btn.dataset.settingsAction;
+      if (action === 'close') {
+        this.closeSettings();
+      } else if (action === 'toggle-flash') {
+        const next = this.callbacks.onToggleReduceFlash();
+        this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+        this.settingsNotice = next.reduceFlash
+          ? '已开启「减少闪烁」：关闭高频闪白、隐身闪动与强闪烁预警'
+          : '已关闭「减少闪烁」，恢复经典闪烁反馈';
+        this.settingsNoticeKind = 'ok';
+        this.renderSettingsModal();
+      } else if (action === 'toggle-contrast') {
+        const next = this.callbacks.onToggleHighContrastTelegraph();
+        this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+        this.settingsNotice = next.highContrastTelegraph
+          ? '已开启「高对比度预警描边」：强化轨道/红圈/弹幕深黑明黄双框'
+          : '已恢复标准预警描边';
+        this.settingsNoticeKind = 'ok';
+        this.renderSettingsModal();
+      } else if (action === 'cycle-touch') {
+        this.touchMode = this.callbacks.onCycleTouchMode();
+        this.refreshAudioDock();
+        this.lastKey = '';
+        this.renderSettingsModal();
+      } else if (action === 'test-shake') {
+        this.callbacks.onTestShake();
+        this.settingsNotice =
+          this.accessibilitySettings.shakeIntensity <= 0
+            ? '当前屏震已关闭（0%），拖动滑块可调高强度'
+            : `已触发试震（强度 ${Math.round(this.accessibilitySettings.shakeIntensity * 100)}%）`;
+        this.settingsNoticeKind = 'info';
+        this.renderSettingsModal();
+      } else if (action === 'reset') {
+        const next = this.callbacks.onResetAccessibility();
+        this.accessibilitySettings = { ...next, keyBindings: { ...next.keyBindings } };
+        this.rebindingAction = null;
+        this.settingsNotice = '已恢复全部无障碍选项与默认键位映射';
+        this.settingsNoticeKind = 'ok';
+        this.lastKey = '';
+        this.renderSettingsModal();
+      }
+    });
+  }
+
+  /** 打开无障碍与自定义键位设置弹窗（战斗中自动触发暂停） */
+  public openSettings(): void {
+    this.audioPanelOpen = false;
+    this.callbacks.onOpenSettingsAutoPause();
+    this.settingsOpen = true;
+    this.rebindingAction = null;
+    this.settingsNotice = '点击任意键帽即可重绑，冲突按键自动互换；ESC 取消';
+    this.settingsNoticeKind = 'info';
+    this.settingsSlot.hidden = false;
+    this.renderSettingsModal();
+    this.refreshAudioDock();
+  }
+
+  /** 关闭无障碍与自定义键位设置弹窗 */
+  public closeSettings(): void {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    this.rebindingAction = null;
+    this.settingsSlot.hidden = true;
+    this.lastKey = '';
+    this.refreshAudioDock();
+  }
+
+  /** 设置弹窗是否正处于打开状态 */
+  public isSettingsOpen(): boolean {
+    return this.settingsOpen;
+  }
+
+  /** 同步外部无障碍配置（供初始化或测试更新） */
+  public syncAccessibilityState(settings: AccessibilitySettings): void {
+    if (getAccessibilitySignature(this.accessibilitySettings) === getAccessibilitySignature(settings)) {
+      return;
+    }
+    this.accessibilitySettings = {
+      ...settings,
+      keyBindings: { ...settings.keyBindings },
+    };
+    this.lastKey = '';
+    if (this.settingsOpen) this.renderSettingsModal();
+  }
+
+  /** 优先拦截设置弹窗与键位监听状态下的键盘事件；返回 true 表示事件已消费 */
+  public handleSettingsKeyDown(code: string): boolean {
+    if (!this.settingsOpen) return false;
+    if (this.rebindingAction) {
+      if (code === 'Escape') {
+        this.rebindingAction = null;
+        this.settingsNotice = '已取消改键';
+        this.settingsNoticeKind = 'info';
+        this.renderSettingsModal();
+        return true;
+      }
+      const action = this.rebindingAction;
+      const result = this.callbacks.onBindKey(action, code);
+      this.accessibilitySettings = {
+        ...result.settings,
+        keyBindings: { ...result.settings.keyBindings },
+      };
+      if (result.error) {
+        this.settingsNotice = result.error;
+        this.settingsNoticeKind = 'warn';
+      } else {
+        this.rebindingAction = null;
+        const label = BINDABLE_ACTION_DEFS[action].label;
+        const keyText = formatKeyCode(code);
+        if (result.swappedWith) {
+          this.settingsNotice = `已将「${label}」设为 [${keyText}]，并与「${BINDABLE_ACTION_DEFS[result.swappedWith].label}」互换`;
+        } else {
+          this.settingsNotice = `已将「${label}」绑定为 [${keyText}]`;
+        }
+        this.settingsNoticeKind = 'ok';
+        this.lastKey = '';
+      }
+      this.renderSettingsModal();
+      return true;
+    }
+    if (code === 'Escape') {
+      this.closeSettings();
+      return true;
+    }
+    return true;
+  }
+
+  /** 渲染独立无障碍与自定义键位设置弹窗 */
+  private renderSettingsModal(): void {
+    const s = this.accessibilitySettings;
+    const shakePct = Math.round(s.shakeIntensity * 100);
+    const touchText =
+      this.touchMode === 'on'
+        ? '强制开启'
+        : this.touchMode === 'off'
+          ? '已关闭'
+          : this.touchActive
+            ? '自动(开)'
+            : '自动识别';
+
+    const renderGroup = (group: 'move' | 'combat' | 'system', title: string) => {
+      const items = BINDABLE_ACTION_ORDER.filter((id) => BINDABLE_ACTION_DEFS[id].group === group)
+        .map((id) => {
+          const def = BINDABLE_ACTION_DEFS[id];
+          const isListening = this.rebindingAction === id;
+          const keyLabel = isListening ? '请按键...' : formatKeyCode(s.keyBindings[id]);
+          return `
+            <div class="keybind-row">
+              <span class="keybind-label">${def.label}</span>
+              <button
+                type="button"
+                class="keybind-btn ${isListening ? 'listening' : ''}"
+                data-bind-action="${id}"
+                aria-pressed="${isListening ? 'true' : 'false'}"
+              >${keyLabel}</button>
+            </div>
+          `;
+        })
+        .join('');
+      return `
+        <div class="keybind-group">
+          <div class="keybind-group-title">${title}</div>
+          <div class="keybind-list">${items}</div>
+        </div>
+      `;
+    };
+
+    this.settingsSlot.innerHTML = `
+      <div class="panel settings-panel" role="dialog" aria-modal="true" aria-label="无障碍与操作设置">
+        <div class="archive-top-header">
+          <div class="archive-heading">
+            <div class="title-badge">ACCESSIBILITY · 无障碍与操作设置</div>
+            <h2 class="modal-title archive-title">视觉舒适 · 屏震手感 · 键位映射</h2>
+          </div>
+          <span class="settings-save-pill">自动保存</span>
+        </div>
+
+        <div class="a11y-grid">
+          <div class="a11y-card">
+            <div class="a11y-card-head">
+              <strong>屏震强度</strong>
+              <span class="a11y-val" data-settings-pct="shake">${shakePct === 0 ? '关闭' : `${shakePct}%`}</span>
+            </div>
+            <div class="a11y-slider-row">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="${shakePct}"
+                class="pixel-slider"
+                data-settings-slider="shake"
+                aria-label="屏幕震动强度"
+              />
+              <button type="button" class="mini-action-btn" data-settings-action="test-shake">试震</button>
+            </div>
+            <div class="a11y-desc">调低至 0% 可完全关闭受击、重砸与大招震屏</div>
+          </div>
+
+          <div class="a11y-card">
+            <div class="a11y-card-head">
+              <strong>减少闪烁模式</strong>
+              <button
+                type="button"
+                class="toggle-chip ${s.reduceFlash ? 'on' : ''}"
+                data-settings-action="toggle-flash"
+                aria-pressed="${s.reduceFlash ? 'true' : 'false'}"
+              >${s.reduceFlash ? '已开启' : '已关闭'}</button>
+            </div>
+            <div class="a11y-desc">抑制受击纯白爆闪、无敌隐身闪烁、满能频闪与切场强闪</div>
+          </div>
+
+          <div class="a11y-card">
+            <div class="a11y-card-head">
+              <strong>高对比预警描边</strong>
+              <button
+                type="button"
+                class="toggle-chip contrast ${s.highContrastTelegraph ? 'on' : ''}"
+                data-settings-action="toggle-contrast"
+                aria-pressed="${s.highContrastTelegraph ? 'true' : 'false'}"
+              >${s.highContrastTelegraph ? '已开启' : '已关闭'}</button>
+            </div>
+            <div class="a11y-desc">为敌方轨道/红圈/扇形/弹幕叠加深黑明黄双框与黄底标识</div>
+          </div>
+
+          <div class="a11y-card">
+            <div class="a11y-card-head">
+              <strong>移动端触控手柄</strong>
+              <button
+                type="button"
+                class="toggle-chip touch ${this.touchMode === 'on' ? 'on' : ''}"
+                data-settings-action="cycle-touch"
+              >${touchText}</button>
+            </div>
+            <div class="a11y-desc">支持自动识别触屏设备、强制常显或桌面完全关闭</div>
+          </div>
+        </div>
+
+        <div class="settings-notice kind-${this.settingsNoticeKind}">${this.settingsNotice}</div>
+
+        <div class="keybind-groups-grid">
+          ${renderGroup('move', '移动（兼容方向键）')}
+          ${renderGroup('combat', '战斗（兼容鼠标/Shift/Tab）')}
+          ${renderGroup('system', '系统快捷键')}
+        </div>
+
+        <div class="settings-footer">
+          <button type="button" class="secondary-btn compact-btn" data-settings-action="reset">恢复默认设置</button>
+          <button type="button" class="primary-btn compact-btn" data-settings-action="close">完成并关闭 [ESC]</button>
+        </div>
+      </div>
+    `;
   }
 
   /** 是否正打开喵星档案/小窝弹窗 */
@@ -476,6 +812,7 @@ export class UiOverlay {
   private refreshAudioDock(): void {
     const s = this.audioSettings;
     this.audioPanelEl.hidden = !this.audioPanelOpen;
+    this.settingsDockBtn.classList.toggle('active', this.settingsOpen);
     this.mixerBtn.classList.toggle('active', this.audioPanelOpen);
 
     const trackTitle = BGM_TRACKS[this.currentTrack]?.title ?? '喵星序曲';
@@ -842,6 +1179,7 @@ export class UiOverlay {
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
             this.touchMode,
+            getAccessibilitySignature(this.accessibilitySettings),
             codexSig,
             metaSig,
             modeSig,
@@ -984,7 +1322,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.17</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.18</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1017,7 +1355,7 @@ export class UiOverlay {
             <button type="button" class="primary-btn" data-action="start">开始战斗 [ENTER]</button>
           </div>
           <div class="controls-hint">
-            WASD/方向键 移动 · 左键/J 连招 · L/C/中键 蓄力 · 空格/右键 闪避 · Q 大招 · E/Tab 切换 · F 合体 · B 开关BGM · 移动端自动启用虚拟摇杆
+            ${formatTitleControlsHint(this.accessibilitySettings.keyBindings)} · 移动端自动启用虚拟摇杆
           </div>
         </div>
       `;
@@ -1064,7 +1402,8 @@ export class UiOverlay {
           <h2 class="modal-title">已暂停</h2>
           <p class="modal-desc">休息一下，给两只小猫顺顺毛吧</p>
           <div class="modal-actions">
-            <button type="button" class="primary-btn" data-action="resume">继续战斗 [P]</button>
+            <button type="button" class="primary-btn" data-action="resume">继续战斗 [${formatKeyCode(this.accessibilitySettings.keyBindings.pause)}]</button>
+            <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
             <button type="button" class="secondary-btn" data-action="restart">重新开局</button>
             <button type="button" class="secondary-btn" data-action="title">返回选角</button>

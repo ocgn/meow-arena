@@ -29,6 +29,17 @@ import {
   normalizeModeRecords,
 } from './game/modes';
 import {
+  ACCESSIBILITY_STORAGE_KEY,
+  type AccessibilitySettings,
+  bindActionKey,
+  type BindableAction,
+  clampShakeIntensity,
+  codeMatchesAction,
+  createDefaultAccessibilitySettings,
+  isAnyActionKeyHeld,
+  normalizeAccessibilitySettings,
+} from './game/settings';
+import {
   chooseUpgrade,
   createEmptyInput,
   createGameState,
@@ -204,6 +215,26 @@ function saveTouchMode(mode: TouchControlMode): void {
   }
 }
 
+/** 读取本地无障碍与自定义键位设置 */
+function loadAccessibilitySettings(): AccessibilitySettings {
+  try {
+    const raw = window.localStorage.getItem(ACCESSIBILITY_STORAGE_KEY);
+    if (!raw) return createDefaultAccessibilitySettings();
+    return normalizeAccessibilitySettings(JSON.parse(raw) as Partial<AccessibilitySettings>);
+  } catch {
+    return createDefaultAccessibilitySettings();
+  }
+}
+
+/** 写入本地无障碍与自定义键位设置 */
+function saveAccessibilitySettings(settings: AccessibilitySettings): void {
+  try {
+    window.localStorage.setItem(ACCESSIBILITY_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 探测当前设备是否具备触控/窄屏特征 */
 function probeTouchDevice(): boolean {
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -242,6 +273,16 @@ async function bootstrap(): Promise<void> {
 
   let touchMode: TouchControlMode = loadTouchMode();
   let touchDeviceHint = probeTouchDevice();
+  let accessibility: AccessibilitySettings = loadAccessibilitySettings();
+
+  const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
+    accessibility = normalizeAccessibilitySettings(next);
+    saveAccessibilitySettings(accessibility);
+    renderer.setAccessibilitySettings(accessibility);
+    document.body.dataset.reduceFlash = accessibility.reduceFlash ? 'true' : 'false';
+    return accessibility;
+  };
+  applyAccessibility(accessibility);
 
   const updateTouchDeviceHint = (): void => {
     touchDeviceHint = probeTouchDevice();
@@ -338,9 +379,37 @@ async function bootstrap(): Promise<void> {
         saveTouchMode(touchMode);
         return touchMode;
       },
+      onSetShakeIntensity: (value: number) =>
+        applyAccessibility({ ...accessibility, shakeIntensity: clampShakeIntensity(value, 1) }),
+      onToggleReduceFlash: () =>
+        applyAccessibility({ ...accessibility, reduceFlash: !accessibility.reduceFlash }),
+      onToggleHighContrastTelegraph: () =>
+        applyAccessibility({
+          ...accessibility,
+          highContrastTelegraph: !accessibility.highContrastTelegraph,
+        }),
+      onBindKey: (action: BindableAction, code: string) => {
+        const res = bindActionKey(accessibility.keyBindings, action, code);
+        if (res.changed) {
+          applyAccessibility({ ...accessibility, keyBindings: res.bindings });
+        }
+        return { ...res, settings: accessibility };
+      },
+      onResetAccessibility: () => applyAccessibility(createDefaultAccessibilitySettings()),
+      onTestShake: () => {
+        state.shakeTimer = 0.28;
+        state.shakeMagnitude = 5;
+      },
+      onOpenSettingsAutoPause: () => {
+        // 战斗中点击右下角设置时自动暂停，防止调整按键或滑块时被敌人偷袭
+        if (state.phase === 'playing') {
+          togglePause(state);
+        }
+      },
       getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
     },
     audio.getSettings(),
+    accessibility,
     touchMode,
   );
 
@@ -419,14 +488,25 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     const code = ev.code;
 
-    // 阻止方向键、空格、Tab 默认滚动或切换焦点
+    // 设置弹窗或键位监听优先捕获输入，彻底杜绝改键误触战斗或快捷键
+    if (ui.isSettingsOpen()) {
+      ev.preventDefault();
+      if (ev.repeat) return;
+      ui.handleSettingsKeyDown(code);
+      return;
+    }
+
+    const kb = accessibility.keyBindings;
+    // 阻止方向键、空格、Tab 及自定义移动/闪避/切换键触发页面滚动或焦点漂移
     if (
       code === 'Space' ||
       code === 'Tab' ||
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
-      code === 'ArrowRight'
+      code === 'ArrowRight' ||
+      codeMatchesAction(kb, code, 'dodge') ||
+      codeMatchesAction(kb, code, 'swap')
     ) {
       ev.preventDefault();
     }
@@ -434,13 +514,13 @@ async function bootstrap(): Promise<void> {
     if (ev.repeat) return;
     keys.add(code);
 
-    if (code === 'KeyM') {
+    if (codeMatchesAction(kb, code, 'toggleMute')) {
       audio.toggleMute();
       ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
       return;
     }
 
-    if (code === 'KeyB') {
+    if (codeMatchesAction(kb, code, 'toggleBgm')) {
       audio.toggleBgm();
       ui.syncAudioState(audio.getSettings(), audio.getCurrentTrack());
       return;
@@ -455,8 +535,8 @@ async function bootstrap(): Promise<void> {
         if (code === 'Escape' || code === 'Enter' || code === 'Space') ui.closeCodex();
         return;
       }
-      if (code === 'ArrowLeft' || code === 'KeyA') selectStartCat(state, 'haru');
-      else if (code === 'ArrowRight' || code === 'KeyD') selectStartCat(state, 'chuyi');
+      if (codeMatchesAction(kb, code, 'moveLeft')) selectStartCat(state, 'haru');
+      else if (codeMatchesAction(kb, code, 'moveRight')) selectStartCat(state, 'chuyi');
       else if (code === 'Enter' || code === 'Space') startNewGame(state, state.selectedStartCat);
       return;
     }
@@ -476,7 +556,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (code === 'KeyP' || code === 'Escape') {
+    if (codeMatchesAction(kb, code, 'pause') || code === 'Escape') {
       if (code === 'Escape' && ui.isAudioPanelOpen()) {
         ui.closeAudioPanel();
         return;
@@ -487,13 +567,11 @@ async function bootstrap(): Promise<void> {
 
     if (state.phase !== 'playing') return;
 
-    if (code === 'KeyJ') pendingInput.attackPressed = true;
-    if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') {
-      pendingInput.dodgePressed = true;
-    }
-    if (code === 'KeyQ') pendingInput.ultPressed = true;
-    if (code === 'KeyE' || code === 'Tab') pendingInput.swapPressed = true;
-    if (code === 'KeyF') pendingInput.duoUltPressed = true;
+    if (codeMatchesAction(kb, code, 'attack')) pendingInput.attackPressed = true;
+    if (codeMatchesAction(kb, code, 'dodge')) pendingInput.dodgePressed = true;
+    if (codeMatchesAction(kb, code, 'ult')) pendingInput.ultPressed = true;
+    if (codeMatchesAction(kb, code, 'swap')) pendingInput.swapPressed = true;
+    if (codeMatchesAction(kb, code, 'duoUlt')) pendingInput.duoUltPressed = true;
   });
 
   window.addEventListener('keyup', (ev) => {
@@ -516,13 +594,14 @@ async function bootstrap(): Promise<void> {
     accumulator += elapsed;
 
     while (accumulator >= FIXED_DT) {
+      const kb = accessibility.keyBindings;
       const touchSnap = touchControls.consumeInput();
       let mx = touchSnap.moveX;
       let my = touchSnap.moveY;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-      if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
-      if (keys.has('KeyW') || keys.has('ArrowUp')) my -= 1;
-      if (keys.has('KeyS') || keys.has('ArrowDown')) my += 1;
+      if (isAnyActionKeyHeld(kb, keys, 'moveLeft')) mx -= 1;
+      if (isAnyActionKeyHeld(kb, keys, 'moveRight')) mx += 1;
+      if (isAnyActionKeyHeld(kb, keys, 'moveUp')) my -= 1;
+      if (isAnyActionKeyHeld(kb, keys, 'moveDown')) my += 1;
       const clampedLen = Math.hypot(mx, my);
       if (clampedLen > 1) {
         mx /= clampedLen;
@@ -538,8 +617,8 @@ async function bootstrap(): Promise<void> {
         aimY: pendingInput.aimY,
         hasAim: useTouchAutoAim ? false : pendingInput.hasAim,
         attackPressed: pendingInput.attackPressed || touchSnap.attackPressed,
-        attackHeld: mouseLeftDown || keys.has('KeyJ') || touchSnap.attackHeld,
-        chargeHeld: mouseMiddleDown || keys.has('KeyL') || keys.has('KeyC') || touchSnap.chargeHeld,
+        attackHeld: mouseLeftDown || isAnyActionKeyHeld(kb, keys, 'attack') || touchSnap.attackHeld,
+        chargeHeld: mouseMiddleDown || isAnyActionKeyHeld(kb, keys, 'charge') || touchSnap.chargeHeld,
         dodgePressed: pendingInput.dodgePressed || touchSnap.dodgePressed,
         ultPressed: pendingInput.ultPressed || touchSnap.ultPressed,
         swapPressed: pendingInput.swapPressed || touchSnap.swapPressed,

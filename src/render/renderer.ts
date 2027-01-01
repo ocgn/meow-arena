@@ -29,6 +29,13 @@ import {
   type Obstacle,
   type Pickup,
 } from '../game/types';
+import {
+  type AccessibilitySettings,
+  computeShakeOffset,
+  createDefaultAccessibilitySettings,
+  formatHudControlsLine,
+  formatKeyCode,
+} from '../game/settings';
 import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
@@ -136,6 +143,7 @@ export class GameRenderer {
   private readonly skinCache = new SkinPaletteCache();
   private mousePos: { x: number; y: number } | null = null;
   private touchMode = false;
+  private accessibility: AccessibilitySettings = createDefaultAccessibilitySettings();
   private activeHaruSkin = 'classic';
   private activeChuyiSkin = 'classic';
 
@@ -168,6 +176,94 @@ export class GameRenderer {
     this.touchMode = enabled;
   }
 
+  /** 应用无障碍与自定义键位设置（屏震强度、减少闪烁、高对比度预警描边与键位提示） */
+  public setAccessibilitySettings(settings: AccessibilitySettings): void {
+    this.accessibility = {
+      ...settings,
+      keyBindings: { ...settings.keyBindings },
+    };
+  }
+
+  /** 绘制统一的高对比度/常规线段预警（高对比模式叠加加粗深黑底描边） */
+  private strokeTelegraphLine(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+    width: number,
+    dash: number[],
+  ): void {
+    const ctx = this.ctx;
+    if (this.accessibility.highContrastTelegraph) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#09060C';
+      ctx.lineWidth = width + 4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = this.accessibility.highContrastTelegraph ? '#FFF176' : color;
+    ctx.lineWidth = this.accessibility.highContrastTelegraph ? width + 1 : width;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  /** 绘制统一的高对比度/常规椭圆预警圈（高对比模式叠加深黑外圈 + 亮黄主描边） */
+  private strokeTelegraphEllipse(
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    color: string,
+    width: number,
+    dash: number[],
+  ): void {
+    const ctx = this.ctx;
+    if (this.accessibility.highContrastTelegraph) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#09060C';
+      ctx.lineWidth = width + 4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = this.accessibility.highContrastTelegraph ? '#FFF176' : color;
+    ctx.lineWidth = this.accessibility.highContrastTelegraph ? width + 1 : width;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /** 绘制高对比度预警标签文字（高对比度模式下加黄底黑字徽标提升可读性） */
+  private drawTelegraphLabel(text: string, x: number, y: number, color: string, size = 8): void {
+    const ctx = this.ctx;
+    if (!this.accessibility.highContrastTelegraph) {
+      drawOutlinedText(ctx, text, x, y, color, size, 'center');
+      return;
+    }
+    ctx.save();
+    ctx.font = `bold ${size}px "Courier New", "Microsoft YaHei", monospace`;
+    const w = Math.ceil(ctx.measureText(text).width) + 6;
+    const h = size + 4;
+    const rx = Math.round(x - w / 2);
+    const ry = Math.round(y - 1);
+    ctx.fillStyle = '#09060C';
+    ctx.fillRect(rx - 1, ry - 1, w + 2, h + 2);
+    ctx.fillStyle = '#FFF176';
+    ctx.fillRect(rx, ry, w, h);
+    ctx.fillStyle = '#09060C';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, Math.round(x), Math.round(y + 1));
+    ctx.restore();
+  }
+
   /** 获取指定猫咪当前皮肤的 64×64 像素头像 URL（供选角与小窝预览） */
   public getPortraitUrlForSkin(catId: CatId, skinId: string): string {
     const baseImg = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
@@ -181,14 +277,15 @@ export class GameRenderer {
     this.activeHaruSkin = state.meta.equippedHaruSkin;
     this.activeChuyiSkin = state.meta.equippedChuyiSkin;
 
-    // 屏幕震动偏移
-    let sx = 0;
-    let sy = 0;
-    if (state.shakeTimer > 0 && state.shakeMagnitude > 0) {
-      const m = state.shakeMagnitude;
-      sx = Math.round((Math.sin(state.time * 95) * 0.7 + Math.cos(state.time * 130) * 0.3) * m);
-      sy = Math.round((Math.cos(state.time * 110) * 0.7 + Math.sin(state.time * 80) * 0.3) * m);
-    }
+    // 屏幕震动偏移（严格遵循无障碍屏震强度倍率）
+    const shake = computeShakeOffset(
+      state.time,
+      state.shakeTimer,
+      state.shakeMagnitude,
+      this.accessibility.shakeIntensity,
+    );
+    const sx = shake.x;
+    const sy = shake.y;
 
     const themeDef = ARENA_THEMES[state.arenaTheme];
     ctx.save();
@@ -387,10 +484,12 @@ export class GameRenderer {
               jumpOffset = Math.round(Math.sin((elapsed / 0.22) * Math.PI) * 18);
             }
           }
-          // 无敌闪烁（但大招期间常显）
-          const blinkSkip =
-            p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0 && Math.floor(state.time * 22) % 2 === 0;
+          // 无敌闪烁（减少闪烁模式下改为稳定半透明，杜绝高频隐身闪动）
+          const reduceFlash = this.accessibility.reduceFlash;
+          const invulnActive = p.invulnTimer > 0 && p.ultTimer <= 0 && p.dodgeTimer <= 0;
+          const blinkSkip = !reduceFlash && invulnActive && Math.floor(state.time * 22) % 2 === 0;
           if (blinkSkip) return;
+          const playerAlpha = reduceFlash && invulnActive ? 0.62 : 1;
 
           // 猫薄荷狂暴脚下光环
           if (p.catnipTimer > 0) {
@@ -405,7 +504,7 @@ export class GameRenderer {
 
           // 完美闪避瞬发满蓄力反击提示圈
           if (p.counterChargeTimer > 0 && !p.chargeActive && p.chargeAttackTimer <= 0) {
-            const flash = Math.floor(state.time * 16) % 2 === 0;
+            const flash = reduceFlash ? true : Math.floor(state.time * 16) % 2 === 0;
             ctx.save();
             ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.92)' : 'rgba(255, 232, 138, 0.92)';
             ctx.lineWidth = 2;
@@ -420,7 +519,7 @@ export class GameRenderer {
             const isFull = p.chargeTimer >= CHARGE_MAX_TIME;
             const isT1 = p.chargeTimer >= CHARGE_TIER1_TIME;
             const ringCol = isFull
-              ? Math.floor(state.time * 18) % 2 === 0
+              ? !reduceFlash && Math.floor(state.time * 18) % 2 === 0
                 ? '#FFFFFF'
                 : p.activeCat === 'haru'
                   ? '#AEEBFF'
@@ -488,7 +587,7 @@ export class GameRenderer {
             catFrameTime,
             p.comboStep,
             p.flashTimer > 0,
-            1,
+            playerAlpha,
             jumpOffset,
             true,
           );
@@ -538,7 +637,10 @@ export class GameRenderer {
       drawProjectile(ctx, proj, state.time);
     }
     for (const orb of state.enemyOrbs) {
-      drawEnemyOrb(ctx, orb, state.time);
+      drawEnemyOrb(ctx, orb, state.time, {
+        reduceFlash: this.accessibility.reduceFlash,
+        highContrastTelegraph: this.accessibility.highContrastTelegraph,
+      });
     }
     for (const pt of state.particles) {
       if (
@@ -580,10 +682,11 @@ export class GameRenderer {
 
     ctx.restore();
 
-    // 10.5 场景主题切换柔和幕布过渡
+    // 10.5 场景主题切换柔和幕布过渡（减少闪烁模式下大幅降低峰值反差）
     if (state.themeTransitionTimer > 0) {
       const progress = Math.max(0, Math.min(1, 1 - state.themeTransitionTimer / THEME_TRANSITION_DURATION));
-      const alpha = Math.sin(progress * Math.PI) * 0.56;
+      const peakAlpha = this.accessibility.reduceFlash ? 0.22 : 0.56;
+      const alpha = Math.sin(progress * Math.PI) * peakAlpha;
       ctx.fillStyle = `rgba(${themeDef.transitionRgb}, ${alpha.toFixed(3)})`;
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     }
@@ -867,7 +970,11 @@ export class GameRenderer {
   /** 绘制子弹时间激活时的像素四角刻度边框 */
   private drawBulletTimeFrame(time: number): void {
     const ctx = this.ctx;
-    const col = Math.floor(time * 12) % 2 === 0 ? 'rgba(140, 242, 255, 0.72)' : 'rgba(255, 232, 138, 0.65)';
+    const col = this.accessibility.reduceFlash
+      ? 'rgba(140, 242, 255, 0.72)'
+      : Math.floor(time * 12) % 2 === 0
+        ? 'rgba(140, 242, 255, 0.72)'
+        : 'rgba(255, 232, 138, 0.65)';
     ctx.save();
     ctx.fillStyle = col;
     // 左上
@@ -898,7 +1005,7 @@ export class GameRenderer {
     ctx.fillStyle = '#1B1410';
     ctx.fillRect(x - 1, y - 1, w + 2, 5);
     const fillCol = isFull
-      ? Math.floor(time * 18) % 2 === 0
+      ? !this.accessibility.reduceFlash && Math.floor(time * 18) % 2 === 0
         ? '#FFFFFF'
         : '#FFE45E'
       : isT1
@@ -970,11 +1077,14 @@ export class GameRenderer {
     color = '#FFFFFF',
   ): void {
     const tctx = this.tintCtx;
+    // 减少闪烁模式下受击反馈改用柔淡米灰，避免刺眼纯白爆闪
+    const finalColor =
+      this.accessibility.reduceFlash && color.toUpperCase() === '#FFFFFF' ? '#D6C8B8' : color;
     tctx.globalCompositeOperation = 'source-over';
     tctx.clearRect(0, 0, sw, sh);
     tctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = color;
+    tctx.fillStyle = finalColor;
     tctx.fillRect(0, 0, sw, sh);
 
     const ctx = this.ctx;
@@ -1067,11 +1177,13 @@ export class GameRenderer {
   /** 绘制地面掉落道具 */
   private drawPickup(item: Pickup): void {
     const ctx = this.ctx;
-    const blink = item.life < 3.5 && Math.floor(item.life * 8) % 2 === 0;
-    if (blink) return;
+    const expiring = item.life < 3.5;
+    if (expiring && !this.accessibility.reduceFlash && Math.floor(item.life * 8) % 2 === 0) return;
     const bob = Math.round(Math.sin(item.bobPhase) * 2);
     const r = ITEM_RECTS[item.kind];
     this.drawShadow(item.x, item.y + 4, 6, 3);
+    ctx.save();
+    if (expiring && this.accessibility.reduceFlash) ctx.globalAlpha = 0.62;
     ctx.drawImage(
       this.assets.itemsSheet,
       r.x,
@@ -1083,70 +1195,86 @@ export class GameRenderer {
       r.w,
       r.h,
     );
+    ctx.restore();
   }
 
   /** 绘制扫地机器人冲刺激光预警线 */
   private drawRobovacTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
-    const flash = Math.floor(time * 24) % 2 === 0;
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 24) % 2 === 0;
+    const x1 = Math.round(enemy.x);
+    const y1 = Math.round(enemy.y - 4);
+    const x2 = Math.round(enemy.x + Math.cos(enemy.telegraphAngle) * 145);
+    const y2 = Math.round(enemy.y - 4 + Math.sin(enemy.telegraphAngle) * 145);
     ctx.save();
-    ctx.strokeStyle = flash ? 'rgba(255, 76, 76, 0.85)' : 'rgba(255, 196, 110, 0.65)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
-    ctx.lineTo(
-      Math.round(enemy.x + Math.cos(enemy.telegraphAngle) * 145),
-      Math.round(enemy.y - 4 + Math.sin(enemy.telegraphAngle) * 145),
+    this.strokeTelegraphLine(
+      x1,
+      y1,
+      x2,
+      y2,
+      flash ? 'rgba(255, 76, 76, 0.85)' : 'rgba(255, 196, 110, 0.65)',
+      2,
+      [5, 4],
     );
-    ctx.stroke();
     ctx.restore();
-    drawOutlinedText(ctx, '!', enemy.x, enemy.y - 34, '#FF5A5A', 10, 'center');
+    this.drawTelegraphLabel('!', enemy.x, enemy.y - 34, '#FF5A5A', 10);
   }
 
   /** 绘制强化发条鼠二连冲刺预警线 */
   private drawEliteMouseTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
-    const flash = Math.floor(time * 28) % 2 === 0;
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 28) % 2 === 0;
+    const x1 = Math.round(enemy.x);
+    const y1 = Math.round(enemy.y - 4);
+    const x2 = Math.round(enemy.x + Math.cos(enemy.telegraphAngle) * 112);
+    const y2 = Math.round(enemy.y - 4 + Math.sin(enemy.telegraphAngle) * 112);
     ctx.save();
-    ctx.strokeStyle = flash ? 'rgba(255, 214, 102, 0.9)' : 'rgba(255, 92, 72, 0.78)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
-    ctx.lineTo(
-      Math.round(enemy.x + Math.cos(enemy.telegraphAngle) * 112),
-      Math.round(enemy.y - 4 + Math.sin(enemy.telegraphAngle) * 112),
+    this.strokeTelegraphLine(
+      x1,
+      y1,
+      x2,
+      y2,
+      flash ? 'rgba(255, 214, 102, 0.9)' : 'rgba(255, 92, 72, 0.78)',
+      2,
+      [4, 3],
     );
-    ctx.stroke();
     ctx.restore();
-    drawOutlinedText(ctx, '!!', enemy.x, enemy.y - 40, '#FFE066', 9, 'center');
+    this.drawTelegraphLabel('!!', enemy.x, enemy.y - 40, '#FFE066', 9);
   }
 
   /** 绘制静电毛线球贴地脉冲放电预警圈 */
   private drawEliteYarnTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
-    const flash = Math.floor(time * 22) % 2 === 0;
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 22) % 2 === 0;
     const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / 0.62));
+    const cx = Math.round(enemy.x);
+    const cy = Math.round(enemy.y + 1);
     ctx.save();
-    ctx.fillStyle = flash ? 'rgba(92, 225, 255, 0.16)' : 'rgba(110, 79, 214, 0.16)';
+    ctx.fillStyle = this.accessibility.highContrastTelegraph
+      ? 'rgba(255, 241, 118, 0.24)'
+      : flash
+        ? 'rgba(92, 225, 255, 0.16)'
+        : 'rgba(110, 79, 214, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 1), 46, 30, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 46, 30, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 242, 117, 0.78)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 1), 46, 30, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    this.strokeTelegraphEllipse(
+      cx,
+      cy,
+      46,
+      30,
+      flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 242, 117, 0.78)',
+      2,
+      [4, 3],
+    );
     // 内部收拢/扩张节奏圈
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = this.accessibility.highContrastTelegraph ? '#FFFFFF' : 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = this.accessibility.highContrastTelegraph ? 2 : 1;
     ctx.beginPath();
     ctx.ellipse(
-      Math.round(enemy.x),
-      Math.round(enemy.y + 1),
+      cx,
+      cy,
       Math.round(12 + progress * 34),
       Math.round(8 + progress * 22),
       0,
@@ -1158,9 +1286,13 @@ export class GameRenderer {
     // 纯像素锯齿闪电预警标记（替代系统 emoji 保持全平台像素一致）
     const bx = Math.round(enemy.x);
     const by = Math.round(enemy.y - 44);
-    ctx.fillStyle = '#1A1030';
-    ctx.fillRect(bx - 2, by - 1, 5, 9);
-    ctx.fillStyle = flash ? '#FFF275' : '#8CF2FF';
+    ctx.fillStyle = this.accessibility.highContrastTelegraph ? '#09060C' : '#1A1030';
+    ctx.fillRect(bx - 3, by - 2, 7, 11);
+    ctx.fillStyle = this.accessibility.highContrastTelegraph
+      ? '#FFF176'
+      : flash
+        ? '#FFF275'
+        : '#8CF2FF';
     ctx.fillRect(bx, by, 2, 3);
     ctx.fillRect(bx - 1, by + 3, 4, 2);
     ctx.fillRect(bx - 1, by + 5, 2, 2);
@@ -1169,24 +1301,32 @@ export class GameRenderer {
   /** 绘制巨型暴走扫地机与雷霆吸尘器魔像 Boss 的地面预警 */
   private drawBossTelegraph(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
-    const flash = Math.floor(time * 24) % 2 === 0;
+    const flash = this.accessibility.reduceFlash ? true : Math.floor(time * 24) % 2 === 0;
+    const hc = this.accessibility.highContrastTelegraph;
     const p2 = enemy.bossPhase === 2;
     ctx.save();
     if (enemy.bossPattern === 'suction') {
       const r = GOLEM_SUCTION_RADIUS;
-      const pull = (time * 90) % 26;
-      ctx.fillStyle = flash ? 'rgba(82, 209, 236, 0.14)' : 'rgba(155, 92, 246, 0.14)';
+      const pull = this.accessibility.reduceFlash ? 8 : (time * 90) % 26;
+      ctx.fillStyle = hc
+        ? 'rgba(255, 241, 118, 0.2)'
+        : flash
+          ? 'rgba(82, 209, 236, 0.14)'
+          : 'rgba(155, 92, 246, 0.14)';
       ctx.beginPath();
       ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 2), r, Math.round(r * 0.56), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = flash ? '#6CE5FF' : '#C4A0FF';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 2), r - pull * 0.5, Math.round((r - pull * 0.5) * 0.56), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      this.strokeTelegraphEllipse(
+        Math.round(enemy.x),
+        Math.round(enemy.y + 2),
+        Math.round(r - pull * 0.5),
+        Math.round((r - pull * 0.5) * 0.56),
+        flash ? '#6CE5FF' : '#C4A0FF',
+        2,
+        [6, 5],
+      );
       ctx.restore();
-      drawOutlinedText(ctx, '旋风吸尘!', enemy.x, enemy.y - 62, '#8CF2FF', 8, 'center');
+      this.drawTelegraphLabel('旋风吸尘!', enemy.x, enemy.y - 62, '#8CF2FF', 8);
       return;
     }
 
@@ -1197,22 +1337,29 @@ export class GameRenderer {
         const tx = Math.round(t.x);
         const ty = Math.round(t.y);
         const r = t.radius;
-        ctx.fillStyle = flash ? 'rgba(108, 229, 255, 0.24)' : 'rgba(155, 92, 246, 0.18)';
+        ctx.fillStyle = hc
+          ? 'rgba(255, 241, 118, 0.28)'
+          : flash
+            ? 'rgba(108, 229, 255, 0.24)'
+            : 'rgba(155, 92, 246, 0.18)';
         ctx.beginPath();
         ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = flash ? '#FFF5B8' : '#6CE5FF';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
-        ctx.stroke();
+        this.strokeTelegraphEllipse(
+          tx,
+          ty,
+          r,
+          Math.round(r * 0.62),
+          flash ? '#FFF5B8' : '#6CE5FF',
+          2,
+          [4, 3],
+        );
 
         // 内部收缩/扩展锁定环 + 雷击十字靶点
         ctx.setLineDash([]);
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1;
+        ctx.lineWidth = hc ? 2 : 1;
         ctx.beginPath();
         ctx.ellipse(
           tx,
@@ -1224,12 +1371,12 @@ export class GameRenderer {
           Math.PI * 2,
         );
         ctx.stroke();
-        ctx.fillStyle = flash ? '#FFF5B8' : '#8CF2FF';
+        ctx.fillStyle = hc ? '#FFF176' : flash ? '#FFF5B8' : '#8CF2FF';
         ctx.fillRect(tx - 4, ty - 1, 8, 2);
         ctx.fillRect(tx - 1, ty - 3, 2, 6);
       }
       ctx.restore();
-      drawOutlinedText(ctx, p2 ? '雷霆五连!' : '落雷预警!', enemy.x, enemy.y - 62, '#FFF5B8', 8, 'center');
+      this.drawTelegraphLabel(p2 ? '雷霆五连!' : '落雷预警!', enemy.x, enemy.y - 62, '#FFF5B8', 8);
       return;
     }
 
@@ -1237,19 +1384,18 @@ export class GameRenderer {
       const count = p2 ? 6 : 4;
       for (let i = 0; i < count; i++) {
         const ang = enemy.telegraphAngle + (i * Math.PI * 2) / count;
-        ctx.strokeStyle = flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 245, 184, 0.78)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 10));
-        ctx.lineTo(
+        this.strokeTelegraphLine(
+          Math.round(enemy.x),
+          Math.round(enemy.y - 10),
           Math.round(enemy.x + Math.cos(ang) * 76),
           Math.round(enemy.y - 10 + Math.sin(ang) * 52),
+          flash ? 'rgba(140, 242, 255, 0.9)' : 'rgba(255, 245, 184, 0.78)',
+          2,
+          [4, 4],
         );
-        ctx.stroke();
       }
       ctx.restore();
-      drawOutlinedText(ctx, p2 ? '超频螺旋!' : '电弧弹!', enemy.x, enemy.y - 62, '#C4A0FF', 8, 'center');
+      this.drawTelegraphLabel(p2 ? '超频螺旋!' : '电弧弹!', enemy.x, enemy.y - 62, '#C4A0FF', 8);
       return;
     }
 
@@ -1258,30 +1404,28 @@ export class GameRenderer {
       const ey = Math.round(enemy.bossChainEndY - 4);
       const ax = Math.round(enemy.x);
       const ay = Math.round(enemy.y - 4);
-      ctx.strokeStyle = flash ? 'rgba(255, 122, 46, 0.36)' : 'rgba(228, 235, 242, 0.28)';
+      ctx.strokeStyle = hc
+        ? 'rgba(255, 241, 118, 0.34)'
+        : flash
+          ? 'rgba(255, 122, 46, 0.36)'
+          : 'rgba(228, 235, 242, 0.28)';
       ctx.lineWidth = 22;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(ex, ey);
       ctx.stroke();
 
-      ctx.strokeStyle = flash ? '#E4EBF2' : '#E6A43E';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
+      this.strokeTelegraphLine(ax, ay, ex, ey, flash ? '#E4EBF2' : '#E6A43E', 3, [6, 4]);
       ctx.setLineDash([]);
       // 末端金属抓钩提示
-      ctx.fillStyle = '#1A0D10';
-      ctx.fillRect(ex - 4, ey - 4, 8, 8);
-      ctx.fillStyle = flash ? '#FFF0A6' : '#E4EBF2';
+      ctx.fillStyle = hc ? '#09060C' : '#1A0D10';
+      ctx.fillRect(ex - 5, ey - 5, 10, 10);
+      ctx.fillStyle = hc ? '#FFF176' : flash ? '#FFF0A6' : '#E4EBF2';
       ctx.fillRect(ex - 3, ey - 3, 6, 6);
       ctx.fillStyle = '#FF5A4E';
       ctx.fillRect(ex - 1, ey - 1, 2, 2);
       ctx.restore();
-      drawOutlinedText(ctx, p2 ? '二连锁链!' : '扑咬锁链!', enemy.x, enemy.y - 62, '#FFE58F', 8, 'center');
+      this.drawTelegraphLabel(p2 ? '二连锁链!' : '扑咬锁链!', enemy.x, enemy.y - 62, '#FFE58F', 8);
       return;
     }
 
@@ -1289,18 +1433,30 @@ export class GameRenderer {
       const ang = enemy.telegraphAngle;
       const spread = p2 ? 0.6 : 0.49;
       const coneLen = Math.min(HOUND_CHAIN_LENGTH, 118);
-      ctx.fillStyle = flash ? 'rgba(255, 122, 46, 0.22)' : 'rgba(214, 40, 50, 0.16)';
+      const ox = Math.round(enemy.x);
+      const oy = Math.round(enemy.y - 8);
+      ctx.fillStyle = hc
+        ? 'rgba(255, 241, 118, 0.24)'
+        : flash
+          ? 'rgba(255, 122, 46, 0.22)'
+          : 'rgba(214, 40, 50, 0.16)';
       ctx.beginPath();
-      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 8));
-      ctx.arc(Math.round(enemy.x), Math.round(enemy.y - 8), coneLen, ang - spread, ang + spread);
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, coneLen, ang - spread, ang + spread);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = flash ? '#FFF0A6' : '#FF7A2E';
-      ctx.lineWidth = 2;
+      if (hc) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#09060C';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hc ? '#FFF176' : flash ? '#FFF0A6' : '#FF7A2E';
+      ctx.lineWidth = hc ? 3 : 2;
       ctx.setLineDash([5, 4]);
       ctx.stroke();
       ctx.restore();
-      drawOutlinedText(ctx, p2 ? '狂吠三连!' : '声波咆哮!', enemy.x, enemy.y - 62, '#FFB38A', 8, 'center');
+      this.drawTelegraphLabel(p2 ? '狂吠三连!' : '声波咆哮!', enemy.x, enemy.y - 62, '#FFB38A', 8);
       return;
     }
 
@@ -1310,16 +1466,23 @@ export class GameRenderer {
       const r = enemy.bossSlamRadius;
       const maxWindup = p2 ? 0.64 : 0.78;
       const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
-      ctx.fillStyle = flash ? 'rgba(214, 40, 50, 0.24)' : 'rgba(230, 164, 62, 0.18)';
+      ctx.fillStyle = hc
+        ? 'rgba(255, 241, 118, 0.26)'
+        : flash
+          ? 'rgba(214, 40, 50, 0.24)'
+          : 'rgba(230, 164, 62, 0.18)';
       ctx.beginPath();
       ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = flash ? '#FFF0A6' : '#FF5A4E';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      this.strokeTelegraphEllipse(
+        tx,
+        ty,
+        r,
+        Math.round(r * 0.62),
+        flash ? '#FFF0A6' : '#FF5A4E',
+        2,
+        [6, 4],
+      );
       ctx.setLineDash([]);
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
@@ -1338,30 +1501,38 @@ export class GameRenderer {
       ctx.fillRect(tx - 5, ty - 1, 10, 2);
       ctx.fillRect(tx - 1, ty - 4, 2, 8);
       ctx.restore();
-      drawOutlinedText(ctx, '飞跃重扑!', tx, ty - Math.round(r * 0.62) - 10, '#FF7A2E', 8, 'center');
+      this.drawTelegraphLabel('飞跃重扑!', tx, ty - Math.round(r * 0.62) - 10, '#FF7A2E', 8);
       return;
     }
 
     if (enemy.bossPattern === 'charge') {
       const ang = enemy.telegraphAngle;
+      const ax = Math.round(enemy.x);
+      const ay = Math.round(enemy.y - 4);
       const ex = Math.round(enemy.x + Math.cos(ang) * 240);
       const ey = Math.round(enemy.y - 4 + Math.sin(ang) * 240);
-      ctx.strokeStyle = flash ? 'rgba(255, 66, 66, 0.42)' : 'rgba(255, 196, 82, 0.34)';
+      ctx.strokeStyle = hc
+        ? 'rgba(255, 241, 118, 0.34)'
+        : flash
+          ? 'rgba(255, 66, 66, 0.42)'
+          : 'rgba(255, 196, 82, 0.34)';
       ctx.lineWidth = 28;
       ctx.beginPath();
-      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
+      ctx.moveTo(ax, ay);
       ctx.lineTo(ex, ey);
       ctx.stroke();
 
-      ctx.strokeStyle = flash ? 'rgba(255, 229, 143, 0.92)' : 'rgba(255, 66, 66, 0.92)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 4));
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
+      this.strokeTelegraphLine(
+        ax,
+        ay,
+        ex,
+        ey,
+        flash ? 'rgba(255, 229, 143, 0.92)' : 'rgba(255, 66, 66, 0.92)',
+        2,
+        [7, 5],
+      );
       ctx.restore();
-      drawOutlinedText(ctx, '冲刺!', enemy.x, enemy.y - 60, '#FFE58F', 8, 'center');
+      this.drawTelegraphLabel('冲刺!', enemy.x, enemy.y - 60, '#FFE58F', 8);
       return;
     }
 
@@ -1371,21 +1542,28 @@ export class GameRenderer {
       const r = enemy.bossSlamRadius;
       const maxWindup = p2 ? 0.78 : 0.95;
       const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
-      ctx.fillStyle = flash ? 'rgba(255, 66, 66, 0.24)' : 'rgba(255, 139, 46, 0.16)';
+      ctx.fillStyle = hc
+        ? 'rgba(255, 241, 118, 0.28)'
+        : flash
+          ? 'rgba(255, 66, 66, 0.24)'
+          : 'rgba(255, 139, 46, 0.16)';
       ctx.beginPath();
       ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = flash ? '#FF4242' : '#FFE58F';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      this.strokeTelegraphEllipse(
+        tx,
+        ty,
+        r,
+        Math.round(r * 0.62),
+        flash ? '#FF4242' : '#FFE58F',
+        2,
+        [6, 4],
+      );
 
       // 内部收缩/扩展锁定环 + 十字靶心
       ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.strokeStyle = hc ? '#FFFFFF' : 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(
@@ -1402,7 +1580,7 @@ export class GameRenderer {
       ctx.fillRect(tx - 6, ty - 1, 12, 2);
       ctx.fillRect(tx - 1, ty - 5, 2, 10);
       ctx.restore();
-      drawOutlinedText(ctx, '重砸!', tx, ty - Math.round(r * 0.62) - 10, '#FF6B4A', 8, 'center');
+      this.drawTelegraphLabel('重砸!', tx, ty - Math.round(r * 0.62) - 10, '#FF6B4A', 8);
       return;
     }
 
@@ -1410,19 +1588,18 @@ export class GameRenderer {
       const beams = p2 ? 2 : 1;
       for (let b = 0; b < beams; b++) {
         const ang = enemy.bossLaserAngle + b * Math.PI;
-        ctx.strokeStyle = flash ? 'rgba(255, 66, 66, 0.88)' : 'rgba(255, 229, 143, 0.72)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(Math.round(enemy.x), Math.round(enemy.y - 8));
-        ctx.lineTo(
+        this.strokeTelegraphLine(
+          Math.round(enemy.x),
+          Math.round(enemy.y - 8),
           Math.round(enemy.x + Math.cos(ang) * BOSS_LASER_LENGTH),
           Math.round(enemy.y - 8 + Math.sin(ang) * BOSS_LASER_LENGTH),
+          flash ? 'rgba(255, 66, 66, 0.88)' : 'rgba(255, 229, 143, 0.72)',
+          3,
+          [5, 4],
         );
-        ctx.stroke();
       }
       ctx.restore();
-      drawOutlinedText(ctx, p2 ? '双激光!' : '激光!', enemy.x, enemy.y - 60, '#FF8B2E', 8, 'center');
+      this.drawTelegraphLabel(p2 ? '双激光!' : '激光!', enemy.x, enemy.y - 60, '#FF8B2E', 8);
       return;
     }
     ctx.restore();
@@ -1556,7 +1733,9 @@ export class GameRenderer {
       const p2 = enemy.bossPhase === 2;
       const isGolem = enemy.kind === 'boss_vacuum_golem';
       const isHound = enemy.kind === 'boss_mecha_hound';
-      const flashAura = Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
+      const flashAura = this.accessibility.reduceFlash
+        ? true
+        : Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
       // Boss 脚下大尺寸双层警示呼吸光环
       ctx.save();
       ctx.strokeStyle = isGolem
@@ -1647,12 +1826,13 @@ export class GameRenderer {
 
     // 精英专属脚下脉冲光环
     if (enemy.isElite) {
+      const elitePulse = this.accessibility.reduceFlash ? true : Math.floor(time * 8) % 2 === 0;
       const auraColor =
         enemy.kind === 'elite_yarn'
-          ? Math.floor(time * 8) % 2 === 0
+          ? elitePulse
             ? 'rgba(108, 229, 255, 0.72)'
             : 'rgba(155, 118, 255, 0.65)'
-          : Math.floor(time * 8) % 2 === 0
+          : elitePulse
             ? 'rgba(255, 224, 102, 0.75)'
             : 'rgba(255, 122, 82, 0.65)';
       ctx.save();
@@ -1838,20 +2018,24 @@ export class GameRenderer {
       'center',
     );
 
-    // 能量条（满格闪烁 [Q] 就绪）
+    // 能量条（满格提示 [Q] 就绪；减少闪烁模式下保持稳定金亮）
     const enPct = Math.max(0, activeVital.energy / activeVital.maxEnergy);
     const ultReady = enPct >= 1;
+    const reduceFlash = this.accessibility.reduceFlash;
     ctx.fillStyle = '#141010';
     ctx.fillRect(46, 31, hpW, 7);
     ctx.fillStyle = ultReady
-      ? Math.floor(state.time * 10) % 2 === 0
+      ? reduceFlash || Math.floor(state.time * 10) % 2 === 0
         ? '#FFF176'
         : '#F5B041'
       : p.activeCat === 'haru'
         ? '#8EA6C2'
         : '#E6A84C';
+    const ultKey = formatKeyCode(this.accessibility.keyBindings.ult);
+    const swapKey = formatKeyCode(this.accessibility.keyBindings.swap);
+    const duoKey = formatKeyCode(this.accessibility.keyBindings.duoUlt);
     ctx.fillRect(47, 32, Math.round((hpW - 2) * enPct), 5);
-    drawOutlinedText(ctx, ultReady ? '[Q] 大招就绪!' : 'SP', 46 + hpW / 2, 30, ultReady ? '#1B1614' : '#F4ECE0', 6, 'center', ultReady ? '#FFE97D' : '#141010');
+    drawOutlinedText(ctx, ultReady ? `[${ultKey}] 大招就绪!` : 'SP', 46 + hpW / 2, 30, ultReady ? '#1B1614' : '#F4ECE0', 6, 'center', ultReady ? '#FFE97D' : '#141010');
 
     // 若拥有静电蓬毛护盾，在血条右上角显示小护盾徽章
     if (p.shieldCharges > 0) {
@@ -1922,7 +2106,7 @@ export class GameRenderer {
       ? 'KO'
       : p.swapCooldown > 0
         ? `${Math.ceil(p.swapCooldown)}s`
-        : '[E]';
+        : `[${swapKey}]`;
     const labelRatio = p.swapCooldown / SWAP_COOLDOWN;
     drawOutlinedText(
       ctx,
@@ -1968,7 +2152,7 @@ export class GameRenderer {
     // --- 顶部中央偏右：双猫合体协同槽（[F] 银霜狮吼交响 / 羁绊唤醒） ---
     const synPct = Math.max(0, Math.min(1, p.synergy / p.maxSynergy));
     const synReady = synPct >= 1;
-    const synBlink = Math.floor(state.time * 10) % 2 === 0;
+    const synBlink = reduceFlash ? true : Math.floor(state.time * 10) % 2 === 0;
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(259, 6, 91, 24);
     ctx.strokeStyle = synReady ? (synBlink ? '#FFE97D' : '#9CEBFF') : '#8A7058';
@@ -1977,8 +2161,8 @@ export class GameRenderer {
 
     const synLabel = synReady
       ? partnerVital.fainted
-        ? '[F] 唤醒!'
-        : '[F] 合体技!'
+        ? `[${duoKey}] 唤醒!`
+        : `[${duoKey}] 合体技!`
       : `合体 ${Math.floor(p.synergy)}%`;
     drawOutlinedText(
       ctx,
@@ -2025,7 +2209,7 @@ export class GameRenderer {
     drawOutlinedText(ctx, `BEST  ${Math.max(state.highScore.bestScore, state.score).toString().padStart(6, '0')}`, 466, 21, '#B8C1CC', 7, 'right');
 
     if (state.combo >= 2) {
-      const pulse = Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
+      const pulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
       drawOutlinedText(ctx, `${state.combo} HIT!`, 466, 43, pulse, 10, 'right');
     }
 
@@ -2038,7 +2222,7 @@ export class GameRenderer {
       const bx = 112;
       const by = 44;
       const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
-      const blink = Math.floor(state.time * 12) % 2 === 0;
+      const blink = reduceFlash ? true : Math.floor(state.time * 12) % 2 === 0;
 
       ctx.fillStyle = isGolem
         ? 'rgba(16, 12, 28, 0.92)'
@@ -2142,19 +2326,14 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // --- 底部极简键位提示条（触控模式隐藏以避让虚拟摇杆与技能按钮；桌面端右侧预留混音按钮区） ---
+    // --- 底部极简键位提示条（触控模式隐藏；桌面端右侧预留 设置/音轨/静音 按钮区） ---
     if (!this.touchMode) {
-      ctx.fillStyle = 'rgba(24, 18, 16, 0.68)';
-      ctx.fillRect(10, 253, 386, 13);
-      drawOutlinedText(
-        ctx,
-        'WASD移动 J/左键连招 L/C蓄力 空格闪避 Q大招 E切换 F合体 P暂停 B关乐 M静音',
-        203,
-        256,
-        '#E2D6C5',
-        6,
-        'center',
-      );
+      const hintLine = formatHudControlsLine(this.accessibility.keyBindings);
+      ctx.font = 'bold 6px "Courier New", "Microsoft YaHei", monospace';
+      const hintW = Math.min(390, Math.max(220, Math.ceil(ctx.measureText(hintLine).width) + 12));
+      ctx.fillStyle = 'rgba(24, 18, 16, 0.72)';
+      ctx.fillRect(8, 253, hintW, 13);
+      drawOutlinedText(ctx, hintLine, 8 + hintW / 2, 256, '#E2D6C5', 6, 'center');
     }
   }
 }

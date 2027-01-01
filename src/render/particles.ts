@@ -5,12 +5,33 @@
 
 import type { EnemyOrb, Particle, Projectile } from '../game/types';
 
+/** 敌方投射物渲染无障碍选项 */
+export interface EnemyOrbRenderOptions {
+  reduceFlash?: boolean;
+  highContrastTelegraph?: boolean;
+}
+
 /** 绘制敌方投射物（靛紫静电球 / Boss 过载炽红尘球，鲜明区分于我方金弹） */
-export function drawEnemyOrb(ctx: CanvasRenderingContext2D, orb: EnemyOrb, time: number): void {
+export function drawEnemyOrb(
+  ctx: CanvasRenderingContext2D,
+  orb: EnemyOrb,
+  time: number,
+  options?: EnemyOrbRenderOptions,
+): void {
   const x = Math.round(orb.x);
   const y = Math.round(orb.y);
-  const pulse = Math.floor(time * 20) % 2 === 0;
+  const reduceFlash = Boolean(options?.reduceFlash);
+  const highContrast = Boolean(options?.highContrastTelegraph);
+  const pulse = reduceFlash ? true : Math.floor(time * 20) % 2 === 0;
   ctx.save();
+  // 高对比度模式：额外绘制深黑底 + 明黄像素警示框，确保混乱弹幕中一眼识别
+  if (highContrast) {
+    ctx.fillStyle = '#09060C';
+    ctx.fillRect(x - 7, y - 7, 14, 14);
+    ctx.strokeStyle = '#FFF176';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 6.5, y - 6.5, 13, 13);
+  }
   if (orb.kind === 'plasma_orb') {
     // 深棕红轮廓 + 炽橙核心
     ctx.fillStyle = '#2B0D14';
