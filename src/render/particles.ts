@@ -556,6 +556,25 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
     ctx.fillStyle = pt.colorAlt ?? '#FFFFFF';
     ctx.fillRect(x - 1, y - 1, 2, 2);
+  } else if (pt.kind === 'paper_leaf') {
+    // 深夜书房飘落翻飞的精装书页纸片（带深边折角感与水平翻页闪动）
+    const flip = Math.floor(pt.life * 14 + pt.angle) % 2 === 0;
+    const w = flip ? 4 : 3;
+    const h = flip ? 2 : 3;
+    ctx.fillStyle = '#4A3A28';
+    ctx.fillRect(x - 2, y - 1, w + 1, h + 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 2, y - 2, w, h);
+    ctx.fillStyle = pt.colorAlt ?? '#BDA988';
+    ctx.fillRect(x - 2, y - 2 + h - 1, w, 1);
+  } else if (pt.kind === 'petal') {
+    // 暮光阳台碎盆飞散的绿叶与粉/奶油小花瓣
+    const w = Math.max(2, Math.round(pt.size));
+    const h = Math.floor(pt.life * 12 + pt.angle) % 2 === 0 ? 2 : 1;
+    ctx.fillStyle = pt.colorAlt ?? '#2B1814';
+    ctx.fillRect(x - 1, y, w, h);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 1, y - 1, w, h);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

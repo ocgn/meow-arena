@@ -2,7 +2,7 @@
  * 客厅竞技场障碍物布局与波次刷怪配置
  */
 
-import type { ArenaThemeId, EnemyKind, GameState, Obstacle } from './types';
+import type { ArenaThemeId, EnemyKind, GameState, Obstacle, ObstacleKind } from './types';
 
 /** 场景主题元数据（午后客厅 → 暮光阳台 → 深夜书房，每 5 波自动切换并循环） */
 export interface ArenaThemeDef {
@@ -83,8 +83,41 @@ export const BOX_SLOTS = [
 /** 猫爬架固定坐标（右上区偏中，形成有趣掩体） */
 export const CAT_TOWER_POS = { x: 404, y: 92 } as const;
 
-/** 创建初始竞技场障碍物集合 */
-export function createInitialObstacles(nextId: () => number): Obstacle[] {
+/** 根据主题与槽位索引决定该位置生成的可破坏道具（上排保留经典纸箱，下排展示主题专属互动道具） */
+export function getSlotObstacleKind(theme: ArenaThemeId, slotIndex: number): ObstacleKind {
+  if (slotIndex < 2) return 'box';
+  if (theme === 'study') return 'bookStack';
+  if (theme === 'balcony') return 'planter';
+  return 'box';
+}
+
+/** 构造指定类型的可破坏竞技场道具（纸箱 36 HP / 书房小书堆 28 HP / 阳台陶花盆 24 HP） */
+export function createDestructibleObstacle(
+  id: number,
+  kind: Exclude<ObstacleKind, 'catTower'>,
+  x: number,
+  y: number,
+): Obstacle {
+  const maxHp = kind === 'bookStack' ? 28 : kind === 'planter' ? 24 : 36;
+  return {
+    id,
+    kind,
+    x,
+    y,
+    halfW: 13,
+    halfH: 9,
+    hp: maxHp,
+    maxHp,
+    flashTimer: 0,
+    destructible: true,
+    wobbleTimer: 0,
+    toppleDirX: 1,
+    pushCooldown: 0,
+  };
+}
+
+/** 创建初始竞技场障碍物集合（支持按主题配置专属下排可破坏互动道具） */
+export function createInitialObstacles(nextId: () => number, theme: ArenaThemeId = 'living'): Obstacle[] {
   const list: Obstacle[] = [
     {
       id: nextId(),
@@ -99,44 +132,47 @@ export function createInitialObstacles(nextId: () => number): Obstacle[] {
       destructible: false,
     },
   ];
-  for (const slot of BOX_SLOTS) {
-    list.push({
-      id: nextId(),
-      kind: 'box',
-      x: slot.x,
-      y: slot.y,
-      halfW: 13,
-      halfH: 9,
-      hp: 36,
-      maxHp: 36,
-      flashTimer: 0,
-      destructible: true,
-    });
-  }
+  BOX_SLOTS.forEach((slot, idx) => {
+    const kind = getSlotObstacleKind(theme, idx) as Exclude<ObstacleKind, 'catTower'>;
+    list.push(createDestructibleObstacle(nextId(), kind, slot.x, slot.y));
+  });
   return list;
 }
 
-/** 每两波补充空缺的可破坏纸箱，避免玩家离得太近直接卡住 */
+/** 每两波补充空缺的可破坏场景道具，避免玩家离得太近直接卡住 */
 export function replenishBoxes(state: GameState): void {
-  const existingBoxes = state.obstacles.filter((o) => o.kind === 'box');
-  for (const slot of BOX_SLOTS) {
-    const occupied = existingBoxes.some((b) => Math.hypot(b.x - slot.x, b.y - slot.y) < 18);
-    if (occupied) continue;
+  const existing = state.obstacles.filter((o) => o.destructible);
+  BOX_SLOTS.forEach((slot, idx) => {
+    const occupied = existing.some((b) => Math.hypot(b.x - slot.x, b.y - slot.y) < 18);
+    if (occupied) return;
     const tooCloseToPlayer = Math.hypot(state.player.x - slot.x, state.player.y - slot.y) < 28;
-    if (tooCloseToPlayer) continue;
-    state.obstacles.push({
-      id: state.nextEntityId++,
-      kind: 'box',
-      x: slot.x,
-      y: slot.y,
-      halfW: 13,
-      halfH: 9,
-      hp: 36,
-      maxHp: 36,
-      flashTimer: 0,
-      destructible: true,
-    });
-  }
+    if (tooCloseToPlayer) return;
+    const kind = getSlotObstacleKind(state.arenaTheme, idx) as Exclude<ObstacleKind, 'catTower'>;
+    state.obstacles.push(createDestructibleObstacle(state.nextEntityId++, kind, slot.x, slot.y));
+  });
+}
+
+/** 切换主题时同步替换槽位上的下排可破坏道具（保留玩家当前正贴身重叠的槽位以防穿模） */
+export function syncThemeObstacles(state: GameState, theme: ArenaThemeId): void {
+  BOX_SLOTS.forEach((slot, idx) => {
+    const targetKind = getSlotObstacleKind(theme, idx) as Exclude<ObstacleKind, 'catTower'>;
+    const existingIdx = state.obstacles.findIndex(
+      (o) => o.destructible && Math.hypot(o.x - slot.x, o.y - slot.y) < 18,
+    );
+    if (existingIdx >= 0) {
+      if (state.obstacles[existingIdx].kind === targetKind) return;
+      state.obstacles[existingIdx] = createDestructibleObstacle(
+        state.nextEntityId++,
+        targetKind,
+        slot.x,
+        slot.y,
+      );
+      return;
+    }
+    const tooCloseToPlayer = Math.hypot(state.player.x - slot.x, state.player.y - slot.y) < 28;
+    if (tooCloseToPlayer) return;
+    state.obstacles.push(createDestructibleObstacle(state.nextEntityId++, targetKind, slot.x, slot.y));
+  });
 }
 
 /** 敌方基础属性模板（随波次微幅缩放血量与得分） */

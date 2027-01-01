@@ -37,6 +37,10 @@ export const PROP_RECTS = {
   catTower: { x: 64, y: 0, w: 40, h: 48 },
   yarnProp: { x: 104, y: 28, w: 20, h: 20 },
   catBed: { x: 124, y: 20, w: 36, h: 28 },
+  bookStackIntact: { x: 160, y: 16, w: 32, h: 32 },
+  bookStackDamaged: { x: 192, y: 16, w: 32, h: 32 },
+  planterIntact: { x: 224, y: 16, w: 32, h: 32 },
+  planterDamaged: { x: 256, y: 16, w: 32, h: 32 },
 } as const;
 
 export const ITEM_RECTS = {

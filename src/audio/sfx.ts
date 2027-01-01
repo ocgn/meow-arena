@@ -472,6 +472,19 @@ export class RetroAudio {
       case 'box_break':
         this.tone('sawtooth', 210, 55, 0.16, 0.08 * g);
         break;
+      case 'book_topple':
+        // 精装书堆哗啦倒塌：木质闷响 + 三连清脆书页翻落音
+        this.tone('triangle', 150, 58, 0.18, 0.085 * g);
+        this.tone('square', 680, 420, 0.045, 0.032 * g, 0.02);
+        this.tone('square', 790, 490, 0.045, 0.028 * g, 0.07);
+        this.tone('square', 620, 380, 0.055, 0.025 * g, 0.12);
+        break;
+      case 'planter_break':
+        // 阳台赤陶花盆清脆碎裂：高频瓷裂双音 + 低频闷土坠地
+        this.tone('square', 1120, 520, 0.06, 0.055 * g);
+        this.tone('sawtooth', 760, 290, 0.09, 0.05 * g, 0.03);
+        this.tone('triangle', 220, 90, 0.12, 0.06 * g, 0.02);
+        break;
       case 'pickup_fish':
         this.tone('square', 523, 784, 0.08, 0.06 * g);
         this.tone('square', 784, 1046, 0.1, 0.05 * g, 0.07);

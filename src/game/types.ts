@@ -173,8 +173,8 @@ export interface BossStrikeTarget {
 /** 掉落道具类型 */
 export type PickupKind = 'fish' | 'catnip' | 'can';
 
-/** 静态或可破坏场景道具类型 */
-export type ObstacleKind = 'box' | 'catTower';
+/** 静态或可破坏场景道具类型（纸箱 / 猫爬架 / 书房可推倒小书堆 / 阳台可碎陶花盆） */
+export type ObstacleKind = 'box' | 'catTower' | 'bookStack' | 'planter';
 
 /** 二维向量 */
 export interface Vec2 {
@@ -446,7 +446,7 @@ export interface Projectile {
   sharedDuo?: boolean;
 }
 
-/** 竞技场障碍物（纸箱可破坏、猫爬架不可破坏） */
+/** 竞技场障碍物（纸箱/书堆/花盆可破坏互动，猫爬架不可破坏） */
 export interface Obstacle {
   id: number;
   kind: ObstacleKind;
@@ -459,6 +459,12 @@ export interface Obstacle {
   maxHp: number;
   flashTimer: number;
   destructible: boolean;
+  /** 可互动摇晃计时器（秒，用于书堆/花盆轻推时的像素晃动反馈） */
+  wobbleTimer?: number;
+  /** 推倒/摇晃方向（-1 左，1 右） */
+  toppleDirX?: number;
+  /** 撞击/轻推冷却（秒），防止贴边每帧重复触发抖动 */
+  pushCooldown?: number;
 }
 
 /** 地面掉落道具 */
@@ -500,7 +506,9 @@ export type ParticleKind =
   | 'anger'
   | 'chain_lightning'
   | 'steam_burst'
-  | 'lucky_star';
+  | 'lucky_star'
+  | 'paper_leaf'
+  | 'petal';
 
 export interface Particle {
   kind: ParticleKind;
@@ -592,7 +600,9 @@ export type AudioEventType =
   | 'synergy_melt'
   | 'synergy_zap'
   | 'synergy_lucky'
-  | 'run_victory';
+  | 'run_victory'
+  | 'book_topple'
+  | 'planter_break';
 
 export interface AudioEvent {
   type: AudioEventType;

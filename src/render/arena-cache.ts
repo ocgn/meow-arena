@@ -193,10 +193,11 @@ function drawLivingBackground(ctx: CanvasRenderingContext2D): void {
   px(ctx, wx, wy + 12, 60, 18, '#B8ECFA');
   px(ctx, wx - 5, wy + 30, 70, 4, '#D9C0A0');
   px(ctx, wx - 5, wy + 33, 70, 2, '#8F6A47');
-  px(ctx, wx - 8, wy - 2, 9, 34, '#6A8F73');
-  px(ctx, wx - 5, wy - 2, 3, 34, '#84AB8B');
-  px(ctx, wx + 59, wy - 2, 9, 34, '#6A8F73');
-  px(ctx, wx + 62, wy - 2, 3, 34, '#84AB8B');
+  // 木质窗帘顶杆（动态微风摆动窗帘在渲染层叠绘）
+  px(ctx, wx - 11, wy - 3, 82, 2, '#5A3A24');
+  px(ctx, wx - 10, wy - 3, 80, 1, '#8C623D');
+  px(ctx, wx - 12, wy - 4, 2, 4, '#C99E70');
+  px(ctx, wx + 70, wy - 4, 2, 4, '#C99E70');
 
   // 中右方像素猫爪挂画与挂钟表盘
   const fx = 286;
@@ -479,11 +480,16 @@ function drawStudyBackground(ctx: CanvasRenderingContext2D): void {
   const wy = 10;
   px(ctx, wx - 4, wy - 2, 74, 36, '#3D281E');
   drawDitheredSky(ctx, wx, wy, 66, 30, ['#0E142B', '#18244A', '#26396B']);
-  // 窗台与书堆
+  // 窗台与书堆 + 复古黄铜小烛台（跳动烛火与飞蛾在渲染层叠绘）
   px(ctx, wx - 6, wy + 30, 78, 4, '#6E4B39');
   px(ctx, wx - 6, wy + 33, 78, 2, '#3D281E');
   px(ctx, wx + 4, wy + 27, 11, 3, '#8F3F49');
   px(ctx, wx + 6, wy + 24, 9, 3, '#3E6E58');
+  px(ctx, wx + 22, wy + 29, 7, 1, '#B3853C');
+  px(ctx, wx + 23, wy + 28, 5, 1, '#E0B55E');
+  px(ctx, wx + 24, wy + 23, 3, 5, '#F2E8D5');
+  px(ctx, wx + 24, wy + 23, 1, 5, '#FFFFFF');
+  px(ctx, wx + 25, wy + 22, 1, 1, '#3D281E');
   // 深藏蓝绒布窗帘
   px(ctx, wx - 9, wy - 2, 10, 34, '#2A3A5E');
   px(ctx, wx - 6, wy - 2, 3, 34, '#3D5382');

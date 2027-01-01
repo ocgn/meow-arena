@@ -17,6 +17,7 @@ import {
   ENEMY_TEMPLATES,
   getThemeForWave,
   replenishBoxes,
+  syncThemeObstacles,
   THEME_TRANSITION_DURATION,
 } from './arena';
 import {
@@ -612,11 +613,12 @@ function finishRunVictory(state: GameState): void {
   finalizeRunEnd(state, true);
 }
 
-/** 选择初始开局场景主题（标题界面实时预览背景） */
+/** 选择初始开局场景主题（标题界面实时预览背景与下排互动道具） */
 export function selectStartTheme(state: GameState, themeId: ArenaThemeId): void {
   state.selectedStartTheme = themeId;
   state.arenaTheme = themeId;
   state.themeTransitionTimer = 0;
+  syncThemeObstacles(state, themeId);
   emitAudio(state, 'select', 0.78);
 }
 
@@ -630,6 +632,7 @@ export function selectStartMode(state: GameState, mode: GameMode): void {
     state.arenaTheme = state.selectedStartTheme;
   }
   state.themeTransitionTimer = 0;
+  syncThemeObstacles(state, state.arenaTheme);
   emitAudio(state, 'select', 0.8);
 }
 
@@ -660,7 +663,8 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.enemies = [];
   state.enemyOrbs = [];
   state.projectiles = [];
-  state.obstacles = createInitialObstacles(() => state.nextEntityId++);
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
   state.pickups = [];
   state.particles = [];
   state.floatingTexts = [];
@@ -751,6 +755,7 @@ export function returnToTitle(state: GameState): void {
   state.enemies = [];
   state.enemyOrbs = [];
   state.projectiles = [];
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
   state.pickups = [];
   state.particles = [];
   state.floatingTexts = [];
@@ -858,25 +863,152 @@ export function spawnPickup(
   });
 }
 
-/** 对单个障碍物造成伤害（可破坏纸箱会裂开并在归零时炸裂掉落） */
-function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
+/** 喷射飘舞的书页或花瓣像素粒子（带柔和水平初速与上扬弧线） */
+function spawnFlutterBurst(
+  state: GameState,
+  kind: 'paper_leaf' | 'petal',
+  x: number,
+  y: number,
+  count: number,
+  colors: readonly string[],
+  altColor: string,
+  minSpeed: number,
+  maxSpeed: number,
+): void {
+  for (let i = 0; i < count; i++) {
+    const a = randRange(state, 0, Math.PI * 2);
+    const sp = randRange(state, minSpeed, maxSpeed);
+    const col = colors[i % colors.length];
+    const life = randRange(state, 0.55, 0.95);
+    state.particles.push({
+      kind,
+      x: x + randRange(state, -6, 6),
+      y: y + randRange(state, -6, 4),
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp * 0.55 - randRange(state, 26, 56),
+      size: kind === 'petal' ? (i % 2 === 0 ? 3 : 2) : 4,
+      color: col,
+      colorAlt: altColor,
+      angle: randRange(state, 0, Math.PI * 2),
+      life,
+      maxLife: life,
+    });
+  }
+}
+
+/** 对单个障碍物造成伤害（纸箱裂开掉落；书房小书堆倒塌掀翻书浪击退敌人；阳台花盆碎裂飞散花瓣且高概率掉猫薄荷） */
+function damageObstacle(
+  state: GameState,
+  obs: Obstacle,
+  damage: number,
+  pushDirX?: number,
+  pushDirY?: number,
+): void {
   if (!obs.destructible || obs.hp <= 0) return;
+  const rawDx = pushDirX ?? obs.x - state.player.x;
+  const rawDy = pushDirY ?? obs.y - state.player.y;
+  const dirLen = Math.hypot(rawDx, rawDy) || 1;
+  const nx = rawDx / dirLen;
+  const ny = rawDy / dirLen;
+
   obs.hp -= damage;
   obs.flashTimer = 0.09;
-  emitAudio(state, 'box_hit', 0.8);
-  spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
+  obs.wobbleTimer = obs.kind === 'bookStack' ? 0.3 : 0.16;
+  obs.toppleDirX = nx >= 0 ? 1 : -1;
+
+  if (obs.kind === 'bookStack') {
+    emitAudio(state, 'box_hit', 0.72);
+    spawnFlutterBurst(state, 'paper_leaf', obs.x, obs.y - 10, 4, ['#FAF4E6', '#E3D4B7'], '#BDA988', 18, 52);
+  } else if (obs.kind === 'planter') {
+    emitAudio(state, 'box_hit', 0.75);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#BF694E', '#E09475', 18, 56);
+    spawnFlutterBurst(state, 'petal', obs.x, obs.y - 12, 3, ['#FF99B2', '#FFF0A6', '#5D9B66'], '#2D5E3F', 18, 50);
+  } else {
+    emitAudio(state, 'box_hit', 0.8);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
+  }
 
   if (obs.hp <= 0) {
-    emitAudio(state, 'box_break', 1);
-    addShake(state, 2.5, 0.12);
-    spawnBurst(state, 'wood_chip', obs.x, obs.y - 8, 12, '#A8733B', '#F0D2A2', 30, 105);
     state.score += 50;
     state.meta.stats.totalBoxesBroken += 1;
-    addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFE38E', 0.9, 0.6);
+
+    if (obs.kind === 'bookStack') {
+      emitAudio(state, 'book_topple', 1);
+      addShake(state, 3.0, 0.15);
+      spawnFlutterBurst(state, 'paper_leaf', obs.x, obs.y - 10, 14, ['#FAF4E6', '#F0E2C4', '#E8C474'], '#BDA988', 26, 98);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 6, '#963E4A', '#356B52', 20, 74);
+      state.particles.push({
+        kind: 'slam_ring',
+        x: obs.x,
+        y: obs.y,
+        vx: 0,
+        vy: 0,
+        size: 56,
+        color: '#FAF4E6',
+        colorAlt: '#8E6A47',
+        angle: 0,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      addFloatingText(state, '哗啦! +50', obs.x, obs.y - 18, '#FAF4E6', 0.9, 0.65);
+
+      // 书堆倒塌书浪冲击：震击 58px 内敌方（14 基础伤害 + 沿推倒方向轻击退，可打断普通追击）
+      for (const enemy of state.enemies) {
+        if (enemy.hp <= 0) continue;
+        const edx = enemy.x - obs.x;
+        const edy = enemy.y - obs.y;
+        const dist = Math.hypot(edx, edy);
+        if (dist <= 58 + enemy.radius) {
+          const kx = dist > 1 ? edx / dist : nx;
+          const ky = dist > 1 ? edy / dist : ny;
+          damageEnemy(
+            state,
+            enemy,
+            14,
+            kx * 135 + nx * 45,
+            ky * 135 + ny * 45,
+            0.22,
+            false,
+            false,
+            false,
+          );
+        }
+      }
+      state.enemies = state.enemies.filter((e) => e.hp > 0);
+    } else if (obs.kind === 'planter') {
+      emitAudio(state, 'planter_break', 1);
+      addShake(state, 2.2, 0.11);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 10, '#BF694E', '#7E3D2E', 28, 96);
+      spawnFlutterBurst(state, 'petal', obs.x, obs.y - 10, 12, ['#FF99B2', '#FFF0A6', '#76BA74', '#4A8759'], '#2D5E3F', 24, 92);
+      addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFD2E0', 0.9, 0.6);
+    } else {
+      emitAudio(state, 'box_break', 1);
+      addShake(state, 2.5, 0.12);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 8, 12, '#A8733B', '#F0D2A2', 30, 105);
+      addFloatingText(state, '+50', obs.x, obs.y - 16, '#FFE38E', 0.9, 0.6);
+    }
+
     checkAndUnlockAchievements(state, true);
 
     const roll = nextRand(state);
-    if (roll < 0.65) {
+    if (obs.kind === 'planter') {
+      // 阳台花盆草木盎然：大幅提升猫薄荷掉落率
+      if (roll < 0.45) {
+        spawnPickup(state, 'catnip', obs.x, obs.y);
+      } else if (roll < 0.85) {
+        spawnPickup(state, 'fish', obs.x, obs.y);
+      } else {
+        spawnPickup(state, 'can', obs.x, obs.y);
+      }
+    } else if (obs.kind === 'bookStack') {
+      if (roll < 0.6) {
+        spawnPickup(state, 'fish', obs.x, obs.y);
+      } else if (roll < 0.8) {
+        spawnPickup(state, 'catnip', obs.x, obs.y);
+      } else {
+        spawnPickup(state, 'can', obs.x, obs.y);
+      }
+    } else if (roll < 0.65) {
       spawnPickup(state, 'fish', obs.x, obs.y);
     } else if (roll < 0.85) {
       spawnPickup(state, 'catnip', obs.x, obs.y);
@@ -888,7 +1020,7 @@ function damageObstacle(state: GameState, obs: Obstacle, damage: number): void {
     if (mods.dropChanceBonus > 0 && nextRand(state) < mods.dropChanceBonus) {
       spawnPickup(state, 'fish', obs.x + 8, obs.y + 4);
     }
-    // 「罐头幸运星」羁绊：破箱额外掉落 +1 局外猫罐头
+    // 「罐头幸运星」羁绊：破箱/推书/碎盆额外掉落 +1 局外猫罐头
     if (mods.hasCanJackpot) {
       awardMetaCans(state, 1);
       state.particles.push({
@@ -3072,15 +3204,40 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   }
 }
 
-/** 玩家与墙体、障碍物碰撞修正 */
+/** 玩家与墙体、障碍物碰撞修正（闪避撞击可推倒书房小书堆/撞裂阳台花盆，跑动蹭碰会轻晃书堆） */
 function resolvePlayerCollisions(state: GameState): void {
   const p = state.player;
+  let brokeAny = false;
   for (const obs of state.obstacles) {
     const push = resolveCircleObstacle(p.x, p.y, p.radius, obs);
-    if (push) {
-      p.x += push.x;
-      p.y += push.y;
+    if (!push) continue;
+
+    if (
+      (obs.kind === 'bookStack' || obs.kind === 'planter') &&
+      (obs.pushCooldown ?? 0) <= 0
+    ) {
+      const pushDirX = -push.x;
+      const pushDirY = -push.y;
+      if (p.dodgeTimer > 0) {
+        obs.pushCooldown = 0.28;
+        damageObstacle(state, obs, obs.kind === 'bookStack' ? 28 : 18, pushDirX, pushDirY);
+        if (obs.hp <= 0) {
+          brokeAny = true;
+          continue;
+        }
+      } else if (obs.kind === 'bookStack' && Math.hypot(p.vx, p.vy) > 40) {
+        obs.wobbleTimer = 0.28;
+        obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
+        obs.pushCooldown = 0.42;
+        spawnFlutterBurst(state, 'paper_leaf', obs.x, obs.y - 12, 2, ['#FAF4E6', '#E3D4B7'], '#BDA988', 12, 34);
+      }
     }
+
+    p.x += push.x;
+    p.y += push.y;
+  }
+  if (brokeAny) {
+    state.obstacles = state.obstacles.filter((o) => !o.destructible || o.hp > 0);
   }
   clampToArena(p);
 }
@@ -4375,10 +4532,16 @@ function updatePickups(state: GameState, dt: number): void {
   state.pickups = alive;
 }
 
-/** 更新粒子、跳字与障碍物闪白 */
+/** 更新粒子、跳字与障碍物闪白/摇晃冷却 */
 function updateEffects(state: GameState, dt: number): void {
   for (const obs of state.obstacles) {
     obs.flashTimer = Math.max(0, obs.flashTimer - dt);
+    if (obs.wobbleTimer && obs.wobbleTimer > 0) {
+      obs.wobbleTimer = Math.max(0, obs.wobbleTimer - dt);
+    }
+    if (obs.pushCooldown && obs.pushCooldown > 0) {
+      obs.pushCooldown = Math.max(0, obs.pushCooldown - dt);
+    }
   }
 
   state.particles = state.particles.filter((pt) => {
@@ -4389,6 +4552,11 @@ function updateEffects(state: GameState, dt: number): void {
       pt.vy += 120 * dt;
     } else if (pt.kind === 'sweat') {
       pt.vy += 110 * dt;
+    } else if (pt.kind === 'paper_leaf' || pt.kind === 'petal') {
+      // 书页与花瓣飘落：轻柔重力 + 空气阻力 + 水平正弦飘摆
+      pt.vy += 58 * dt;
+      pt.vx *= Math.pow(0.28, dt);
+      pt.x += Math.sin(pt.life * 11 + pt.angle) * (pt.kind === 'paper_leaf' ? 28 : 22) * dt;
     } else if (pt.kind === 'heart' || pt.kind === 'note') {
       // 爱心与呼噜音符柔和上飘带轻轻左右摇摆
       pt.x += Math.sin(pt.life * 7.5 + pt.maxLife) * 8 * dt;
@@ -4522,6 +4690,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   if (themeChanged) {
     state.arenaTheme = nextTheme;
     state.themeTransitionTimer = THEME_TRANSITION_DURATION;
+    syncThemeObstacles(state, nextTheme);
     emitAudio(state, 'scene_shift', 1);
   }
   recordVisitedTheme(state.meta, nextTheme);

@@ -2,6 +2,34 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 11:48（北京时间）· v0.19.0 三套竞技场动态环境生态与可推倒小书堆/可碎陶花盆
+
+- **本次目标**：推进阶段六第三项——为三套竞技场（午后客厅、暮光阳台、深夜书房）注入细腻的动态像素环境叙事与主题专属可破坏互动道具，让每一幕场景既有温度又有独特战斗交互。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/props_sheet.png` 至 `288×48`（完全保留既有 5 枚切片坐标零破坏），新增并经两轮 8× 放大目检精雕 4 帧 `32×32` 场景道具：
+    - `bookStackIntact` / `bookStackDamaged`（深夜书房精装小书堆）：宝蓝/墨绿/绯红/琥珀四层厚硬皮精装书 + 烫金书脊双纹 + 亮白书页 + 绯红丝带书签；破损态呈现顶层错位倾斜、翘起折角散页与斜甩红书签；
+    - `planterIntact` / `planterDamaged`（暮光阳台暖赤陶花盆）：四阶赤陶明暗 + 湿润深褐花土 + 饱满四阶翠绿叶簇 + 十字花瓣粉/奶油小花；破损态呈现盆口缺口、锯齿裂纹、垂落粉花与洒落碎土陶片。
+  - 在 [`src/render/arena-cache.ts`](src/render/arena-cache.ts) 为午后客厅增加木质窗帘顶杆（移出静态窗帘改由渲染层动态驱动），为深夜书房窗台增设黄铜小烛台与象牙蜡身。
+  - 在 [`src/render/particles.ts`](src/render/particles.ts) 新增 `paper_leaf`（带深边折角与翻转感的飘飞书页纸片）与 `petal`（绿叶及粉/奶油碎盆花瓣）两类飘摆像素粒子。
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 完成全部三套主题动态环境细节（均兼容 `reduceFlash` 减少闪烁模式）：
+    - **午后客厅**：`drawLivingCurtains` 分 9 段 4px 条带正弦微风起伏摆动，配米白束腰绑带与暖阳反光褶皱；
+    - **暮光阳台**：升级为 4 只三拍展翅像素海鸥掠影（深暮紫剪影 + `#F7B88A` 落日暖橙逆光翼尖），两侧赤陶花盆叠绘微风轻晃嫩叶尖；
+    - **深夜书房**：窗台黄铜蜡烛三层跳动烛火与柔和暖金光晕，右上壁灯与烛火旁新增 3 只扑翼盘旋像素飞蛾（仅限上部墙面不遮挡战斗区）；
+    - `drawObstacle` 接入 `bookStack` / `planter` 整数像素左右摇晃偏移（`wobbleTimer` + `toppleDirX`）。
+- **核心玩法、音效与架构亮点**：
+  - 在 [`src/game/types.ts`](src/game/types.ts) 扩展 `ObstacleKind`（`'bookStack' | 'planter'`）、`Obstacle` 可选摇晃/推倒字段、`ParticleKind`（`'paper_leaf' | 'petal'`）与 `AudioEventType`（`'book_topple' | 'planter_break'`）。
+  - 在 [`src/game/arena.ts`](src/game/arena.ts) 新增纯函数 `getSlotObstacleKind`、`createDestructibleObstacle` 与 `syncThemeObstacles`（上排 2 槽保留经典纸箱兼容所有既有测试，下排 2 槽按主题分别为客厅纸箱 / 阳台陶花盆 / 书房小书堆），并在标题切换主题/模式、返回标题、每 5 波切场与补充空槽时全链路实时同步。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 实现专属交互反馈：
+    - **书房小书堆（`28 HP`）**：跑动蹭碰轻晃散落书页（不误毁掩体）；闪避撞击或攻击推倒时触发 `book_topple` 哗啦音效、14 片飞舞书页、`slam_ring` 书浪冲击波，对 `58px` 内敌人造成 `14` 基础伤害与击退并掉落均衡补给；
+    - **阳台陶花盆（`24 HP`）**：闪避撞击裂纹飞瓣（18 伤），击碎时触发 `planter_break` 清脆碎陶音、飞散陶片与 12 片粉/奶油花瓣绿叶，**45% 高概率掉落猫薄荷**；
+    - 纸箱/书堆/花盆统一计入 `stats.totalBoxesBroken`（兼容拆箱成就）并享受「双倍小鱼干」与「罐头幸运星」羁绊加成。
+  - 在 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增芯片风音效 `book_topple`（木闷响 + 三连清脆书页音）与 `planter_break`（高频双瓷裂 + 闷土坠地音）。
+- **实机校验**：通过 Headless Chrome CDP 对 `1280×720` 下三套主题标题页（`v0.19`）与战斗实机逐帧截图目检，客厅微风纱帘、阳台落日海鸥与陶花盆、书房跳动烛火/壁灯飞蛾与精装小书堆全部清晰锐利、零重叠零溢出。
+- **测试覆盖**：新增 [`tests/arena-interactions.test.ts`](tests/arena-interactions.test.ts)（6 项测试，覆盖三主题槽位映射、标题与模式切换实时同步、第 5/10 波切场替换与补槽、书房小书堆闪避推倒书浪伤害与 `book_topple`、跑动轻蹭仅摇晃不毁掩体、阳台花盆碎裂 `planter_break`/花瓣/掉落校验）。全套 20 文件 / 102 项用例与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.19.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.19`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段六第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段六收官项——新增每日随机种子挑战（固定种子/词条偏置/预设场景轮换）与分享战报卡片 PNG 导出功能。
+
 ## 2027-01-01 10:47（北京时间）· v0.18.0 无障碍与操作手感设置（屏震强度 / 减少闪烁 / 高对比预警 / 自定义键位）
 
 - **本次目标**：推进阶段六第二项——打造完整的 **无障碍与操作手感设置系统**，涵盖屏震强度滑块（`0%–100%` + 试震）、减少闪烁模式、高对比度预警描边以及 13 动作槽可自定义键位映射，并全链路实时同步渲染与 HUD 键帽提示。

@@ -2791,14 +2791,18 @@ def build_boss_hound_icon() -> Image.Image:
 
 def build_props_sheet() -> Image.Image:
     """
-    场景道具精灵表 160×48：
+    场景道具精灵表 288×48：
     - (0, 16, 32, 32)：完整纸箱
     - (32, 16, 32, 32)：破损纸箱
     - (64, 0, 40, 48)：猫爬架
     - (104, 28, 20, 20)：毛线球装饰障碍
     - (124, 20, 36, 28)：猫窝
+    - (160, 16, 32, 32)：深夜书房完整小书堆
+    - (192, 16, 32, 32)：深夜书房歪斜破损小书堆
+    - (224, 16, 32, 32)：暮光阳台完整小陶花盆
+    - (256, 16, 32, 32)：暮光阳台裂纹破损小陶花盆
     """
-    sheet = Image.new("RGBA", (160, 48), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (288, 48), (0, 0, 0, 0))
     outline = hex_rgba("#302016")
 
     def draw_box(damaged: bool) -> Image.Image:
@@ -2882,11 +2886,173 @@ def build_props_sheet() -> Image.Image:
     ))
     bed.apply_outline(outline)
 
+    def draw_book_stack(damaged: bool) -> Image.Image:
+        """绘制深夜书房精装小书堆（4 层厚硬皮书 + 金箔书脊 + 亮白书页 + 丝带书签）。"""
+        cv = PixelCanvas(32, 32)
+        paper_hi = hex_rgba("#FAF4E6")
+        paper_md = hex_rgba("#E3D4B7")
+        paper_dk = hex_rgba("#BDA988")
+        gold = hex_rgba("#E8C474")
+        ribbon = hex_rgba("#D94A56")
+
+        def draw_book(x: int, y: int, w: int, h: int, spine: str, spine_hi: str, spine_dk: str, cover: str, flip_pages: bool = False) -> None:
+            # 顶面硬皮封面
+            cv.fill_rect(x, y, w, 3, hex_rgba(cover))
+            cv.fill_rect(x + 1, y, max(1, w - 2), 1, hex_rgba(spine_hi))
+            if flip_pages:
+                # 右/左侧露出分层白书页
+                cv.fill_rect(x + w - 5, y + 3, 5, h, paper_md)
+                cv.fill_rect(x + w - 5, y + 3, 4, 1, paper_hi)
+                cv.fill_rect(x + w - 5, y + 3 + max(1, h - 2), 4, 1, paper_dk)
+                cv.fill_rect(x, y + 3, w - 5, h, hex_rgba(spine))
+                cv.fill_rect(x, y + 3, 2, h, hex_rgba(spine_hi))
+                cv.fill_rect(x + w - 7, y + 3, 2, h, hex_rgba(spine_dk))
+                # 金箔双竖纹装饰
+                cv.fill_rect(x + 4, y + 3, 1, h, gold)
+                cv.fill_rect(x + w - 10, y + 3, 1, h, gold)
+            else:
+                cv.fill_rect(x, y + 3, 5, h, paper_md)
+                cv.fill_rect(x, y + 3, 4, 1, paper_hi)
+                cv.fill_rect(x + 5, y + 3, w - 5, h, hex_rgba(spine))
+                cv.fill_rect(x + 5, y + 3, 2, h, hex_rgba(spine_hi))
+                cv.fill_rect(x + w - 2, y + 3, 2, h, hex_rgba(spine_dk))
+                cv.fill_rect(x + 9, y + 3, 1, h, gold)
+                cv.fill_rect(x + w - 5, y + 3, 1, h, gold)
+
+        # 底层：厚宝蓝大部头（y=22..29）
+        draw_book(4, 22, 24, 5, "#2F4E85", "#4D74B5", "#1F345B", "#3C619E", flip_pages=True)
+        # 第二层：墨绿精装（y=16..22）
+        off2 = 2 if damaged else 0
+        draw_book(5 + off2, 16, 22, 4, "#356B52", "#519172", "#224635", "#438063", flip_pages=False)
+        # 第三层：绯红典籍（y=11..16，破损态大幅右滑并露页）
+        off3 = -3 if damaged else 0
+        draw_book(6 + off3, 11, 20, 3, "#963E4A", "#BF5E6B", "#692831", "#AD4B58", flip_pages=True)
+        # 顶层：暖琥珀小册（y=6..11，破损态倾斜半悬）
+        if damaged:
+            draw_book(10, 5, 16, 3, "#C48A3E", "#E3AD62", "#8E5E24", "#D9A154", flip_pages=False)
+            # 翘起滑落的白书页（斜角折页感）与散落纸角
+            cv.fill_rect(4, 10, 5, 1, paper_hi)
+            cv.fill_rect(3, 9, 3, 1, paper_hi)
+            cv.fill_rect(5, 11, 3, 1, paper_md)
+            cv.fill_rect(25, 24, 4, 1, paper_hi)
+            cv.fill_rect(26, 25, 3, 1, paper_md)
+            # 斜甩出的红丝带书签
+            cv.fill_rect(21, 9, 2, 2, ribbon)
+            cv.fill_rect(22, 11, 2, 2, ribbon)
+            cv.set(23, 13, ribbon)
+        else:
+            draw_book(8, 6, 16, 3, "#C48A3E", "#E3AD62", "#8E5E24", "#D9A154", flip_pages=False)
+            # 垂落的绯红丝带书签
+            cv.fill_rect(18, 9, 2, 5, ribbon)
+            cv.set(18, 14, ribbon)
+            # 顶书封皮精致烫金菱纹
+            cv.fill_rect(14, 7, 4, 1, gold)
+            cv.set(15, 6, gold)
+            cv.set(16, 8, gold)
+
+        cv.apply_outline(hex_rgba("#241712"))
+        return cv.img
+
+    def draw_planter(damaged: bool) -> Image.Image:
+        """绘制暮光阳台暖赤陶花盆（4 层陶土明暗 + 龟背叶簇 + 暖粉/奶油小花）。"""
+        cv = PixelCanvas(32, 32)
+        pot_hi = hex_rgba("#E09475")
+        pot_md = hex_rgba("#BF694E")
+        pot_dk = hex_rgba("#8A4331")
+        pot_sh = hex_rgba("#612C22")
+        soil = hex_rgba("#4A3026")
+        soil_hi = hex_rgba("#6B4736")
+        leaf_dk = hex_rgba("#2D5E3F")
+        leaf_md = hex_rgba("#4A8759")
+        leaf_hi = hex_rgba("#76BA74")
+        leaf_top = hex_rgba("#A6E08D")
+        petal_pk = hex_rgba("#FF99B2")
+        petal_cr = hex_rgba("#FFF0A6")
+        flower_mid = hex_rgba("#FFD166")
+
+        # 盆身梯形（y=17..28）
+        for y in range(17, 29):
+            inset = (y - 17) // 3
+            x0 = 8 + inset
+            w = 16 - inset * 2
+            for x in range(x0, x0 + w):
+                if x < x0 + 3:
+                    col = pot_hi
+                elif x >= x0 + w - 4:
+                    col = pot_dk if x < x0 + w - 2 else pot_sh
+                else:
+                    col = pot_md
+                if y >= 27:
+                    col = pot_sh
+                cv.set(x, y, col)
+        # 翻边盆口
+        cv.fill_rect(6, 14, 20, 4, pot_md)
+        cv.fill_rect(6, 14, 15, 2, pot_hi)
+        cv.fill_rect(22, 14, 4, 4, pot_dk)
+        cv.fill_rect(6, 17, 20, 1, pot_sh)
+        # 盆口泥土
+        cv.fill_rect(8, 13, 16, 2, soil)
+        cv.fill_rect(10, 13, 5, 1, soil_hi)
+
+        def draw_flower(fx: int, fy: int, petal: tuple[int, int, int, int]) -> None:
+            # 十字花瓣小花（3×3 外展 4 瓣 + 暖黄花心，远看比方块更灵动）
+            cv.set(fx, fy - 1, petal)
+            cv.set(fx, fy + 1, petal)
+            cv.set(fx - 1, fy, petal)
+            cv.set(fx + 1, fy, petal)
+            cv.set(fx, fy, flower_mid)
+
+        if damaged:
+            # 盆口右角大缺口与锯齿裂纹
+            cv.fill_rect(20, 13, 6, 5, (0, 0, 0, 0))
+            cv.draw_line(11, 16, 13, 20, hex_rgba("#2E1612"))
+            cv.draw_line(13, 20, 12, 24, hex_rgba("#2E1612"))
+            cv.draw_line(13, 20, 16, 22, hex_rgba("#2E1612"))
+            # 洒落的碎土与赤陶碎片
+            cv.fill_rect(22, 27, 4, 2, soil)
+            cv.set(24, 26, soil_hi)
+            cv.fill_rect(25, 25, 2, 2, pot_md)
+            cv.set(25, 25, pot_hi)
+            cv.fill_ellipse(12, 11, 5.2, 3.6, lambda x, y, nx, ny: (
+                leaf_top if ny < -0.35 else (leaf_hi if ny < 0 else (leaf_md if ny < 0.45 else leaf_dk))
+            ))
+            cv.fill_ellipse(19, 13, 4.0, 2.8, lambda x, y, nx, ny: leaf_hi if ny < 0 else leaf_dk)
+            # 垂落的十字粉花与歪斜奶油花
+            draw_flower(22, 18, petal_pk)
+            draw_flower(11, 9, petal_cr)
+        else:
+            # 饱满蓬松绿叶簇
+            cv.fill_ellipse(11, 10, 5.5, 4.0, lambda x, y, nx, ny: (
+                leaf_hi if ny < -0.1 else (leaf_md if ny < 0.4 else leaf_dk)
+            ))
+            cv.fill_ellipse(21, 10, 5.2, 3.8, lambda x, y, nx, ny: (
+                leaf_hi if ny < -0.1 else (leaf_md if ny < 0.4 else leaf_dk)
+            ))
+            cv.fill_ellipse(16, 8, 6.2, 4.6, lambda x, y, nx, ny: (
+                leaf_top if ny < -0.4 else (leaf_hi if ny < 0 else (leaf_md if ny < 0.45 else leaf_dk))
+            ))
+            # 叶脉微高光
+            cv.set(15, 6, hex_rgba("#D8F8BA"))
+            cv.set(11, 11, leaf_top)
+            # 两朵错落十字小花（粉花 + 奶油花）
+            draw_flower(11, 7, petal_pk)
+            draw_flower(20, 8, petal_cr)
+            # 一枚小花苞点缀顶部
+            cv.set(16, 4, petal_pk)
+            cv.set(16, 5, leaf_hi)
+
+        cv.apply_outline(hex_rgba("#2B1814"))
+        return cv.img
+
     sheet.alpha_composite(draw_box(False), (0, 16))
     sheet.alpha_composite(draw_box(True), (32, 16))
     sheet.alpha_composite(tower.img, (64, 0))
     sheet.alpha_composite(yarn.img, (104, 28))
     sheet.alpha_composite(bed.img, (124, 20))
+    sheet.alpha_composite(draw_book_stack(False), (160, 16))
+    sheet.alpha_composite(draw_book_stack(True), (192, 16))
+    sheet.alpha_composite(draw_planter(False), (224, 16))
+    sheet.alpha_composite(draw_planter(True), (256, 16))
     return sheet
 
 

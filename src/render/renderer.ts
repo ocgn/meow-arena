@@ -296,7 +296,7 @@ export class GameRenderer {
     // 1. 预烘焙多主题竞技场背景
     ctx.drawImage(this.bgs[state.arenaTheme], 0, 0);
 
-    // 1.5 分主题动态环境细节（白云/挂钟、晚霞串灯/飞鸟、星月/流星/暖灯）
+    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾）
     if (state.arenaTheme === 'living') {
       this.drawWindowClouds(state.time);
       this.drawWallClock(state.time);
@@ -422,7 +422,7 @@ export class GameRenderer {
     const drawList: DrawableEntry[] = [];
 
     for (const obs of state.obstacles) {
-      drawList.push({ sortY: obs.y, draw: () => this.drawObstacle(obs) });
+      drawList.push({ sortY: obs.y, draw: () => this.drawObstacle(obs, state.time) });
     }
     drawList.push({
       sortY: state.decorBall.y,
@@ -749,6 +749,57 @@ export class GameRenderer {
     ctx.fillStyle = '#F5EFE2';
     ctx.fillRect(wx + 29, wy, 2, wh);
     ctx.fillRect(wx, wy + 15, ww, 2);
+
+    // 双侧豆沙绿纱帘随午后微风轻摆（顶部锚定在窗帘杆，中下部逐段正弦起伏）
+    this.drawLivingCurtains(wx, wy, time);
+  }
+
+  /** 绘制午后客厅双侧微风轻摆窗帘（整数像素逐段起伏 + 柔和暖阳反光褶皱） */
+  private drawLivingCurtains(wx: number, wy: number, time: number): void {
+    const ctx = this.ctx;
+    const gust = this.accessibility.reduceFlash ? 0.5 : 0.65 + (Math.sin(time * 0.55) * 0.5 + 0.5) * 0.75;
+    const segments = 9;
+    const segH = 4;
+
+    for (let i = 0; i < segments; i++) {
+      const t = i / (segments - 1);
+      // 顶部固定，下部随微风轻微飘向室内右侧
+      const sway = Math.round((Math.sin(time * 1.9 - t * 2.3) * 0.8 + 0.65) * t * 2.4 * gust);
+      const y = wy - 2 + i * segH;
+      const h = i === segments - 1 ? 3 : segH;
+
+      // 左窗帘
+      const lx = wx - 8 + sway;
+      ctx.fillStyle = '#4B6952';
+      ctx.fillRect(lx, y, 1, h);
+      ctx.fillStyle = '#6A8F73';
+      ctx.fillRect(lx + 1, y, 7, h);
+      ctx.fillStyle = '#84AB8B';
+      ctx.fillRect(lx + 3, y, 2, h);
+      ctx.fillStyle = '#A8CBAF';
+      ctx.fillRect(lx + 6, y, 1, h);
+      // 绑带束腰微收提示
+      if (i === 5) {
+        ctx.fillStyle = '#E5D2B2';
+        ctx.fillRect(lx, y + 1, 8, 2);
+      }
+
+      // 右窗帘（错相轻摆更自然）
+      const rSway = Math.round((Math.sin(time * 1.9 - t * 2.3 + 0.6) * 0.8 + 0.5) * t * 2.2 * gust);
+      const rx = wx + 59 + rSway;
+      ctx.fillStyle = '#A8CBAF';
+      ctx.fillRect(rx, y, 1, h);
+      ctx.fillStyle = '#6A8F73';
+      ctx.fillRect(rx + 1, y, 7, h);
+      ctx.fillStyle = '#84AB8B';
+      ctx.fillRect(rx + 3, y, 2, h);
+      ctx.fillStyle = '#4B6952';
+      ctx.fillRect(rx + 7, y, 1, h);
+      if (i === 5) {
+        ctx.fillStyle = '#E5D2B2';
+        ctx.fillRect(rx, y + 1, 8, 2);
+      }
+    }
   }
 
   /** 绘制客厅挂钟动态指针（秒针按秒咔哒跳格） */
@@ -812,23 +863,52 @@ export class GameRenderer {
     ctx.fillRect(c2x, 12, 26, 3);
     ctx.fillRect(c2x + 5, 10, 14, 2);
 
-    // 傍晚双飞鸟剪影
-    for (let i = 0; i < 2; i++) {
-      const bx = 30 + Math.floor(((time * 12 + i * 210) % 520));
-      const by = 14 + i * 6 + Math.round(Math.sin(time * 2 + i) * 1.5);
-      const wing = Math.floor(time * 9 + i * 2) % 2 === 0 ? -1 : 0;
+    // 落日海鸥掠影（3 拍多帧展翅剪影 + 暖橙逆光翼尖，近大远小错速滑翔）
+    const gulls = [
+      { speed: 15, offset: 40, baseY: 16, big: true, flapOffset: 0 },
+      { speed: 12.5, offset: 165, baseY: 23, big: false, flapOffset: 1 },
+      { speed: 17, offset: 295, baseY: 12, big: true, flapOffset: 2 },
+      { speed: 10.5, offset: 410, baseY: 28, big: false, flapOffset: 0 },
+    ];
+    for (let i = 0; i < gulls.length; i++) {
+      const g = gulls[i];
+      const bx = 24 + Math.floor(((time * g.speed + g.offset) % 456));
+      const by = g.baseY + Math.round(Math.sin(time * 2.1 + i * 1.4) * 1.6);
+      const flap = Math.floor(time * 6.5 + g.flapOffset) % 3;
+      const wingDy = flap === 0 ? -2 : flap === 1 ? -1 : 1;
+      const span = g.big ? 3 : 2;
       ctx.fillStyle = '#2A1D33';
-      ctx.fillRect(bx, by, 1, 1);
-      ctx.fillRect(bx - 1, by + wing, 1, 1);
-      ctx.fillRect(bx + 1, by + wing, 1, 1);
+      ctx.fillRect(bx, by, g.big ? 2 : 1, 1);
+      for (let s = 1; s <= span; s++) {
+        const yOff = s === span ? wingDy : Math.round(wingDy * 0.5);
+        ctx.fillRect(bx - s, by + yOff, 1, 1);
+        ctx.fillRect(bx + (g.big ? 1 : 0) + s, by + yOff, 1, 1);
+      }
+      // 落日暖金逆光翼尖
+      ctx.fillStyle = '#F7B88A';
+      ctx.fillRect(bx - span, by + wingDy - 1, 1, 1);
+      ctx.fillRect(bx + (g.big ? 1 : 0) + span, by + wingDy - 1, 1, 1);
     }
     ctx.restore();
 
-    // 阳台顶部暖黄串灯灯泡（柔和错相呼吸）
+    // 阳台两侧盆栽随晚风轻晃的嫩叶尖
+    for (const potX of [36, 426]) {
+      const sway = Math.round(Math.sin(time * 2.2 + potX * 0.1) * 1.2);
+      ctx.fillStyle = '#5D9B66';
+      ctx.fillRect(potX + 5 + sway, 32, 6, 3);
+      ctx.fillStyle = '#8CC47E';
+      ctx.fillRect(potX + 6 + sway, 32, 3, 1);
+      ctx.fillStyle = '#A6E08D';
+      ctx.fillRect(potX + 12 + sway, 38, 2, 2);
+    }
+
+    // 阳台顶部暖黄串灯灯泡（柔和错相呼吸；减少闪烁模式保持恒暖亮度）
     for (let x = 44; x <= CANVAS_WIDTH - 44; x += 26) {
       const t = ((x - 28) % 106) / 106;
       const by = Math.round(9 + Math.sin(t * Math.PI) * 10) + 1;
-      const glow = 0.55 + (Math.sin(time * 2.8 + x * 0.13) * 0.5 + 0.5) * 0.4;
+      const glow = this.accessibility.reduceFlash
+        ? 0.78
+        : 0.55 + (Math.sin(time * 2.8 + x * 0.13) * 0.5 + 0.5) * 0.4;
       ctx.fillStyle = `rgba(255, 198, 104, ${(glow * 0.28).toFixed(2)})`;
       ctx.fillRect(x - 3, by - 2, 7, 7);
       ctx.fillStyle = '#4A3628';
@@ -918,14 +998,50 @@ export class GameRenderer {
     ctx.fillRect(wx + 43, wy, 2, wh);
     ctx.fillRect(wx, wy + 15, ww, 2);
 
+    // 窗台黄铜蜡烛跳动烛火（减少闪烁模式下保持稳暖微光）
+    const candleX = wx + 25;
+    const candleY = wy + 20;
+    const candlePulse = this.accessibility.reduceFlash ? 0.85 : 0.78 + Math.sin(time * 9.5) * 0.18;
+    const flameShift = this.accessibility.reduceFlash ? 0 : Math.round(Math.sin(time * 11) * 0.7);
+    ctx.fillStyle = `rgba(255, 194, 96, ${(0.24 * candlePulse).toFixed(2)})`;
+    ctx.fillRect(candleX - 9, candleY - 6, 19, 15);
+    ctx.fillStyle = `rgba(255, 224, 138, ${(0.34 * candlePulse).toFixed(2)})`;
+    ctx.fillRect(candleX - 4, candleY - 2, 9, 7);
+    ctx.fillStyle = '#FF9B3D';
+    ctx.fillRect(candleX - 1, candleY - 1, 3, 3);
+    ctx.fillStyle = '#FFE87A';
+    ctx.fillRect(candleX + flameShift, candleY - 2, 2, 3);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(candleX, candleY, 1, 1);
+
     // 右侧复古黄铜壁灯温暖呼吸光晕
-    const pulse = 0.8 + Math.sin(time * 2.1) * 0.16;
+    const pulse = this.accessibility.reduceFlash ? 0.88 : 0.8 + Math.sin(time * 2.1) * 0.16;
     ctx.fillStyle = `rgba(255, 214, 128, ${(0.22 * pulse).toFixed(2)})`;
     ctx.fillRect(438, 16, 18, 16);
     ctx.fillStyle = `rgba(255, 232, 166, ${(0.42 * pulse).toFixed(2)})`;
     ctx.fillRect(442, 20, 10, 8);
     ctx.fillStyle = '#FFF6CF';
     ctx.fillRect(445, 23, 4, 2);
+
+    // 暖光飞蛾（绕壁灯与窗台烛火轻盈盘旋扑翼，仅限上部墙面不遮挡战斗区）
+    const moths = [
+      { cx: 445, cy: 26, rx: 10, ry: 7, speed: 2.3, phase: 0 },
+      { cx: 442, cy: 22, rx: 7, ry: 5, speed: -2.8, phase: 2.1 },
+      { cx: candleX, cy: candleY - 1, rx: 8, ry: 5, speed: 2.0, phase: 1.2 },
+    ];
+    for (const m of moths) {
+      const mx = Math.round(m.cx + Math.cos(time * m.speed + m.phase) * m.rx);
+      const my = Math.round(m.cy + Math.sin(time * m.speed * 1.45 + m.phase) * m.ry);
+      const flapUp = this.accessibility.reduceFlash ? false : Math.floor(time * 16 + m.phase * 3) % 2 === 0;
+      ctx.fillStyle = '#EDE2C6';
+      ctx.fillRect(mx - 2, my + (flapUp ? -1 : 0), 2, 1);
+      ctx.fillRect(mx + 1, my + (flapUp ? -1 : 0), 2, 1);
+      ctx.fillStyle = '#8F7A5E';
+      ctx.fillRect(mx, my, 1, 2);
+      ctx.fillStyle = '#FFFDF0';
+      ctx.fillRect(mx - 1, my + (flapUp ? -1 : 0), 1, 1);
+      ctx.fillRect(mx + 1, my + (flapUp ? -1 : 0), 1, 1);
+    }
   }
 
   /** 绘制深夜书房月光银尘与壁灯暖微粒 */
@@ -1143,14 +1259,31 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** 绘制障碍物（可破坏纸箱与猫爬架） */
-  private drawObstacle(obs: Obstacle): void {
+  /** 绘制障碍物（可破坏纸箱、书房可推倒小书堆、阳台可碎陶花盆与猫爬架） */
+  private drawObstacle(obs: Obstacle, time: number): void {
     const ctx = this.ctx;
-    if (obs.kind === 'box') {
+    if (obs.kind === 'box' || obs.kind === 'bookStack' || obs.kind === 'planter') {
       const damaged = obs.hp <= obs.maxHp * 0.55;
-      const r = damaged ? PROP_RECTS.boxDamaged : PROP_RECTS.boxIntact;
+      const r =
+        obs.kind === 'bookStack'
+          ? damaged
+            ? PROP_RECTS.bookStackDamaged
+            : PROP_RECTS.bookStackIntact
+          : obs.kind === 'planter'
+            ? damaged
+              ? PROP_RECTS.planterDamaged
+              : PROP_RECTS.planterIntact
+            : damaged
+              ? PROP_RECTS.boxDamaged
+              : PROP_RECTS.boxIntact;
+      // 推撞摇晃偏移（整数像素对齐保持清晰）
+      let wobbleX = 0;
+      if (obs.wobbleTimer && obs.wobbleTimer > 0) {
+        const amp = Math.min(2, Math.ceil((obs.wobbleTimer / 0.3) * 2.2));
+        wobbleX = Math.round(Math.sin(time * 42) * amp) * (obs.toppleDirX ?? 1);
+      }
       this.drawShadow(obs.x, obs.y + 6, 15, 5);
-      const dx = Math.round(obs.x - r.w / 2);
+      const dx = Math.round(obs.x - r.w / 2) + wobbleX;
       const dy = Math.round(obs.y - r.h + 9);
       if (obs.flashTimer > 0) {
         this.drawFlashedFrame(this.assets.propsSheet, r.x, r.y, r.w, r.h, dx, dy, false);
