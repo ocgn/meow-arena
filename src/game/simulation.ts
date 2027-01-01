@@ -87,17 +87,25 @@ import {
 import {
   ACHIEVEMENT_DEFS,
   CAN_REWARDS,
+  ACCESSORY_DEFS,
+  ACCESSORY_ORDER,
   CHUYI_SKIN_ORDER,
   CHUYI_SKINS,
+  computeTotalWins,
+  createEmptyEquippedAccessories,
   createEmptyMetaProgress,
   evaluateAchievements,
+  getUnlockedTitles,
   HARU_SKIN_ORDER,
   HARU_SKINS,
+  isTitleUnlocked,
   NEST_DECOR_ORDER,
   NEST_DECORS,
   normalizeMetaProgress,
   recordEnemyDefeat,
   recordVisitedTheme,
+  TITLE_ORDER,
+  type TitleProgressSnapshot,
 } from './meta';
 import {
   circlesOverlap,
@@ -129,6 +137,7 @@ import {
   normalizeModeRecords,
 } from './modes';
 import {
+  type AccessoryId,
   ARENA_BOUNDS,
   type ArenaThemeId,
   type AudioEventType,
@@ -154,6 +163,7 @@ import {
   type Obstacle,
   type PickupKind,
   type PlayerState,
+  type TitleId,
   type TrainingDrillId,
   type TrainingDummy,
   type UpgradeId,
@@ -426,6 +436,7 @@ export function createGameState(
     newBossUnlocks: [],
     meta: normalizedMeta,
     newAchievements: [],
+    newTitles: [],
     runCansEarned: 0,
     runStats: createEmptyRunStats('haru'),
     modeRecords: normalizedModes,
@@ -575,6 +586,74 @@ export function equipNestDecor(state: GameState, nestId: NestDecorId): boolean {
   return true;
 }
 
+/** 构造当前存档的胜场称号判定快照 */
+export function buildTitleSnapshot(state: GameState): TitleProgressSnapshot {
+  return {
+    bestWave: Math.max(state.highScore.bestWave, state.wave),
+    sprint10Clears: state.modeRecords.sprint10Clears,
+    bossRushClears: state.modeRecords.bossRushClears,
+    dailyClears: state.dailyRecord.totalDailyClears,
+    dailyBestStreak: state.dailyRecord.bestStreak,
+  };
+}
+
+/** 获取当前累计挑战模式总胜场（极速十波 + Boss 连战 + 每日挑战） */
+export function getTotalWins(state: GameState): number {
+  return computeTotalWins(buildTitleSnapshot(state));
+}
+
+/** 兑换解锁像素外观配饰（可选同时给指定猫咪戴上） */
+export function purchaseAccessory(state: GameState, accessoryId: AccessoryId, equipCat?: CatId): boolean {
+  if (!ACCESSORY_ORDER.includes(accessoryId)) return false;
+  if (state.meta.unlockedAccessories.includes(accessoryId)) return false;
+  const def = ACCESSORY_DEFS[accessoryId];
+  if (state.meta.cans < def.cost) return false;
+  state.meta.cans -= def.cost;
+  state.meta.unlockedAccessories.push(accessoryId);
+  if (equipCat) {
+    const target =
+      equipCat === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+    target[def.slot] = accessoryId;
+  }
+  emitAudio(state, 'shop_buy', 1);
+  return true;
+}
+
+/** 叠戴或摘下指定猫咪某一款已解锁像素配饰（同槽位自动替换，其他槽位保持不变） */
+export function toggleCatAccessory(state: GameState, catId: CatId, accessoryId: AccessoryId): boolean {
+  if (!ACCESSORY_ORDER.includes(accessoryId)) return false;
+  if (!state.meta.unlockedAccessories.includes(accessoryId)) return false;
+  const def = ACCESSORY_DEFS[accessoryId];
+  const target =
+    catId === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+  target[def.slot] = target[def.slot] === accessoryId ? null : accessoryId;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
+/** 一键清空指定猫咪身上的三槽外观配饰 */
+export function clearCatAccessories(state: GameState, catId: CatId): boolean {
+  const cur =
+    catId === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+  if (!cur.head && !cur.neck && !cur.face) return false;
+  if (catId === 'haru') {
+    state.meta.equippedHaruAccessories = createEmptyEquippedAccessories();
+  } else {
+    state.meta.equippedChuyiAccessories = createEmptyEquippedAccessories();
+  }
+  emitAudio(state, 'skin_equip', 0.85);
+  return true;
+}
+
+/** 佩戴已解锁的胜场称号 */
+export function equipTitle(state: GameState, titleId: TitleId): boolean {
+  if (!TITLE_ORDER.includes(titleId)) return false;
+  if (!isTitleUnlocked(state.meta, titleId, buildTitleSnapshot(state))) return false;
+  state.meta.equippedTitle = titleId;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
 /** 导出给测试或外部检查空档案的便捷重导出 */
 export { createEmptyMetaProgress };
 
@@ -709,8 +788,9 @@ function updateChallengeRecordOnEnd(state: GameState, cleared: boolean): void {
   }
 }
 
-/** 在对局结束（胜利或战败）时统一统计模式成就、解锁奖赏并收录最近 5 局战报 */
-function finalizeRunEnd(state: GameState, cleared: boolean): void {
+/** 在对局结束（胜利或战败）时统一统计模式成就、称号解锁奖赏并收录最近 5 局战报 */
+function finalizeRunEnd(state: GameState, cleared: boolean, titlesBefore?: TitleId[]): void {
+  const beforeSet = new Set<TitleId>(titlesBefore ?? getUnlockedTitles(state.meta, buildTitleSnapshot(state)));
   const preReport = buildBattleReport(state);
   // 双猫平分秋色：总输出 ≥ 300 且两只猫输出占比均处于 40%–60%
   if (preReport.totalDamage >= 300 && preReport.haruSharePct >= 40 && preReport.haruSharePct <= 60) {
@@ -721,6 +801,12 @@ function finalizeRunEnd(state: GameState, cleared: boolean): void {
     state.meta.stats.totalFlawlessClears += 1;
   }
   checkAndUnlockAchievements(state, false);
+  const afterTitles = getUnlockedTitles(state.meta, buildTitleSnapshot(state));
+  for (const tid of afterTitles) {
+    if (!beforeSet.has(tid) && !state.newTitles.includes(tid)) {
+      state.newTitles.push(tid);
+    }
+  }
 
   const finalReport = buildBattleReport(state);
   const maxExistingId = state.battleHistory.reduce((acc, item) => Math.max(acc, item.id), 0);
@@ -730,6 +816,7 @@ function finalizeRunEnd(state: GameState, cleared: boolean): void {
 
 /** 挑战模式（极速十波 / Boss 连战）通关凯旋结算 */
 function finishRunVictory(state: GameState): void {
+  const titlesBefore = getUnlockedTitles(state.meta, buildTitleSnapshot(state));
   state.phase = 'gameover';
   state.victory = true;
   state.pendingUpgradePicks = 0;
@@ -785,7 +872,7 @@ function finishRunVictory(state: GameState): void {
     life: 1.1,
     maxLife: 1.1,
   });
-  finalizeRunEnd(state, true);
+  finalizeRunEnd(state, true, titlesBefore);
 }
 
 /** 选择初始开局场景主题（标题界面实时预览背景与下排互动道具） */
@@ -919,6 +1006,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.newBestScore = false;
   state.newBossUnlocks = [];
   state.newAchievements = [];
+  state.newTitles = [];
   state.runCansEarned = 0;
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
@@ -1015,6 +1103,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.newModeRecord = false;
   state.newBossUnlocks = [];
   state.newAchievements = [];
+  state.newTitles = [];
   state.runCansEarned = 0;
   state.runStats = createEmptyRunStats(chosen);
   state.time = 0;

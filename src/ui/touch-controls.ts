@@ -32,7 +32,11 @@ export interface TouchInputSnapshot {
 export interface TouchControlsCallbacks {
   onUnlockAudio: () => void;
   onPause: () => void;
-  getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
+  getPortraitPreviewUrl: (
+    catId: CatId,
+    skinId: string,
+    accessories?: import('../game/types').EquippedAccessories | null,
+  ) => string;
 }
 
 type HoldOrTapAction = 'attack' | 'charge' | 'dodge' | 'ult' | 'swap' | 'duo' | 'pause';
@@ -397,10 +401,12 @@ export class TouchControls {
       : 0;
     const counterReady = p.counterChargeTimer > 0;
 
-    const portKey = `${partnerCat}:${partnerSkin}`;
+    const partnerAcc =
+      partnerCat === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+    const portKey = `${partnerCat}:${partnerSkin}:${partnerAcc.head ?? '-'}:${partnerAcc.neck ?? '-'}:${partnerAcc.face ?? '-'}`;
     if (portKey !== this.lastSwapPortKey) {
       this.lastSwapPortKey = portKey;
-      this.swapPortraitEl.src = this.callbacks.getPortraitPreviewUrl(partnerCat, partnerSkin);
+      this.swapPortraitEl.src = this.callbacks.getPortraitPreviewUrl(partnerCat, partnerSkin, partnerAcc);
     }
 
     const sig = [

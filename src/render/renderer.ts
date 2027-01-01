@@ -32,6 +32,7 @@ import {
   type CatAnimState,
   type CatId,
   type Enemy,
+  type EquippedAccessories,
   type GameState,
   type Obstacle,
   type Pickup,
@@ -46,6 +47,7 @@ import {
 } from '../game/settings';
 import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { buildArenaBackground } from './arena-cache';
+import { getSpriteAccessoryPlacements } from './accessory-anchors';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import { drawEnemyOrb, drawParticle, drawProjectile } from './particles';
 import { renderShareCardCanvas } from './share-card';
@@ -243,6 +245,8 @@ export class GameRenderer {
   private accessibility: AccessibilitySettings = createDefaultAccessibilitySettings();
   private activeHaruSkin = 'classic';
   private activeChuyiSkin = 'classic';
+  private activeHaruAccessories: EquippedAccessories | null = null;
+  private activeChuyiAccessories: EquippedAccessories | null = null;
 
   constructor(canvas: HTMLCanvasElement, assets: SpriteAssets) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -362,10 +366,20 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** 获取指定猫咪当前皮肤的 64×64 像素头像 URL（供选角与小窝预览） */
-  public getPortraitUrlForSkin(catId: CatId, skinId: string): string {
+  /** 获取指定猫咪当前皮肤与可选三槽配饰的 64×64 像素头像 URL（供选角与小窝预览） */
+  public getPortraitUrlForSkin(
+    catId: CatId,
+    skinId: string,
+    accessories?: EquippedAccessories | null,
+  ): string {
     const baseImg = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
-    return this.skinCache.getPortraitUrl(catId, skinId, baseImg);
+    return this.skinCache.getComposedPortraitUrl(
+      catId,
+      skinId,
+      baseImg,
+      this.assets.accessoriesPortraitSheet,
+      accessories,
+    );
   }
 
   /** 生成 960×540 精细像素风分享战报卡片 Canvas（复用背景与换肤缓存） */
@@ -374,7 +388,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.26',
+      versionLabel: 'v0.27',
     });
   }
 
@@ -384,6 +398,8 @@ export class GameRenderer {
     ctx.imageSmoothingEnabled = false;
     this.activeHaruSkin = state.meta.equippedHaruSkin;
     this.activeChuyiSkin = state.meta.equippedChuyiSkin;
+    this.activeHaruAccessories = state.meta.equippedHaruAccessories;
+    this.activeChuyiAccessories = state.meta.equippedChuyiAccessories;
 
     // 屏幕震动偏移（严格遵循无障碍屏震强度倍率）
     const shake = computeShakeOffset(
@@ -1679,12 +1695,15 @@ export class GameRenderer {
 
     const baseSheet = catId === 'haru' ? this.assets.haruSheet : this.assets.chuyiSheet;
     const skinId = catId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin;
+    const equippedAcc = catId === 'haru' ? this.activeHaruAccessories : this.activeChuyiAccessories;
     const sheet = this.skinCache.getSheet(catId, skinId, baseSheet);
     const { row, col } = getCatFrame(anim, animTime, comboStep);
     const sx = col * 48;
     const sy = row * 48;
     const dx = Math.round(x - 24);
     const dy = Math.round(y - 40 - jumpOffset);
+    const placements =
+      !flash && !tintColor ? getSpriteAccessoryPlacements(catId, row, col, equippedAcc) : [];
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -1694,8 +1713,24 @@ export class GameRenderer {
       ctx.translate(dx + 48, dy);
       ctx.scale(-1, 1);
       ctx.drawImage(sheet, sx, sy, 48, 48, 0, 0, 48, 48);
+      for (const acc of placements) {
+        ctx.drawImage(this.assets.accessoriesSheet, acc.iconIndex * 16, 0, 16, 16, acc.dx, acc.dy, 16, 16);
+      }
     } else {
       ctx.drawImage(sheet, sx, sy, 48, 48, dx, dy, 48, 48);
+      for (const acc of placements) {
+        ctx.drawImage(
+          this.assets.accessoriesSheet,
+          acc.iconIndex * 16,
+          0,
+          16,
+          16,
+          dx + acc.dx,
+          dy + acc.dy,
+          16,
+          16,
+        );
+      }
     }
     ctx.restore();
   }
@@ -2673,10 +2708,12 @@ export class GameRenderer {
 
       const portX = alignRight ? x + 101 : x + 3;
       const basePort = catId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
-      const port = this.skinCache.getPortraitCanvas(
+      const port = this.skinCache.getComposedPortraitCanvas(
         catId,
         catId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
         basePort,
+        this.assets.accessoriesPortraitSheet,
+        catId === 'haru' ? this.activeHaruAccessories : this.activeChuyiAccessories,
       );
       ctx.save();
       if (vital.fainted) ctx.globalAlpha = 0.42;
@@ -2935,10 +2972,12 @@ export class GameRenderer {
     ctx.strokeRect(8.5, 6.5, 133, 37);
 
     const basePortrait = p.activeCat === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
-    const portrait = this.skinCache.getPortraitCanvas(
+    const portrait = this.skinCache.getComposedPortraitCanvas(
       p.activeCat,
       p.activeCat === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
       basePortrait,
+      this.assets.accessoriesPortraitSheet,
+      p.activeCat === 'haru' ? this.activeHaruAccessories : this.activeChuyiAccessories,
     );
     ctx.drawImage(portrait, 0, 0, 64, 64, 11, 9, 32, 32);
 
@@ -3043,10 +3082,12 @@ export class GameRenderer {
           : '#7A6E66';
     ctx.strokeRect(146.5, 6.5, 29, 37);
     const basePartnerPort = partnerId === 'haru' ? this.assets.haruPortrait : this.assets.chuyiPortrait;
-    const partnerPort = this.skinCache.getPortraitCanvas(
+    const partnerPort = this.skinCache.getComposedPortraitCanvas(
       partnerId,
       partnerId === 'haru' ? this.activeHaruSkin : this.activeChuyiSkin,
       basePartnerPort,
+      this.assets.accessoriesPortraitSheet,
+      partnerId === 'haru' ? this.activeHaruAccessories : this.activeChuyiAccessories,
     );
     ctx.save();
     if (partnerVital.fainted || (!aiOn && p.swapCooldown > 0)) ctx.globalAlpha = 0.45;

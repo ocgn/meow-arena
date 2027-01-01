@@ -7,16 +7,20 @@
 import { ARENA_THEME_ORDER } from './arena';
 import { BOSS_CODEX_ORDER, createEmptyBossCodex } from './codex';
 import type {
+  AccessoryId,
+  AccessorySlot,
   AchievementId,
   ArenaThemeId,
   BossCodexData,
   CatId,
   ChuyiSkinId,
   EnemyKind,
+  EquippedAccessories,
   HaruSkinId,
   HighScoreData,
   MetaProgressData,
   NestDecorId,
+  TitleId,
 } from './types';
 
 /** 局外档案持久化键名 */
@@ -509,6 +513,265 @@ export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
   },
 };
 
+/** 配饰槽位顺序与显示名称 */
+export const ACCESSORY_SLOT_ORDER: readonly AccessorySlot[] = ['head', 'neck', 'face'] as const;
+
+export const ACCESSORY_SLOT_LABELS: Record<AccessorySlot, string> = {
+  head: '头饰',
+  neck: '颈饰',
+  face: '眼颊',
+};
+
+/** 双猫可叠戴像素配饰静态定义（iconIndex 对应 accessories_sheet.png / accessories_portrait_sheet.png） */
+export interface AccessoryDef {
+  id: AccessoryId;
+  slot: AccessorySlot;
+  name: string;
+  desc: string;
+  cost: number;
+  iconIndex: number;
+  accentColor: string;
+  starter?: boolean;
+}
+
+export const ACCESSORY_ORDER: readonly AccessoryId[] = [
+  'red_bow',
+  'mini_crown',
+  'bell_collar',
+  'star_scarf',
+  'round_glasses',
+  'blush_flower',
+] as const;
+
+export const ACCESSORY_DEFS: Record<AccessoryId, AccessoryDef> = {
+  red_bow: {
+    id: 'red_bow',
+    slot: 'head',
+    name: '绯红蝴蝶结',
+    desc: '初始赠礼 · 丝绒双翼蝴蝶结配金芯',
+    cost: 0,
+    iconIndex: 0,
+    accentColor: '#FF7886',
+    starter: true,
+  },
+  mini_crown: {
+    id: 'mini_crown',
+    slot: 'head',
+    name: '迷你金皇冠',
+    desc: '鎏金三尖王冠镶红蓝双色宝石',
+    cost: 45,
+    iconIndex: 1,
+    accentColor: '#FFE58F',
+  },
+  bell_collar: {
+    id: 'bell_collar',
+    slot: 'neck',
+    name: '金铃铛领巾',
+    desc: '珊瑚红三角领巾配亮金圆铃铛',
+    cost: 22,
+    iconIndex: 2,
+    accentColor: '#FF9E8A',
+  },
+  star_scarf: {
+    id: 'star_scarf',
+    slot: 'neck',
+    name: '星月小围巾',
+    desc: '靛蓝针织围脖配弯月与奶油流苏',
+    cost: 32,
+    iconIndex: 3,
+    accentColor: '#8FB8FF',
+  },
+  round_glasses: {
+    id: 'round_glasses',
+    slot: 'face',
+    name: '学霸圆框镜',
+    desc: '复古黄铜圆框配淡青透亮镜片',
+    cost: 28,
+    iconIndex: 4,
+    accentColor: '#9CEBFF',
+  },
+  blush_flower: {
+    id: 'blush_flower',
+    slot: 'face',
+    name: '樱花腮边贴',
+    desc: '粉白五瓣小樱花配暖金小花蕊',
+    cost: 18,
+    iconIndex: 5,
+    accentColor: '#FFB8D2',
+  },
+};
+
+/** 胜场称号进度判定快照 */
+export interface TitleProgressSnapshot {
+  bestWave: number;
+  sprint10Clears: number;
+  bossRushClears: number;
+  dailyClears: number;
+  dailyBestStreak: number;
+}
+
+/** 胜场称号静态定义 */
+export interface TitleDef {
+  id: TitleId;
+  name: string;
+  desc: string;
+  unlockText: string;
+  accentColor: string;
+  rarity: 'common' | 'rare' | 'gold';
+}
+
+export const TITLE_ORDER: readonly TitleId[] = [
+  'newcomer',
+  'living_guard',
+  'sprint_runner',
+  'triple_crown',
+  'daily_keeper',
+  'duo_maestro',
+  'flawless_legend',
+  'meow_emperor',
+] as const;
+
+export const TITLE_DEFS: Record<TitleId, TitleDef> = {
+  newcomer: {
+    id: 'newcomer',
+    name: '见习铲屎官',
+    desc: '初入喵星竞技场的新手领队',
+    unlockText: '默认解锁',
+    accentColor: '#DCE2EA',
+    rarity: 'common',
+  },
+  living_guard: {
+    id: 'living_guard',
+    name: '客厅守护者',
+    desc: '守护阳光客厅与扫地机展开正面对决',
+    unlockText: '胜场 ≥ 1 或抵达第 5 波',
+    accentColor: '#A8F088',
+    rarity: 'common',
+  },
+  sprint_runner: {
+    id: 'sprint_runner',
+    name: '极速十波王',
+    desc: '势如破竹闯过极速十波竞速试炼',
+    unlockText: '通关「极速十波」≥ 1 次',
+    accentColor: '#6CEEFF',
+    rarity: 'rare',
+  },
+  triple_crown: {
+    id: 'triple_crown',
+    name: '三冠制霸者',
+    desc: '连破 MK-V / G-IX / K-9 三位强敌',
+    unlockText: '通关「Boss 连战」≥ 1 次',
+    accentColor: '#FF9A76',
+    rarity: 'gold',
+  },
+  daily_keeper: {
+    id: 'daily_keeper',
+    name: '破晓守望猫',
+    desc: '在每日固定种子挑战中凯旋归来',
+    unlockText: '通关「每日挑战」≥ 1 次或连签 ≥ 3 天',
+    accentColor: '#FFD27A',
+    rarity: 'rare',
+  },
+  duo_maestro: {
+    id: 'duo_maestro',
+    name: '双猫合鸣大师',
+    desc: '银霜与金鬃心意相通、默契齐鸣',
+    unlockText: '达成「双猫平分秋色」或释放 ≥ 3 次合体技',
+    accentColor: '#F7C4D0',
+    rarity: 'rare',
+  },
+  flawless_legend: {
+    id: 'flawless_legend',
+    name: '无伤传说',
+    desc: '以零承伤的华丽身法斩获挑战胜利',
+    unlockText: '挑战模式无伤通关 ≥ 1 次',
+    accentColor: '#98F2DB',
+    rarity: 'gold',
+  },
+  meow_emperor: {
+    id: 'meow_emperor',
+    name: '喵星至高皇',
+    desc: '历战五冠或收齐全敌图鉴的至高荣耀',
+    unlockText: '累计胜场 ≥ 5 或全 8 种敌人图鉴集齐',
+    accentColor: '#FFE066',
+    rarity: 'gold',
+  },
+};
+
+/** 创建空的双猫三槽配饰对象 */
+export function createEmptyEquippedAccessories(): EquippedAccessories {
+  return { head: null, neck: null, face: null };
+}
+
+/** 规范化单只猫咪的三槽配饰（剔除未解锁或错槽位的脏数据） */
+export function normalizeEquippedAccessories(
+  raw: Partial<EquippedAccessories> | null | undefined,
+  unlocked?: readonly AccessoryId[],
+): EquippedAccessories {
+  const out = createEmptyEquippedAccessories();
+  if (!raw || typeof raw !== 'object') return out;
+  const allowSet = unlocked ? new Set<AccessoryId>(unlocked) : null;
+  for (const slot of ACCESSORY_SLOT_ORDER) {
+    const val = raw[slot];
+    if (typeof val !== 'string' || !ACCESSORY_ORDER.includes(val as AccessoryId)) continue;
+    const id = val as AccessoryId;
+    if (ACCESSORY_DEFS[id].slot !== slot) continue;
+    if (allowSet && !allowSet.has(id)) continue;
+    out[slot] = id;
+  }
+  return out;
+}
+
+/** 统计累计挑战模式总胜场（极速十波 + Boss 连战 + 每日挑战） */
+export function computeTotalWins(snapshot: Pick<TitleProgressSnapshot, 'sprint10Clears' | 'bossRushClears' | 'dailyClears'>): number {
+  return Math.max(0, Math.floor(snapshot.sprint10Clears)) +
+    Math.max(0, Math.floor(snapshot.bossRushClears)) +
+    Math.max(0, Math.floor(snapshot.dailyClears));
+}
+
+/** 判断指定胜场称号是否已解锁 */
+export function isTitleUnlocked(
+  meta: MetaProgressData,
+  titleId: TitleId,
+  snapshot: TitleProgressSnapshot,
+): boolean {
+  const totalWins = computeTotalWins(snapshot);
+  const s = meta.stats;
+  switch (titleId) {
+    case 'newcomer':
+      return true;
+    case 'living_guard':
+      return totalWins >= 1 || snapshot.bestWave >= 5;
+    case 'sprint_runner':
+      return snapshot.sprint10Clears >= 1;
+    case 'triple_crown':
+      return snapshot.bossRushClears >= 1;
+    case 'daily_keeper':
+      return snapshot.dailyClears >= 1 || snapshot.dailyBestStreak >= 3;
+    case 'duo_maestro':
+      return s.totalBalancedDuoRuns >= 1 || s.totalDuoUlts >= 3;
+    case 'flawless_legend':
+      return s.totalFlawlessClears >= 1;
+    case 'meow_emperor':
+      return totalWins >= 5 || countDefeatedEnemies(meta) >= ENEMY_CODEX_ORDER.length;
+  }
+}
+
+/** 获取当前已解锁的全部胜场称号列表 */
+export function getUnlockedTitles(meta: MetaProgressData, snapshot: TitleProgressSnapshot): TitleId[] {
+  return TITLE_ORDER.filter((id) => isTitleUnlocked(meta, id, snapshot));
+}
+
+/** 统计已解锁胜场称号数量 */
+export function countUnlockedTitles(meta: MetaProgressData, snapshot: TitleProgressSnapshot): number {
+  return getUnlockedTitles(meta, snapshot).length;
+}
+
+/** 统计指定猫咪当前已叠戴的配饰数量（0..3） */
+export function countEquippedAccessories(acc: EquippedAccessories): number {
+  return ACCESSORY_SLOT_ORDER.reduce((sum, slot) => sum + (acc[slot] ? 1 : 0), 0);
+}
+
 /** 创建空局外档案 */
 export function createEmptyMetaProgress(): MetaProgressData {
   const enemyCodex = {} as MetaProgressData['enemyCodex'];
@@ -544,6 +807,10 @@ export function createEmptyMetaProgress(): MetaProgressData {
     equippedChuyiSkin: 'classic',
     unlockedNests: ['default'],
     equippedNest: 'default',
+    unlockedAccessories: ['red_bow'],
+    equippedHaruAccessories: createEmptyEquippedAccessories(),
+    equippedChuyiAccessories: createEmptyEquippedAccessories(),
+    equippedTitle: 'newcomer',
   };
 }
 
@@ -624,6 +891,23 @@ export function normalizeMetaProgress(
     }
     if (raw.equippedNest && out.unlockedNests.includes(raw.equippedNest)) {
       out.equippedNest = raw.equippedNest;
+    }
+    if (Array.isArray(raw.unlockedAccessories)) {
+      const valid = raw.unlockedAccessories.filter((a): a is AccessoryId =>
+        ACCESSORY_ORDER.includes(a as AccessoryId),
+      );
+      out.unlockedAccessories = [...new Set<AccessoryId>(['red_bow', ...valid])];
+    }
+    out.equippedHaruAccessories = normalizeEquippedAccessories(
+      raw.equippedHaruAccessories,
+      out.unlockedAccessories,
+    );
+    out.equippedChuyiAccessories = normalizeEquippedAccessories(
+      raw.equippedChuyiAccessories,
+      out.unlockedAccessories,
+    );
+    if (raw.equippedTitle && TITLE_ORDER.includes(raw.equippedTitle)) {
+      out.equippedTitle = raw.equippedTitle;
     }
   }
 
@@ -788,5 +1072,9 @@ export function getMetaSignature(meta: MetaProgressData): string {
     meta.equippedChuyiSkin,
     meta.unlockedNests.join('.'),
     meta.equippedNest,
+    meta.unlockedAccessories.join('.'),
+    `${meta.equippedHaruAccessories.head ?? '-'}:${meta.equippedHaruAccessories.neck ?? '-'}:${meta.equippedHaruAccessories.face ?? '-'}`,
+    `${meta.equippedChuyiAccessories.head ?? '-'}:${meta.equippedChuyiAccessories.neck ?? '-'}:${meta.equippedChuyiAccessories.face ?? '-'}`,
+    meta.equippedTitle,
   ].join('|');
 }

@@ -4714,6 +4714,405 @@ def build_training_dummy_sheet() -> Image.Image:
     return sheet
 
 
+# -------------------- 双猫可叠戴像素配饰（精灵表 + 头像叠层） --------------------
+
+def _draw_pixel_flower(cv: PixelCanvas, cx: float, cy: float, r_petal: float, dist: float, core_r: float) -> None:
+    """绘制柔和五瓣樱花像素贴饰（粉白渐变 + 花瓣间浅缺口 + 暖金花蕊）。"""
+    petal_outer = hex_rgba("#DE7394")
+    petal_mid = hex_rgba("#F8B2C8")
+    petal_hi = hex_rgba("#FFEAF1")
+    core_dk = hex_rgba("#C88424")
+    core_hi = hex_rgba("#FFEA7A")
+    for i in range(5):
+        ang = -math.pi / 2 + i * (math.tau / 5)
+        px = cx + math.cos(ang) * dist
+        py = cy + math.sin(ang) * dist
+        cv.fill_ellipse(
+            px,
+            py,
+            r_petal,
+            r_petal * 0.88,
+            lambda x, y, nx, ny: (
+                petal_hi if ny < -0.15 and nx < 0.25 else (petal_outer if ny > 0.35 or abs(nx) > 0.62 else petal_mid)
+            ),
+            rot=ang,
+        )
+    cv.fill_ellipse(
+        cx,
+        cy,
+        core_r,
+        core_r,
+        lambda x, y, nx, ny: core_hi if ny < 0.1 else core_dk,
+    )
+
+
+def build_accessories_sheet() -> Image.Image:
+    """
+    双猫可叠戴像素配饰贴图 96×16（6 枚 16×16）：
+    0 red_bow 绯红蝴蝶结 | 1 mini_crown 迷你金皇冠 | 2 bell_collar 金铃铛领巾
+    3 star_scarf 星月小围巾 | 4 round_glasses 学霸圆框镜 | 5 blush_flower 樱花腮边贴
+    说明：除作为商城图标外，也按 1:1 整数像素精确锚定叠戴在 48×48 战斗精灵上。
+    """
+    sheet = Image.new("RGBA", (96, 16), (0, 0, 0, 0))
+
+    # 0: 绯红蝴蝶结（head）—— 收腰圆润双翼 + 顶部中心V形缺口 + 飘逸双尾
+    cv = PixelCanvas(16, 16)
+    ol_red = hex_rgba("#3B1018")
+    red_dk = hex_rgba("#8F1D2C")
+    red = hex_rgba("#D63547")
+    red_hi = hex_rgba("#FF7886")
+    red_sheen = hex_rgba("#FFC8D0")
+    gold_dk = hex_rgba("#A8711D")
+    gold_hi = hex_rgba("#FFE98F")
+    # 垂尾飘带（左右分开）
+    cv.fill_rect(5, 10, 2, 2, red)
+    cv.set(4, 12, red_dk)
+    cv.set(5, 12, red_dk)
+    cv.fill_rect(9, 10, 2, 2, red)
+    cv.set(10, 12, red_dk)
+    cv.set(11, 12, red_dk)
+    # 左右圆润饱满翼环（明确收腰）
+    for sx in (2, 10):
+        cv.fill_rect(sx, 6, 4, 3, red)
+        cv.fill_rect(sx + 1, 5, 2, 5, red)
+        cv.set(sx + 1, 5, red_hi)
+        cv.set(sx + 2, 5, red_sheen if sx == 2 else red_hi)
+        cv.set(sx, 6, red_hi)
+        cv.set(sx + 1, 9, red_dk)
+        cv.set(sx + 2, 9, red_dk)
+    # 左/右翼连接收窄与折痕
+    cv.fill_rect(6, 7, 1, 2, red_dk)
+    cv.fill_rect(9, 7, 1, 2, red_dk)
+    cv.set(4, 7, red_dk)
+    cv.set(11, 7, red_dk)
+    # 中央丝结与金扣高光
+    cv.fill_rect(7, 6, 2, 3, red)
+    cv.set(7, 6, red_hi)
+    cv.fill_rect(7, 7, 2, 2, gold_hi)
+    cv.set(8, 8, gold_dk)
+    cv.apply_outline(ol_red)
+    sheet.alpha_composite(cv.img, (0, 0))
+
+    # 1: 迷你金皇冠（head）
+    cv = PixelCanvas(16, 16)
+    ol_gold = hex_rgba("#3A220B")
+    g_dk = hex_rgba("#9E6418")
+    g_mid = hex_rgba("#E0A62C")
+    g_hi = hex_rgba("#FFE98A")
+    ruby = hex_rgba("#E03A4E")
+    ruby_hi = hex_rgba("#FF99A6")
+    gem_b = hex_rgba("#4FC8F2")
+    cv.fill_rect(3, 8, 10, 4, g_mid)
+    cv.fill_rect(3, 10, 10, 2, g_dk)
+    cv.fill_poly([(3, 8), (3, 5), (6, 8)], lambda x, y: g_hi if x == 3 else g_mid)
+    cv.fill_poly([(5, 8), (7.5, 4), (10, 8)], lambda x, y: g_hi if x <= 7 and y <= 6 else g_mid)
+    cv.fill_poly([(9, 8), (12, 5), (12, 8)], lambda x, y: g_hi if x == 12 else g_mid)
+    cv.set(3, 4, g_hi)
+    cv.set(7, 3, hex_rgba("#FFFDF0"))
+    cv.set(8, 3, g_hi)
+    cv.set(12, 4, g_hi)
+    cv.set(7, 9, ruby)
+    cv.set(8, 9, ruby_hi)
+    cv.set(4, 9, gem_b)
+    cv.set(11, 9, gem_b)
+    cv.apply_outline(ol_gold)
+    sheet.alpha_composite(cv.img, (16, 0))
+
+    # 2: 金铃铛领巾（neck）
+    cv = PixelCanvas(16, 16)
+    col_dk = hex_rgba("#8E222E")
+    col_mid = hex_rgba("#D63E49")
+    col_hi = hex_rgba("#FF7A80")
+    bell_dk = hex_rgba("#9E6418")
+    bell_mid = hex_rgba("#F2B830")
+    bell_hi = hex_rgba("#FFF4B8")
+    cv.fill_rect(2, 5, 12, 2, col_mid)
+    cv.fill_rect(3, 5, 10, 1, col_hi)
+    cv.fill_rect(2, 6, 12, 1, col_dk)
+    cv.fill_poly([(4, 6), (11, 6), (7.5, 12)], lambda x, y: col_dk if y >= 10 else (col_hi if x <= 6 and y == 7 else col_mid))
+    cv.fill_ellipse(7.5, 8.2, 2.5, 2.4, lambda x, y, nx, ny: bell_hi if nx < -0.15 and ny < 0 else (bell_dk if ny > 0.35 else bell_mid))
+    cv.set(7, 9, ol_gold)
+    cv.set(8, 9, ol_gold)
+    cv.set(6, 7, hex_rgba("#FFFFFF"))
+    cv.apply_outline(ol_red)
+    sheet.alpha_composite(cv.img, (32, 0))
+
+    # 3: 星月小围巾（neck）—— 圆润弧端 + 清楚针织纹理 + C形金弯月与双流苏
+    cv = PixelCanvas(16, 16)
+    ol_sc = hex_rgba("#121B33")
+    sc_dk = hex_rgba("#243663")
+    sc_mid = hex_rgba("#3D60AB")
+    sc_hi = hex_rgba("#769EE6")
+    cream = hex_rgba("#F5E7CA")
+    moon = hex_rgba("#FFE57A")
+    # 主围脖（两端略圆收边）
+    cv.fill_rect(3, 5, 10, 4, sc_mid)
+    cv.fill_rect(2, 6, 12, 2, sc_mid)
+    cv.fill_rect(3, 5, 10, 1, sc_hi)
+    cv.fill_rect(3, 8, 10, 1, sc_dk)
+    # 浅织纹竖线
+    for rx in (4, 8):
+        cv.set(rx, 6, sc_hi)
+        cv.set(rx, 7, sc_dk)
+    # 右侧围巾垂尾 + 弯月 + 奶油流苏
+    cv.fill_rect(9, 8, 4, 4, sc_mid)
+    cv.fill_rect(9, 8, 1, 4, sc_dk)
+    cv.set(11, 9, moon)
+    cv.set(10, 10, moon)
+    cv.set(11, 11, moon)
+    cv.set(5, 6, moon)
+    cv.set(5, 7, moon)
+    cv.set(6, 7, moon)
+    cv.set(9, 12, cream)
+    cv.set(11, 12, cream)
+    cv.set(12, 12, cream)
+    cv.apply_outline(ol_sc)
+    sheet.alpha_composite(cv.img, (48, 0))
+
+    # 4: 学霸圆框镜（face）—— 镜片中心间距严格 6px (x=4, x=10, y=7)，1:1 贴合精灵双眼！
+    cv = PixelCanvas(16, 16)
+    brass_dk = hex_rgba("#5A3B14")
+    brass = hex_rgba("#C28A2E")
+    brass_hi = hex_rgba("#FFE58F")
+    lens = (160, 232, 250, 82)
+    lens_glint = (255, 255, 255, 210)
+    for lx in (2, 8):
+        cv.fill_rect(lx, 5, 5, 5, brass_dk)
+        cv.fill_rect(lx + 1, 5, 3, 1, brass_hi)
+        cv.fill_rect(lx, 6, 1, 3, brass)
+        cv.fill_rect(lx + 4, 6, 1, 3, brass)
+        cv.fill_rect(lx + 1, 9, 3, 1, brass)
+        cv.fill_rect(lx + 1, 6, 3, 3, lens)
+        cv.set(lx + 1, 6, lens_glint)
+        cv.set(lx + 2, 7, (220, 248, 255, 160))
+        cv.set(lx, 5, (0, 0, 0, 0))
+        cv.set(lx + 4, 5, (0, 0, 0, 0))
+        cv.set(lx, 9, (0, 0, 0, 0))
+        cv.set(lx + 4, 9, (0, 0, 0, 0))
+    cv.set(7, 7, brass_hi)
+    cv.set(7, 6, brass_dk)
+    cv.set(1, 6, brass_dk)
+    cv.set(13, 6, brass_dk)
+    sheet.alpha_composite(cv.img, (64, 0))
+
+    # 5: 樱花腮边贴（face）—— 手工五瓣分离轮廓，远观近看都清透可辨
+    cv = PixelCanvas(16, 16)
+    ol_pk = hex_rgba("#522133")
+    pk_hi = hex_rgba("#FFE9F1")
+    pk_mid = hex_rgba("#F8A8C0")
+    pk_dk = hex_rgba("#DE6E92")
+    gold_c = hex_rgba("#FFE57A")
+    gold_d = hex_rgba("#C88424")
+    # 顶花瓣
+    cv.fill_rect(7, 3, 2, 3, pk_hi)
+    cv.set(7, 5, pk_mid)
+    cv.set(8, 5, pk_mid)
+    # 左右上花瓣
+    cv.fill_rect(3, 6, 3, 2, pk_hi)
+    cv.set(4, 7, pk_mid)
+    cv.set(5, 7, pk_dk)
+    cv.fill_rect(10, 6, 3, 2, pk_hi)
+    cv.set(11, 7, pk_mid)
+    cv.set(10, 7, pk_dk)
+    # 左右下花瓣
+    cv.fill_rect(4, 9, 3, 3, pk_mid)
+    cv.set(4, 9, pk_hi)
+    cv.set(6, 11, pk_dk)
+    cv.fill_rect(9, 9, 3, 3, pk_mid)
+    cv.set(11, 9, pk_hi)
+    cv.set(9, 11, pk_dk)
+    # 中心连接与暖金花蕊
+    cv.fill_rect(6, 6, 4, 4, pk_mid)
+    cv.fill_rect(7, 7, 2, 2, gold_c)
+    cv.set(8, 8, gold_d)
+    # 明确雕刻花瓣外缘浅缺口
+    cv.set(6, 5, (0, 0, 0, 0))
+    cv.set(9, 5, (0, 0, 0, 0))
+    cv.set(7, 11, (0, 0, 0, 0))
+    cv.set(8, 11, (0, 0, 0, 0))
+    cv.apply_outline(ol_pk)
+    sheet.alpha_composite(cv.img, (80, 0))
+
+    return sheet
+
+
+def build_accessories_portrait_sheet() -> Image.Image:
+    """
+    双猫 64×64 正脸头像专属配饰叠层表 384×64（6 枚 64×64）：
+    严格对齐 haru_portrait.png 与 chuyi_portrait.png 的双耳、额头、双眼与颈胸坐标。
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+
+    # 0: 绯红蝴蝶结（正脸头顶中央偏额，灵动可爱不遮耳尖）
+    cv = PixelCanvas(64, 64)
+    ol_red = hex_rgba("#381018")
+    red_dk = hex_rgba("#8A1A29")
+    red = hex_rgba("#D63346")
+    red_hi = hex_rgba("#FF7080")
+    red_sheen = hex_rgba("#FFC2CB")
+    gold_dk = hex_rgba("#9E6816")
+    gold_mid = hex_rgba("#EAB230")
+    gold_hi = hex_rgba("#FFF2B2")
+    cv.fill_poly([(29, 20), (24, 27), (27, 27), (31, 21)], lambda x, y: red_dk if y > 24 else red)
+    cv.fill_poly([(35, 20), (40, 27), (37, 27), (33, 21)], lambda x, y: red_dk if y > 24 else red)
+    for side in (-1, 1):
+        cx_l = 32 + side * 8.5
+        cv.fill_ellipse(
+            cx_l,
+            17.5,
+            6.8,
+            4.8,
+            lambda x, y, nx, ny, _s=side: (
+                red_sheen if ny < -0.45 and nx * _s < 0.2 else (
+                    red_hi if ny < -0.1 else (red_dk if ny > 0.4 else red)
+                )
+            ),
+            rot=side * -0.18,
+        )
+        cv.draw_line(32 + side * 3, 18, 32 + side * 9, 17, red_dk)
+        cv.draw_line(32 + side * 4, 19, 32 + side * 8, 20, red_dk)
+    cv.fill_ellipse(32, 18, 3.6, 3.8, lambda x, y, nx, ny: red_hi if ny < -0.2 else (red_dk if ny > 0.4 else red))
+    cv.fill_ellipse(32, 18, 2.0, 2.0, lambda x, y, nx, ny: gold_hi if ny < 0 and nx < 0 else (gold_dk if ny > 0.3 else gold_mid))
+    cv.apply_outline(ol_red)
+    sheet.alpha_composite(cv.img, (0, 0))
+
+    # 1: 迷你金皇冠（稳坐双耳之间额顶）
+    cv = PixelCanvas(64, 64)
+    ol_gold = hex_rgba("#382008")
+    g_dk = hex_rgba("#995D14")
+    g_mid = hex_rgba("#E3A72C")
+    g_hi = hex_rgba("#FFE98A")
+    g_sheen = hex_rgba("#FFFDF0")
+    ruby = hex_rgba("#E0334C")
+    ruby_hi = hex_rgba("#FFA3B0")
+    sapphire = hex_rgba("#4FC8F5")
+    cv.fill_poly(
+        [(21, 18), (20, 9), (26, 13), (32, 6), (38, 13), (44, 9), (43, 18)],
+        lambda x, y: g_dk if y >= 16 else (g_hi if (x < 25 or (29 <= x <= 33 and y < 12) or x > 40) else g_mid),
+    )
+    cv.fill_rect(21, 15, 22, 3, g_mid)
+    cv.fill_rect(22, 15, 20, 1, g_hi)
+    cv.fill_rect(21, 17, 22, 1, g_dk)
+    for px, py in ((20, 8), (32, 5), (44, 8)):
+        cv.fill_ellipse(px, py, 1.3, 1.3, lambda x, y, nx, ny: g_sheen if ny < 0 else g_hi)
+    cv.fill_ellipse(32, 15.5, 2.0, 2.0, lambda x, y, nx, ny: ruby_hi if ny < 0 and nx < 0 else ruby)
+    cv.fill_rect(24, 15, 2, 2, sapphire)
+    cv.fill_rect(38, 15, 2, 2, sapphire)
+    cv.set(24, 15, hex_rgba("#C8F6FF"))
+    cv.set(38, 15, hex_rgba("#C8F6FF"))
+    cv.apply_outline(ol_gold)
+    sheet.alpha_composite(cv.img, (64, 0))
+
+    # 2: 金铃铛领巾（贴合正脸下巴与胸口，圆亮大金铃铛超吸睛）
+    cv = PixelCanvas(64, 64)
+    col_dk = hex_rgba("#8A1E2B")
+    col_mid = hex_rgba("#D63847")
+    col_hi = hex_rgba("#FF7882")
+    bell_dk = hex_rgba("#9E6414")
+    bell_mid = hex_rgba("#F2B830")
+    bell_hi = hex_rgba("#FFF2B0")
+    cv.fill_ellipse(32, 46, 17.5, 5.5, lambda x, y, nx, ny: (
+        None if ny < 0.05 else (col_hi if ny < 0.35 else (col_dk if ny > 0.78 else col_mid))
+    ))
+    cv.fill_poly(
+        [(21, 49), (43, 49), (32, 60)],
+        lambda x, y: col_dk if y >= 57 else (col_hi if x < 30 and y <= 51 else col_mid),
+    )
+    cv.draw_line(24, 51, 32, 58, col_dk)
+    cv.fill_ellipse(
+        32,
+        52,
+        4.2,
+        4.0,
+        lambda x, y, nx, ny: bell_hi if nx < -0.15 and ny < -0.05 else (bell_dk if ny > 0.38 else bell_mid),
+    )
+    cv.draw_line(29, 53, 35, 53, ol_gold)
+    cv.set(32, 54, ol_gold)
+    cv.fill_rect(30, 50, 2, 2, hex_rgba("#FFFFFF"))
+    cv.apply_outline(ol_red)
+    sheet.alpha_composite(cv.img, (128, 0))
+
+    # 3: 星月小围巾（午夜靛蓝针织围脖 + 鎏金弯月 + 奶油流苏）
+    cv = PixelCanvas(64, 64)
+    ol_sc = hex_rgba("#101830")
+    sc_dk = hex_rgba("#22325E")
+    sc_mid = hex_rgba("#3B5BA0")
+    sc_hi = hex_rgba("#729BE0")
+    cream = hex_rgba("#F5E8CE")
+    cream_dk = hex_rgba("#CBB898")
+    moon = hex_rgba("#FFE57A")
+    cv.fill_ellipse(
+        32,
+        50,
+        19.5,
+        6.8,
+        lambda x, y, nx, ny: (
+            None if y < 46 else (
+                sc_hi if ny < -0.05 and (x // 2) % 2 == 0 else (sc_dk if ny > 0.45 or (x // 3) % 2 == 0 else sc_mid)
+            )
+        ),
+    )
+    cv.fill_poly(
+        [(36, 51), (45, 51), (46, 61), (37, 61)],
+        lambda x, y: sc_dk if x <= 38 or y >= 59 else (sc_hi if (x + y) % 5 == 0 else sc_mid),
+    )
+    for px, py in ((41, 53), (40, 54), (40, 55), (41, 56), (42, 56), (42, 53)):
+        cv.set(px, py, moon)
+    cv.set(24, 50, moon)
+    cv.set(23, 51, moon)
+    cv.set(24, 52, moon)
+    cv.set(25, 51, moon)
+    for fx in (38, 40, 42, 44):
+        cv.set(fx, 61, cream)
+        cv.set(fx, 62, cream_dk)
+    cv.apply_outline(ol_sc)
+    sheet.alpha_composite(cv.img, (192, 0))
+
+    # 4: 学霸圆框镜（精确贴合 Haru/Chuyi 64×64 双眼中心 y=32, x=23/41）
+    cv = PixelCanvas(64, 64)
+    br_ol = hex_rgba("#2B1A09")
+    br_dk = hex_rgba("#8A5B1D")
+    br_mid = hex_rgba("#D69E3B")
+    br_hi = hex_rgba("#FFF0A8")
+    lens_tint = (156, 228, 250, 46)
+    lens_sheen = (255, 255, 255, 200)
+    lens_sheen_soft = (220, 248, 255, 110)
+    for cx_e in (23.0, 41.0):
+        cv.fill_ellipse(
+            cx_e,
+            32.0,
+            6.1,
+            5.6,
+            lambda x, y, nx, ny: (
+                lens_sheen if -0.58 < (nx + ny) < -0.28 else (lens_sheen_soft if -0.1 < (nx + ny) < 0.06 else lens_tint)
+            ),
+        )
+        for i in range(48):
+            a = i * math.tau / 48
+            fx = int(round(cx_e + math.cos(a) * 6.8))
+            fy = int(round(32.0 + math.sin(a) * 6.2))
+            ox = int(round(cx_e + math.cos(a) * 7.6))
+            oy = int(round(32.0 + math.sin(a) * 7.0))
+            cv.set(ox, oy, br_ol)
+            cv.set(fx, fy, br_hi if math.sin(a) < -0.35 else (br_dk if math.sin(a) > 0.45 else br_mid))
+    cv.fill_rect(30, 30, 5, 1, br_hi)
+    cv.fill_rect(30, 31, 5, 1, br_dk)
+    cv.draw_line(13, 30, 15, 31, br_dk)
+    cv.draw_line(49, 31, 51, 30, br_dk)
+    sheet.alpha_composite(cv.img, (256, 0))
+
+    # 5: 樱花腮边贴（点缀在左耳根额角外侧，叠戴绯红蝴蝶结时不互相遮挡）
+    cv = PixelCanvas(64, 64)
+    ol_pk = hex_rgba("#522133")
+    cv.fill_ellipse(12.2, 26.8, 2.8, 1.6, lambda x, y, nx, ny: hex_rgba("#8FD488") if ny < 0 else hex_rgba("#468C58"), rot=-0.5)
+    cv.fill_ellipse(19.5, 28.0, 2.5, 1.5, lambda x, y, nx, ny: hex_rgba("#8FD488") if ny < 0 else hex_rgba("#468C58"), rot=0.6)
+    _draw_pixel_flower(cv, 15.8, 24.5, 2.9, 3.8, 1.8)
+    cv.apply_outline(ol_pk)
+    sheet.alpha_composite(cv.img, (320, 0))
+
+    return sheet
+
+
 # -------------------- 生成与预览输出 --------------------
 
 def make_preview(out_path: str, assets_dir: str) -> None:
@@ -4745,8 +5144,10 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     modes = Image.open(os.path.join(assets_dir, "mode_icons_sheet.png"))
     dummy = Image.open(os.path.join(assets_dir, "training_dummy_sheet.png"))
     tactics = Image.open(os.path.join(assets_dir, "companion_tactics_sheet.png"))
+    accessories = Image.open(os.path.join(assets_dir, "accessories_sheet.png"))
+    acc_portraits = Image.open(os.path.join(assets_dir, "accessories_portrait_sheet.png"))
 
-    canvas = Image.new("RGBA", (1920, 2660), hex_rgba("#2B303A"))
+    canvas = Image.new("RGBA", (1920, 2860), hex_rgba("#2B303A"))
     def paste_s(img: Image.Image, x: int, y: int, s: int = scale) -> None:
         up = img.resize((img.width * s, img.height * s), Image.Resampling.NEAREST)
         canvas.alpha_composite(up, (x, y))
@@ -4777,6 +5178,8 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(modes, 380, 2420, 4)
     paste_s(dummy, 720, 2420, 4)
     paste_s(tactics, 1540, 2420, 4)
+    paste_s(accessories, 16, 2600, 4)
+    paste_s(acc_portraits, 440, 2580, 3)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
@@ -4814,6 +5217,8 @@ def main() -> None:
         "mode_icons_sheet.png": build_mode_icons_sheet(),
         "training_dummy_sheet.png": build_training_dummy_sheet(),
         "companion_tactics_sheet.png": build_companion_tactics_sheet(),
+        "accessories_sheet.png": build_accessories_sheet(),
+        "accessories_portrait_sheet.png": build_accessories_portrait_sheet(),
     }
 
     for name, img in assets.items():

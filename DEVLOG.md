@@ -2,6 +2,24 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 19:50（北京时间）· v0.27.0 双猫三槽叠戴像素配饰与胜场称号墙
+
+- **本次目标**：推进阶段八第三项——上线 **双猫像素外观配饰槽（头饰 / 颈饰 / 眼颊三槽可叠戴）** 与 **8 枚胜场称号展示墙**，打通战斗精灵、64×64 头像、街机 HUD、选角界面、历史战报与 `960×540` PNG 分享战报卡全链路外观同步。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增两套精细像素配饰表，经两轮放大拼图与 Haru/Chuyi 全动作实机合成目检精雕（收腰蝴蝶结双翼、雕刻五瓣樱花花瓣缺口、圆润星月围巾弯月与流苏、清透黄铜圆框镜、简化清脆铃铛开口）：
+    - `public/assets/sprites/accessories_sheet.png`（`96×16`，6 枚 `16×16`）：绯红蝴蝶结（初始赠礼）、迷你金皇冠、金铃铛领巾、星月小围巾、学霸圆框镜（镜片中心距严格 `6px`，1:1 对齐 `48×48` 精灵双眼）、樱花腮边贴；
+    - `public/assets/sprites/accessories_portrait_sheet.png`（`384×64`，6 枚 `64×64` 透明叠层）：精准贴合 Haru & Chuyi 正脸双耳、额顶、双眼与颈胸，左耳角樱花避让蝴蝶结翼环。
+  - 新增纯坐标锚点模块 [`src/render/accessory-anchors.ts`](src/render/accessory-anchors.ts)，逐帧镜像 `draw_haru_frame`/`draw_chuyi_frame` 的 `(head_ox, head_oy)` 位移，严格按 `neck → face → head` 渲染层级叠戴并在 **Chuyi 大哈欠狮吼帧（Row 4 col 1..3）自动将颈饰下移 `+4px`** 避开张嘴与白尖牙，残影与闪白帧自动跳过原色配饰。
+- **核心逻辑、档案兼容与 UI 亮点**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/meta.ts`](src/game/meta.ts) 与 [`src/game/modes.ts`](src/game/modes.ts)：新增 `AccessorySlot`/`AccessoryId`/`EquippedAccessories`/`TitleId`、`ACCESSORY_DEFS`（6 款）、`TITLE_DEFS`（8 枚：见习铲屎官 / 客厅守护者 / 极速十波王 / 三冠制霸者 / 破晓守望猫 / 双猫合鸣大师 / 无伤传说 / 喵星至高皇）；旧档归一化自动补齐初始赠礼 `red_bow` 并安全过滤未解锁或错槽脏数据；`BattleHistoryEntry` 兼容留存 `equippedTitle` 与双猫配饰快照。
+  - 扩展 [`src/game/simulation.ts`](src/game/simulation.ts)：新增 `purchaseAccessory`、`toggleCatAccessory`、`clearCatAccessories`、`equipTitle`、`buildTitleSnapshot`、`getTotalWins` 与 `state.newTitles` 结算解锁提示；`getMetaSignature` 纳入配饰与称号自动落盘持久化。
+  - 扩展 [`src/render/skin-palette.ts`](src/render/skin-palette.ts)、[`src/render/renderer.ts`](src/render/renderer.ts)、[`src/render/share-card.ts`](src/render/share-card.ts)、[`src/ui/touch-controls.ts`](src/ui/touch-controls.ts) 与 [`src/ui/overlay.ts`](src/ui/overlay.ts)：新增 `getComposedPortraitCanvas`/`getComposedPortraitUrl` 缓存合成换肤+配饰 `64×64` 头像；标题页顶部新增可点击称号徽章直达 **`喵星档案 → 配饰称号`** 第 6 标签页（双猫实时预览、3×2 配饰叠戴格、一键清空与 4×2 胜场称号墙），结算与分享战报 PNG 同步展示称号与穿戴外观。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.27`，`493 === 493`、`badgeRowH: 19` 单行）、`配饰称号` 标签页（6 标签单行 `allTabsOneRow: true`、`panelH: 554 === panelScrollH: 554`、`bodyClientH: 388 === bodyScrollH: 388` 零滚动溢出、扣罐精确 `200 - 145 = 55`）、穿戴后标题页与 2P 招式道场双猫左右朝向实景叠戴逐帧截图目检，零应用报错（仅本地静态服无 `favicon.ico`）；根据实机截图精简 4 条配饰简介文案，消除卡片单行 `...` 截断。
+- **测试覆盖**：新增 [`tests/wardrobe-and-titles.test.ts`](tests/wardrobe-and-titles.test.ts)（5 项测试，覆盖默认赠礼与旧档安全清洗、购买防重/双猫独立三槽叠戴/同槽替换/摘下/清空、8 枚胜场称号动态解锁与佩戴及战报历史快照、Boss 连战通关触发 `newTitles` 与重开清空、以及全 7 行动作帧整数锚点与 Chuyi 狮吼下移避嘴）；全套 **25 文件 / 130 项用例** 与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.27.0`、标题徽章与分享卡默认版本对齐至 `v0.27`；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段八第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段八第四项（收官项）——新增进阶 Boss 挑战词缀（狂暴加速 / 弹幕风暴 / 双倍精英）与战绩对比曲线图导出。
+
 ## 2027-01-01 18:54（北京时间）· v0.26.0 本地双人同屏合作模式（P1 Haru / P2 Chuyi、双血条 HUD 与合体共鸣双按判定）
 
 - **本次目标**：推进阶段八第二项——上线 **「本地双人同屏合作模式（Local 2P Co-op）」**，实现 **P1 Haru（WASD）与 P2 Chuyi（方向键）** 同键盘零冲突独立操作、对称双血条街机 HUD、**合体共鸣双按判定（`F` + `/`）** 与倒地队友贴身拉起救援。

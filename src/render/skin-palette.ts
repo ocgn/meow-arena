@@ -6,7 +6,8 @@
  * Haru 的标志性深炭黑后爪垫及 Chuyi 的黑色猞猁耳尖毛簇！
  */
 
-import type { CatId, ChuyiSkinId, HaruSkinId } from '../game/types';
+import { ACCESSORY_DEFS } from '../game/meta';
+import type { CatId, ChuyiSkinId, EquippedAccessories, HaruSkinId } from '../game/types';
 
 type RGB = readonly [number, number, number];
 type PaletteMap = Record<string, string>;
@@ -143,6 +144,8 @@ export class SkinPaletteCache {
   private readonly sheetCache = new Map<string, HTMLCanvasElement>();
   private readonly portraitCanvasCache = new Map<string, HTMLCanvasElement>();
   private readonly portraitUrlCache = new Map<string, string>();
+  private readonly composedCanvasCache = new Map<string, HTMLCanvasElement>();
+  private readonly composedUrlCache = new Map<string, string>();
 
   private getLut(catId: CatId, skinId: string): Map<number, RGB> {
     if (catId === 'haru') {
@@ -184,6 +187,70 @@ export class SkinPaletteCache {
       const canvas = this.getPortraitCanvas(catId, skinId, baseImg) as HTMLCanvasElement;
       url = canvas.toDataURL('image/png');
       this.portraitUrlCache.set(key, url);
+    }
+    return url;
+  }
+
+  /** 将皮肤头像与三槽叠戴配饰（neck → face → head）合成为锐利 64×64 Canvas */
+  public getComposedPortraitCanvas(
+    catId: CatId,
+    skinId: string,
+    baseImg: HTMLImageElement,
+    accOverlaySheet: HTMLImageElement,
+    accessories?: EquippedAccessories | null,
+  ): HTMLImageElement | HTMLCanvasElement {
+    const head = accessories?.head ?? null;
+    const neck = accessories?.neck ?? null;
+    const face = accessories?.face ?? null;
+    if (!head && !neck && !face) {
+      return this.getPortraitCanvas(catId, skinId, baseImg);
+    }
+    const key = `${catId}:${skinId}:${head ?? '-'}:${neck ?? '-'}:${face ?? '-'}`;
+    let cached = this.composedCanvasCache.get(key);
+    if (!cached) {
+      cached = document.createElement('canvas');
+      cached.width = 64;
+      cached.height = 64;
+      const ctx = cached.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      const skinCanvas = this.getPortraitCanvas(catId, skinId, baseImg);
+      ctx.drawImage(skinCanvas, 0, 0);
+      for (const id of [neck, face, head]) {
+        if (!id) continue;
+        const idx = ACCESSORY_DEFS[id].iconIndex;
+        ctx.drawImage(accOverlaySheet, idx * 64, 0, 64, 64, 0, 0, 64, 64);
+      }
+      this.composedCanvasCache.set(key, cached);
+    }
+    return cached;
+  }
+
+  /** 获取合成了皮肤与三槽叠戴配饰的 64×64 头像 Data URL */
+  public getComposedPortraitUrl(
+    catId: CatId,
+    skinId: string,
+    baseImg: HTMLImageElement,
+    accOverlaySheet: HTMLImageElement,
+    accessories?: EquippedAccessories | null,
+  ): string {
+    const head = accessories?.head ?? null;
+    const neck = accessories?.neck ?? null;
+    const face = accessories?.face ?? null;
+    if (!head && !neck && !face) {
+      return this.getPortraitUrl(catId, skinId, baseImg);
+    }
+    const key = `${catId}:${skinId}:${head ?? '-'}:${neck ?? '-'}:${face ?? '-'}`;
+    let url = this.composedUrlCache.get(key);
+    if (!url) {
+      const canvas = this.getComposedPortraitCanvas(
+        catId,
+        skinId,
+        baseImg,
+        accOverlaySheet,
+        accessories,
+      ) as HTMLCanvasElement;
+      url = canvas.toDataURL('image/png');
+      this.composedUrlCache.set(key, url);
     }
     return url;
   }

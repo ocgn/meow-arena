@@ -3392,3 +3392,350 @@ body[data-touch-active='true'] .dojo-bar {
   bottom: 6px;
   opacity: 0.85;
 }
+
+/* ==================== v0.27 双猫配饰叠戴与胜场称号墙 ==================== */
+
+.title-badge-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+
+.title-badge-row .title-badge {
+  margin-bottom: 0;
+}
+
+.title-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: rgba(24, 18, 22, 0.92);
+  border: 1.5px solid #dce2ea;
+  cursor: pointer;
+  line-height: 1.3;
+  box-shadow: 0 2px 0 #140e0b;
+}
+
+.title-rank-pill:hover {
+  filter: brightness(1.16);
+  transform: translateY(-1px);
+}
+
+.unlock-banner.title-banner {
+  border-color: #ffe58f;
+  background: rgba(58, 44, 18, 0.88);
+  color: #fff2b2;
+}
+
+.history-title-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  font-size: 9px;
+  font-weight: 800;
+  border: 1px solid #dce2ea;
+  background: rgba(22, 18, 24, 0.85);
+}
+
+.wardrobe-preview-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.wardrobe-cat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  background: rgba(26, 20, 18, 0.92);
+  border: 2px solid #594435;
+  color: #f4ece0;
+  cursor: pointer;
+}
+
+.wardrobe-cat-card.selected {
+  border-color: #ffe07a;
+  background: rgba(46, 36, 24, 0.96);
+  box-shadow: inset 0 0 0 1px rgba(255, 228, 122, 0.35);
+}
+
+.wardrobe-cat-card.cat-haru.selected {
+  border-color: #8fd4ff;
+  background: rgba(26, 38, 52, 0.96);
+  box-shadow: inset 0 0 0 1px rgba(143, 212, 255, 0.35);
+}
+
+.wardrobe-preview-img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  border: 2px solid #1b130e;
+  background: #1f1a1c;
+}
+
+.wardrobe-cat-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wardrobe-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.wardrobe-pick-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border: 1px solid #6e5948;
+  background: rgba(16, 12, 12, 0.8);
+  color: #ffe59b;
+  font-weight: 700;
+}
+
+.wardrobe-slot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wardrobe-slot-chip {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border: 1px solid #4d3e34;
+  background: rgba(18, 14, 14, 0.72);
+  color: #9e9082;
+  white-space: nowrap;
+}
+
+.wardrobe-slot-chip.filled {
+  border-color: #8fd49c;
+  background: rgba(28, 52, 34, 0.85);
+  color: #d6ffe0;
+}
+
+.wardrobe-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mini-clear-btn {
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #422626;
+  color: #ffd6d2;
+  border: 1px solid #8f504a;
+  cursor: pointer;
+}
+
+.mini-clear-btn:hover:not(:disabled) {
+  background: #5c3232;
+  border-color: #ff9c92;
+}
+
+.mini-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cur-title-inline {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border: 1px solid #dce2ea;
+  background: rgba(20, 16, 20, 0.85);
+}
+
+.acc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.acc-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  text-align: left;
+  background: rgba(28, 22, 19, 0.92);
+  border: 2px solid #594435;
+  color: #f4ece0;
+  cursor: pointer;
+}
+
+.acc-card:hover:not(:disabled) {
+  border-color: #ffe07a;
+  transform: translateY(-1px);
+}
+
+.acc-card.equipped {
+  border-color: #82f09a;
+  background: rgba(28, 48, 34, 0.95);
+}
+
+.acc-card.cant-afford {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.acc-icon-box {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1b1514;
+  border: 2px solid #705844;
+}
+
+.acc-sprite {
+  display: block;
+  width: 32px;
+  height: 32px;
+  background-repeat: no-repeat;
+  background-size: 192px 32px;
+  image-rendering: pixelated;
+}
+
+.acc-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.acc-slot-tag {
+  font-size: 9px;
+  padding: 0 4px;
+  border: 1px solid #6a533e;
+  background: rgba(16, 12, 12, 0.78);
+  color: #e6d6bf;
+  flex-shrink: 0;
+}
+
+.acc-desc {
+  font-size: 9px;
+  line-height: 1.2;
+  color: #cbbaa6;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.acc-info .shop-btn-pill {
+  align-self: flex-start;
+  margin-top: 1px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+}
+
+.title-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.title-wall-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  text-align: left;
+  background: rgba(24, 19, 20, 0.92);
+  border: 2px solid #4d3d34;
+  color: #f4ece0;
+  cursor: pointer;
+}
+
+.title-wall-card.unlocked:hover:not(:disabled) {
+  border-color: #ffe07a;
+  transform: translateY(-1px);
+}
+
+.title-wall-card.rarity-gold.unlocked {
+  border-color: #9e7e34;
+}
+
+.title-wall-card.rarity-rare.unlocked {
+  border-color: #4f7999;
+}
+
+.title-wall-card.equipped {
+  border-color: #82f09a;
+  background: rgba(28, 50, 36, 0.96);
+}
+
+.title-wall-card.locked {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.title-wall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.title-wall-state {
+  font-size: 9px;
+  padding: 0 4px;
+  border: 1px solid #5e4b3d;
+  background: rgba(14, 10, 12, 0.8);
+  color: #e6d6bf;
+  flex-shrink: 0;
+}
+
+.title-wall-card.equipped .title-wall-state {
+  border-color: #82f09a;
+  color: #b6ffce;
+}
+
+.title-wall-cond {
+  font-size: 9px;
+  line-height: 1.2;
+  color: #bfb0a0;
+}
+
+@media (max-width: 760px) {
+  .wardrobe-preview-row,
+  .acc-grid {
+    grid-template-columns: 1fr;
+  }
+  .title-wall-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

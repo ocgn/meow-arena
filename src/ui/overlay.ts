@@ -16,19 +16,29 @@ import {
   DUAL_BOSS_REWARD_NAME,
 } from '../game/codex';
 import {
+  ACCESSORY_DEFS,
+  ACCESSORY_ORDER,
+  ACCESSORY_SLOT_LABELS,
   ACHIEVEMENT_DEFS,
   ACHIEVEMENT_ORDER,
   CHUYI_SKIN_ORDER,
   CHUYI_SKINS,
+  computeTotalWins,
   countDefeatedEnemies,
+  countEquippedAccessories,
   countUnlockedAchievements,
+  countUnlockedTitles,
   ENEMY_CODEX_DEFS,
   ENEMY_CODEX_ORDER,
   getMetaSignature,
   HARU_SKIN_ORDER,
   HARU_SKINS,
+  isTitleUnlocked,
   NEST_DECOR_ORDER,
   NEST_DECORS,
+  TITLE_DEFS,
+  TITLE_ORDER,
+  type TitleProgressSnapshot,
 } from '../game/meta';
 import {
   buildBattleReport,
@@ -54,14 +64,17 @@ import {
   isDailyStreakExpiring,
 } from '../game/daily';
 import type {
+  AccessoryId,
   ArenaThemeId,
   BattleHistoryEntry,
   CatId,
   CompanionCommand,
+  EquippedAccessories,
   GameMode,
   GamePhase,
   GameState,
   NestDecorId,
+  TitleId,
   UpgradeId,
 } from '../game/types';
 import {
@@ -82,6 +95,7 @@ import {
 } from '../game/upgrades';
 import { getTrainingSignature } from '../game/training';
 import {
+  getAccessoriesSheetUrl,
   getAchievementsSheetUrl,
   getBossIconUrl,
   getModeIconsSheetUrl,
@@ -90,7 +104,7 @@ import {
   getUpgradesSheetUrl,
 } from '../render/assets';
 
-export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest';
+export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest' | 'wardrobe';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -113,6 +127,9 @@ export interface OverlayCallbacks {
   onPreviewSfx: () => void;
   onBuyOrEquipSkin: (catId: CatId, skinId: string) => void;
   onBuyOrEquipNest: (nestId: NestDecorId) => void;
+  onBuyOrToggleAccessory: (catId: CatId, accessoryId: AccessoryId) => void;
+  onClearAccessories: (catId: CatId) => void;
+  onEquipTitle: (titleId: TitleId) => void;
   onCycleTouchMode: () => TouchControlMode;
   onToggleCompanionAi: () => boolean;
   onSetCompanionCommand: (cmd: CompanionCommand) => CompanionCommand;
@@ -125,7 +142,11 @@ export interface OverlayCallbacks {
   onTestShake: () => void;
   onOpenSettingsAutoPause: () => void;
   onExportShareCard: (entry: BattleHistoryEntry) => Promise<{ ok: boolean; filename: string }>;
-  getPortraitPreviewUrl: (catId: CatId, skinId: string) => string;
+  getPortraitPreviewUrl: (
+    catId: CatId,
+    skinId: string,
+    accessories?: EquippedAccessories | null,
+  ) => string;
 }
 
 /** 渲染 5 格像素属性条 */
@@ -262,6 +283,7 @@ export class UiOverlay {
   private settingsNoticeKind: 'info' | 'warn' | 'ok' = 'info';
   private archiveOpen = false;
   private archiveTab: ArchiveTab = 'boss';
+  private wardrobeCat: CatId = 'haru';
   private exportNotice = '';
   private exportNoticeKind: 'ok' | 'warn' | '' = '';
   private latestHistoryRef: readonly BattleHistoryEntry[] = [];
@@ -496,6 +518,32 @@ export class UiOverlay {
         return;
       }
 
+      const wardrobeCatBtn = target.closest<HTMLElement>('[data-wardrobe-cat]');
+      if (wardrobeCatBtn) {
+        const catId = wardrobeCatBtn.dataset.wardrobeCat as CatId;
+        if (catId !== this.wardrobeCat) {
+          this.wardrobeCat = catId;
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const accBtn = target.closest<HTMLElement>('[data-accessory-id]');
+      if (accBtn) {
+        const accId = accBtn.dataset.accessoryId as AccessoryId;
+        this.callbacks.onBuyOrToggleAccessory(this.wardrobeCat, accId);
+        this.lastKey = '';
+        return;
+      }
+
+      const titleBtn = target.closest<HTMLElement>('[data-equip-title]');
+      if (titleBtn) {
+        const titleId = titleBtn.dataset.equipTitle as TitleId;
+        this.callbacks.onEquipTitle(titleId);
+        this.lastKey = '';
+        return;
+      }
+
       const exportHistoryBtn = target.closest<HTMLElement>('[data-export-history]');
       if (exportHistoryBtn) {
         const targetId = Number(exportHistoryBtn.dataset.exportHistory);
@@ -551,6 +599,13 @@ export class UiOverlay {
       } else if (action === 'nest-open') {
         this.archiveOpen = true;
         this.archiveTab = 'nest';
+        this.lastKey = '';
+      } else if (action === 'wardrobe-open') {
+        this.archiveOpen = true;
+        this.archiveTab = 'wardrobe';
+        this.lastKey = '';
+      } else if (action === 'wardrobe-clear') {
+        this.callbacks.onClearAccessories(this.wardrobeCat);
         this.lastKey = '';
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
@@ -1198,8 +1253,8 @@ export class UiOverlay {
           : '<span class="history-outcome loss">歇业</span>';
         const haruW = entry.totalDamage > 0 ? entry.haruSharePct : 50;
         const chuyiW = entry.totalDamage > 0 ? entry.chuyiSharePct : 50;
-        const haruPort = this.callbacks.getPortraitPreviewUrl('haru', entry.haruSkin);
-        const chuyiPort = this.callbacks.getPortraitPreviewUrl('chuyi', entry.chuyiSkin);
+        const haruPort = this.callbacks.getPortraitPreviewUrl('haru', entry.haruSkin, entry.haruAccessories);
+        const chuyiPort = this.callbacks.getPortraitPreviewUrl('chuyi', entry.chuyiSkin, entry.chuyiAccessories);
 
         const upgChips =
           entry.topUpgrades.length > 0
@@ -1271,6 +1326,7 @@ export class UiOverlay {
               <div class="history-build-row">
                 ${upgChips}
                 ${synChips}
+                ${entry.equippedTitle ? `<span class="history-title-pill" style="border-color:${TITLE_DEFS[entry.equippedTitle].accentColor};color:${TITLE_DEFS[entry.equippedTitle].accentColor}">${TITLE_DEFS[entry.equippedTitle].name}</span>` : ''}
                 ${entry.dailySeedCode ? `<span class="history-seed-pill" title="每日偏置：${entry.dailyBiasName ?? ''}">${entry.dailySeedCode}</span>` : ''}
               </div>
             </div>
@@ -1378,6 +1434,134 @@ export class UiOverlay {
     `;
   }
 
+  /** 构造当前称号解锁判定快照 */
+  private buildTitleSnapshot(state: GameState): TitleProgressSnapshot {
+    return {
+      bestWave: Math.max(state.highScore.bestWave, state.wave),
+      sprint10Clears: state.modeRecords.sprint10Clears,
+      bossRushClears: state.modeRecords.bossRushClears,
+      dailyClears: state.dailyRecord.totalDailyClears,
+      dailyBestStreak: state.dailyRecord.bestStreak,
+    };
+  }
+
+  /** 渲染「配饰叠戴与胜场称号」标签内容 */
+  private renderWardrobeTab(state: GameState): string {
+    const accUrl = getAccessoriesSheetUrl();
+    const cans = state.meta.cans;
+    const activeCat = this.wardrobeCat;
+    const activeAcc =
+      activeCat === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+    const titleSnap = this.buildTitleSnapshot(state);
+    const totalWins = computeTotalWins(titleSnap);
+    const unlockedTitleCount = countUnlockedTitles(state.meta, titleSnap);
+    const curTitleDef = TITLE_DEFS[state.meta.equippedTitle];
+
+    const previewCards = (['haru', 'chuyi'] as const)
+      .map((catId) => {
+        const skinId = catId === 'haru' ? state.meta.equippedHaruSkin : state.meta.equippedChuyiSkin;
+        const acc =
+          catId === 'haru' ? state.meta.equippedHaruAccessories : state.meta.equippedChuyiAccessories;
+        const portUrl = this.callbacks.getPortraitPreviewUrl(catId, skinId, acc);
+        const wornCount = countEquippedAccessories(acc);
+        const selected = activeCat === catId;
+        const slotSummary = (['head', 'neck', 'face'] as const)
+          .map((slot) => {
+            const id = acc[slot];
+            return `<span class="wardrobe-slot-chip ${id ? 'filled' : ''}">${ACCESSORY_SLOT_LABELS[slot]}：${id ? ACCESSORY_DEFS[id].name : '空'}</span>`;
+          })
+          .join('');
+        return `
+          <button
+            type="button"
+            class="wardrobe-cat-card cat-${catId} ${selected ? 'selected' : ''}"
+            data-wardrobe-cat="${catId}"
+            aria-pressed="${selected ? 'true' : 'false'}"
+          >
+            <img src="${portUrl}" width="64" height="64" alt="${CAT_CONFIGS[catId].name} 配饰预览" class="wardrobe-preview-img" />
+            <div class="wardrobe-cat-meta">
+              <div class="wardrobe-cat-head">
+                <strong>${CAT_CONFIGS[catId].name}</strong>
+                <span class="wardrobe-pick-badge">${selected ? `装扮中 · ${wornCount}/3` : `${wornCount}/3 槽`}</span>
+              </div>
+              <div class="wardrobe-slot-row">${slotSummary}</div>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const accCards = ACCESSORY_ORDER.map((id) => {
+      const def = ACCESSORY_DEFS[id];
+      const unlocked = state.meta.unlockedAccessories.includes(id);
+      const equippedOnActive = activeAcc[def.slot] === id;
+      const canAfford = cans >= def.cost;
+      const offsetX = -def.iconIndex * 32;
+      const pill = equippedOnActive ? '摘下' : unlocked ? '叠戴' : `${renderCanIconHtml(12)} ${def.cost} 罐`;
+      return `
+        <button
+          type="button"
+          class="acc-card slot-${def.slot} ${equippedOnActive ? 'equipped' : unlocked ? 'owned' : canAfford ? 'affordable' : 'cant-afford'}"
+          data-accessory-id="${id}"
+          ${!unlocked && !canAfford ? 'disabled' : ''}
+          title="${def.desc}"
+        >
+          <div class="acc-icon-box" style="border-color:${equippedOnActive ? '#82f09a' : def.accentColor}">
+            <span
+              class="acc-sprite"
+              style="background-image:url('${accUrl}');background-position:${offsetX}px 0;"
+              aria-hidden="true"
+            ></span>
+          </div>
+          <div class="acc-info">
+            <div class="acc-head">
+              <strong style="color:${def.accentColor}">${def.name}</strong>
+              <span class="acc-slot-tag">${ACCESSORY_SLOT_LABELS[def.slot]}</span>
+            </div>
+            <div class="acc-desc">${def.desc}</div>
+            <span class="shop-btn-pill">${pill}</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    const titleCards = TITLE_ORDER.map((id) => {
+      const def = TITLE_DEFS[id];
+      const unlocked = isTitleUnlocked(state.meta, id, titleSnap);
+      const equipped = state.meta.equippedTitle === id;
+      return `
+        <button
+          type="button"
+          class="title-wall-card rarity-${def.rarity} ${equipped ? 'equipped' : unlocked ? 'unlocked' : 'locked'}"
+          data-equip-title="${id}"
+          ${!unlocked || equipped ? 'disabled' : ''}
+          title="${def.desc}（${def.unlockText}）"
+        >
+          <div class="title-wall-head">
+            <strong style="color:${unlocked ? def.accentColor : '#9B8D80'}">${def.name}</strong>
+            <span class="title-wall-state">${equipped ? '佩戴中' : unlocked ? '佩戴' : '未解锁'}</span>
+          </div>
+          <div class="title-wall-cond">${def.unlockText}</div>
+        </button>
+      `;
+    }).join('');
+
+    const activeHasAcc = countEquippedAccessories(activeAcc) > 0;
+    return `
+      <div class="wardrobe-preview-row">${previewCards}</div>
+      <div class="section-label wardrobe-sec-head">
+        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 战斗精灵/头像/战报卡同步）</span>
+        <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
+      </div>
+      <div class="acc-grid">${accCards}</div>
+      <div class="section-label wardrobe-sec-head">
+        <span>胜场称号墙（已解锁 ${unlockedTitleCount}/${TITLE_ORDER.length} · 累计胜场 ${totalWins}）</span>
+        <span class="cur-title-inline" style="border-color:${curTitleDef.accentColor};color:${curTitleDef.accentColor}">当前：${curTitleDef.name}</span>
+      </div>
+      <div class="title-wall-grid">${titleCards}</div>
+    `;
+  }
+
   /** 根据游戏状态按需更新覆盖层 */
   public sync(state: GameState): void {
     this.latestHistoryRef = state.battleHistory;
@@ -1423,6 +1607,7 @@ export class UiOverlay {
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
+            this.wardrobeCat,
             this.exportNotice,
             this.touchMode,
             state.companion.enabled ? 1 : 0,
@@ -1436,6 +1621,7 @@ export class UiOverlay {
             dailySig,
             state.newBossUnlocks.join(','),
             state.newAchievements.join(','),
+            state.newTitles.join(','),
             state.newModeRecord ? 1 : 0,
             state.runCansEarned,
             state.score,
@@ -1477,14 +1663,16 @@ export class UiOverlay {
                 ? this.renderAchievementsTab(state)
                 : this.archiveTab === 'history'
                   ? this.renderHistoryTab(state)
-                  : this.renderNestTab(state);
+                  : this.archiveTab === 'wardrobe'
+                    ? this.renderWardrobeTab(state)
+                    : this.renderNestTab(state);
 
         this.phaseSlot.innerHTML = `
           <div class="panel archive-panel">
             <div class="archive-top-header">
               <div class="archive-heading">
                 <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
-                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 双猫小窝</h2>
+                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 小窝 · 配饰称号</h2>
               </div>
               <div class="can-wallet" title="累计可用局外猫罐头">
                 ${renderCanIconHtml(18)}
@@ -1506,7 +1694,10 @@ export class UiOverlay {
                 战绩回顾 (${state.battleHistory.length}/${MAX_BATTLE_HISTORY})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'nest' ? 'active' : ''}" data-archive-tab="nest">
-                小窝与皮肤
+                小窝皮肤
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'wardrobe' ? 'active' : ''}" data-archive-tab="wardrobe">
+                配饰称号
               </button>
             </div>
             <div class="archive-scroll-body">${bodyHtml}</div>
@@ -1518,10 +1709,21 @@ export class UiOverlay {
         return;
       }
 
-      const haruPortUrl = this.callbacks.getPortraitPreviewUrl('haru', state.meta.equippedHaruSkin);
-      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl('chuyi', state.meta.equippedChuyiSkin);
+      const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
+        'haru',
+        state.meta.equippedHaruSkin,
+        state.meta.equippedHaruAccessories,
+      );
+      const chuyiPortUrl = this.callbacks.getPortraitPreviewUrl(
+        'chuyi',
+        state.meta.equippedChuyiSkin,
+        state.meta.equippedChuyiAccessories,
+      );
       const haruSkinName = HARU_SKINS[state.meta.equippedHaruSkin].name;
       const chuyiSkinName = CHUYI_SKINS[state.meta.equippedChuyiSkin].name;
+      const titleSnap = this.buildTitleSnapshot(state);
+      const totalWins = computeTotalWins(titleSnap);
+      const equippedTitleDef = TITLE_DEFS[state.meta.equippedTitle];
 
       const modeIconsUrl = getModeIconsSheetUrl();
       const modePills = GAME_MODE_ORDER.map((id) => {
@@ -1613,7 +1815,16 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.26</div>
+            <div class="title-badge-row">
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.27</div>
+              <button
+                type="button"
+                class="title-rank-pill"
+                data-action="wardrobe-open"
+                style="border-color:${equippedTitleDef.accentColor};color:${equippedTitleDef.accentColor}"
+                title="点击打开双猫配饰叠戴与胜场称号墙"
+              >「${equippedTitleDef.name}」· 胜场 ${totalWins}</button>
+            </div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>
@@ -1780,6 +1991,12 @@ export class UiOverlay {
               .map((id) => `${ACHIEVEMENT_DEFS[id].name} (+${ACHIEVEMENT_DEFS[id].rewardCans}罐)`)
               .join('、')}</div>`
           : '';
+      const titleNote =
+        state.newTitles.length > 0
+          ? `<div class="unlock-banner title-banner">★ 新解锁称号：${state.newTitles
+              .map((id) => `「${TITLE_DEFS[id].name}」`)
+              .join('、')}（前往配饰称号墙佩戴）</div>`
+          : '';
       const recordNote = state.newModeRecord
         ? `<div class="unlock-banner mode-record-banner">★ 刷新「${modeDef.name}」最佳纪录${report.victory ? ` · 用时 ${report.formattedDuration}` : ''}</div>`
         : '';
@@ -1847,6 +2064,7 @@ export class UiOverlay {
           ${recordNote}
           ${unlockNote}
           ${achNote}
+          ${titleNote}
           <div class="summary-grid report-kpi-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>

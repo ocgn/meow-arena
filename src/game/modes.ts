@@ -5,7 +5,12 @@
 
 import { ARENA_THEME_ORDER } from './arena';
 import { DAILY_MAX_WAVES } from './daily';
-import { CHUYI_SKIN_ORDER, HARU_SKIN_ORDER } from './meta';
+import {
+  CHUYI_SKIN_ORDER,
+  HARU_SKIN_ORDER,
+  normalizeEquippedAccessories,
+  TITLE_ORDER,
+} from './meta';
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
@@ -19,6 +24,7 @@ import type {
   ModeRecords,
   RunStats,
   SynergyId,
+  TitleId,
   UpgradeId,
 } from './types';
 import { getActiveSynergies, SYNERGY_LIST, type SynergyDef, UPGRADE_DEFS, UPGRADE_LIST } from './upgrades';
@@ -437,6 +443,9 @@ export function createBattleHistoryEntry(
     ...(report.dailyDateKey ? { dailyDateKey: report.dailyDateKey } : {}),
     ...(report.dailySeedCode ? { dailySeedCode: report.dailySeedCode } : {}),
     ...(report.dailyBiasName ? { dailyBiasName: report.dailyBiasName } : {}),
+    equippedTitle: state.meta.equippedTitle,
+    haruAccessories: { ...state.meta.equippedHaruAccessories },
+    chuyiAccessories: { ...state.meta.equippedChuyiAccessories },
   };
 }
 
@@ -573,6 +582,15 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
       ...(typeof rec.dailyDateKey === 'string' && rec.dailyDateKey ? { dailyDateKey: rec.dailyDateKey } : {}),
       ...(typeof rec.dailySeedCode === 'string' && rec.dailySeedCode ? { dailySeedCode: rec.dailySeedCode } : {}),
       ...(typeof rec.dailyBiasName === 'string' && rec.dailyBiasName ? { dailyBiasName: rec.dailyBiasName } : {}),
+      ...(rec.equippedTitle && TITLE_ORDER.includes(rec.equippedTitle as TitleId)
+        ? { equippedTitle: rec.equippedTitle as TitleId }
+        : {}),
+      ...(rec.haruAccessories
+        ? { haruAccessories: normalizeEquippedAccessories(rec.haruAccessories) }
+        : {}),
+      ...(rec.chuyiAccessories
+        ? { chuyiAccessories: normalizeEquippedAccessories(rec.chuyiAccessories) }
+        : {}),
     });
     if (out.length >= limit) break;
   }

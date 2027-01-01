@@ -62,11 +62,14 @@ import {
 } from './game/coop';
 import {
   chooseUpgrade,
+  clearCatAccessories,
   createEmptyInput,
   createGameState,
   cycleCompanionCommand,
   equipCatSkin,
   equipNestDecor,
+  equipTitle,
+  purchaseAccessory,
   purchaseCatSkin,
   purchaseNestDecor,
   resetTrainingDojo,
@@ -81,6 +84,7 @@ import {
   startNewGame,
   startTrainingDojo,
   tickGame,
+  toggleCatAccessory,
   toggleCompanionAi,
   toggleCoopMode,
   togglePause,
@@ -96,6 +100,7 @@ import {
   type TouchControlMode,
 } from './game/touch';
 import {
+  type AccessoryId,
   type ArenaThemeId,
   type BattleHistoryEntry,
   type BossCodexData,
@@ -104,12 +109,14 @@ import {
   type CatId,
   type CompanionCommand,
   type DailyRecord,
+  type EquippedAccessories,
   type GameMode,
   type HighScoreData,
   type InputState,
   type MetaProgressData,
   type ModeRecords,
   type NestDecorId,
+  type TitleId,
   type UpgradeId,
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
@@ -512,6 +519,20 @@ async function bootstrap(): Promise<void> {
           purchaseNestDecor(state, nestId);
         }
       },
+      onBuyOrToggleAccessory: (catId: CatId, accessoryId: AccessoryId) => {
+        audio.unlock();
+        if (!toggleCatAccessory(state, catId, accessoryId)) {
+          purchaseAccessory(state, accessoryId, catId);
+        }
+      },
+      onClearAccessories: (catId: CatId) => {
+        audio.unlock();
+        clearCatAccessories(state, catId);
+      },
+      onEquipTitle: (titleId: TitleId) => {
+        audio.unlock();
+        equipTitle(state, titleId);
+      },
       onCycleTouchMode: () => {
         audio.unlock();
         touchMode = cycleTouchMode(touchMode);
@@ -569,7 +590,11 @@ async function bootstrap(): Promise<void> {
         const cardCanvas = renderer.createShareCardCanvas(entry);
         return downloadShareCardPng(cardCanvas, entry);
       },
-      getPortraitPreviewUrl: (catId: CatId, skinId: string) => renderer.getPortraitUrlForSkin(catId, skinId),
+      getPortraitPreviewUrl: (
+        catId: CatId,
+        skinId: string,
+        accessories?: EquippedAccessories | null,
+      ) => renderer.getPortraitUrlForSkin(catId, skinId, accessories),
     },
     audio.getSettings(),
     accessibility,

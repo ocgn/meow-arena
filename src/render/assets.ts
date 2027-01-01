@@ -30,6 +30,8 @@ export interface SpriteAssets {
   modeIconsSheet: HTMLImageElement;
   trainingDummySheet: HTMLImageElement;
   companionTacticsSheet: HTMLImageElement;
+  accessoriesSheet: HTMLImageElement;
+  accessoriesPortraitSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -93,6 +95,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     modeIconsSheet,
     trainingDummySheet,
     companionTacticsSheet,
+    accessoriesSheet,
+    accessoriesPortraitSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -120,6 +124,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}mode_icons_sheet.png`),
     loadImage(`${base}training_dummy_sheet.png`),
     loadImage(`${base}companion_tactics_sheet.png`),
+    loadImage(`${base}accessories_sheet.png`),
+    loadImage(`${base}accessories_portrait_sheet.png`),
   ]);
 
   return {
@@ -149,6 +155,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     modeIconsSheet,
     trainingDummySheet,
     companionTacticsSheet,
+    accessoriesSheet,
+    accessoriesPortraitSheet,
   };
 }
 
@@ -187,7 +195,12 @@ export function getTouchIconsSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/touch_icons_sheet.png`;
 }
 
-/** 获取三大游戏模式徽章像素图标表 URL（48×16，3 枚 16×16） */
+/** 获取三大游戏模式徽章像素图标表 URL（64×16，4 枚 16×16） */
 export function getModeIconsSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/mode_icons_sheet.png`;
+}
+
+/** 获取双猫像素外观配饰图标/精灵表 URL（96×16，6 枚 16×16） */
+export function getAccessoriesSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/accessories_sheet.png`;
 }

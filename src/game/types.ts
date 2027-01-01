@@ -164,6 +164,36 @@ export type ChuyiSkinId = 'classic' | 'crimson_lion' | 'moon_lynx';
 /** 双猫小窝装扮标识 */
 export type NestDecorId = 'default' | 'ribbon_cushion' | 'star_rug' | 'fish_crown';
 
+/** 双猫像素外观配饰槽位（支持三槽同时叠戴） */
+export type AccessorySlot = 'head' | 'neck' | 'face';
+
+/** 双猫可解锁像素外观配饰标识（6 款，每槽 2 款） */
+export type AccessoryId =
+  | 'red_bow'
+  | 'mini_crown'
+  | 'bell_collar'
+  | 'star_scarf'
+  | 'round_glasses'
+  | 'blush_flower';
+
+/** 单只猫咪当前三槽叠戴配饰状态 */
+export interface EquippedAccessories {
+  head: AccessoryId | null;
+  neck: AccessoryId | null;
+  face: AccessoryId | null;
+}
+
+/** 胜场称号标识（8 枚，依据胜场、模式通关、连签与图鉴自动解锁） */
+export type TitleId =
+  | 'newcomer'
+  | 'living_guard'
+  | 'sprint_runner'
+  | 'triple_crown'
+  | 'daily_keeper'
+  | 'duo_maestro'
+  | 'flawless_legend'
+  | 'meow_emperor';
+
 /** 累计生涯统计 */
 export interface LifetimeStats {
   totalRuns: number;
@@ -195,6 +225,14 @@ export interface MetaProgressData {
   equippedChuyiSkin: ChuyiSkinId;
   unlockedNests: NestDecorId[];
   equippedNest: NestDecorId;
+  /** 已解锁像素外观配饰列表（默认赠予绯红蝴蝶结） */
+  unlockedAccessories: AccessoryId[];
+  /** Haru 当前三槽叠戴配饰 */
+  equippedHaruAccessories: EquippedAccessories;
+  /** Chuyi 当前三槽叠戴配饰 */
+  equippedChuyiAccessories: EquippedAccessories;
+  /** 当前佩戴的胜场称号 */
+  equippedTitle: TitleId;
 }
 
 /** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段） */
@@ -804,6 +842,10 @@ export interface BattleHistoryEntry {
   dailyDateKey?: string;
   dailySeedCode?: string;
   dailyBiasName?: string;
+  /** 可选：结算时刻佩戴的胜场称号与双猫配饰快照（供战绩卡与分享 PNG 复原） */
+  equippedTitle?: TitleId;
+  haruAccessories?: EquippedAccessories;
+  chuyiAccessories?: EquippedAccessories;
 }
 
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
@@ -982,6 +1024,8 @@ export interface GameState {
   meta: MetaProgressData;
   /** 本局新解锁的成就徽章 ID（供结算界面庆祝） */
   newAchievements: AchievementId[];
+  /** 本局新解锁的胜场称号 ID（供结算界面庆祝） */
+  newTitles: TitleId[];
   /** 本局累计获得的局外猫罐头 */
   runCansEarned: number;
   /** 本局精细战斗简报统计 */

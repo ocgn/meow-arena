@@ -10,8 +10,8 @@
 
 import { ARENA_THEMES } from '../game/arena';
 import { formatHistoryTime, formatShareCardFilename, GAME_MODE_DEFS } from '../game/modes';
-import { CHUYI_SKINS, HARU_SKINS } from '../game/meta';
-import type { ArenaThemeId, BattleHistoryEntry, CatId } from '../game/types';
+import { CHUYI_SKINS, HARU_SKINS, TITLE_DEFS } from '../game/meta';
+import type { ArenaThemeId, BattleHistoryEntry, CatId, EquippedAccessories } from '../game/types';
 import { ITEM_RECTS, type SpriteAssets } from './assets';
 import type { SkinPaletteCache } from './skin-palette';
 
@@ -102,7 +102,7 @@ export function renderShareCardCanvas(
   entry: BattleHistoryEntry,
   deps: ShareCardRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.26' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.27' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;
@@ -156,6 +156,10 @@ export function renderShareCardCanvas(
   if (entry.dailyBiasName) {
     subParts.push(`偏置 ${entry.dailyBiasName}`);
   }
+  const titleDef = entry.equippedTitle ? TITLE_DEFS[entry.equippedTitle] : null;
+  if (titleDef) {
+    subParts.push(`称号「${titleDef.name}」`);
+  }
   drawPixelText(ctx, subParts.join('  |  '), 42, 114, '#DECBAE', 13, 'left', 'normal', 2);
 
   // 右上综合评级印章
@@ -182,9 +186,22 @@ export function renderShareCardCanvas(
   // 4. 双猫实时换肤 128×128 像素头像与输出占比对比区
   drawPixelPanel(ctx, 42, 226, 876, 160, 'rgba(20, 15, 22, 0.88)', '#5D4838');
 
-  const drawPortraitBox = (catId: CatId, skinId: string, bx: number, by: number, isMvp: boolean) => {
+  const drawPortraitBox = (
+    catId: CatId,
+    skinId: string,
+    bx: number,
+    by: number,
+    isMvp: boolean,
+    accessories?: EquippedAccessories | null,
+  ) => {
     const baseImg = catId === 'haru' ? assets.haruPortrait : assets.chuyiPortrait;
-    const portCanvas = skinCache.getPortraitCanvas(catId, skinId, baseImg);
+    const portCanvas = skinCache.getComposedPortraitCanvas(
+      catId,
+      skinId,
+      baseImg,
+      assets.accessoriesPortraitSheet,
+      accessories,
+    );
     const frameColor = isMvp ? '#FFE066' : catId === 'haru' ? '#9EC2E6' : '#F2B86A';
     drawPixelPanel(ctx, bx, by, 134, 134, 'rgba(34, 28, 34, 0.96)', frameColor);
     ctx.drawImage(portCanvas, bx + 3, by + 3, 128, 128);
@@ -198,8 +215,8 @@ export function renderShareCardCanvas(
     }
   };
 
-  drawPortraitBox('haru', entry.haruSkin, 58, 240, entry.mvpCat === 'haru');
-  drawPortraitBox('chuyi', entry.chuyiSkin, 768, 240, entry.mvpCat === 'chuyi');
+  drawPortraitBox('haru', entry.haruSkin, 58, 240, entry.mvpCat === 'haru', entry.haruAccessories);
+  drawPortraitBox('chuyi', entry.chuyiSkin, 768, 240, entry.mvpCat === 'chuyi', entry.chuyiAccessories);
 
   // 中央双猫合体徽章与输出条
   const haruSkinName = HARU_SKINS[entry.haruSkin]?.name ?? '经典';
