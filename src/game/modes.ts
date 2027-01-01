@@ -3,20 +3,33 @@
  * 严格零 DOM / Canvas 依赖，供模拟层、渲染层、UI 覆盖层与 Vitest 测试共用。
  */
 
+import { ARENA_THEME_ORDER } from './arena';
+import { CHUYI_SKIN_ORDER, HARU_SKIN_ORDER } from './meta';
 import type {
+  ArenaThemeId,
+  BattleHistoryEntry,
   BossKind,
   CatId,
+  ChuyiSkinId,
   EnemyKind,
   GameMode,
   GameState,
+  HaruSkinId,
   ModeRecords,
   RunStats,
+  SynergyId,
   UpgradeId,
 } from './types';
-import { getActiveSynergies, type SynergyDef, UPGRADE_LIST } from './upgrades';
+import { getActiveSynergies, SYNERGY_LIST, type SynergyDef, UPGRADE_DEFS, UPGRADE_LIST } from './upgrades';
 
 /** 挑战模式纪录本地持久化键名 */
 export const MODE_STORAGE_KEY = 'meow-arena-modes-v1';
+
+/** 最近 5 局历史战斗简报持久化键名 */
+export const HISTORY_STORAGE_KEY = 'meow-arena-history-v1';
+
+/** 历史战斗简报最大保留局数 */
+export const MAX_BATTLE_HISTORY = 5;
 
 /** 三大模式展示顺序 */
 export const GAME_MODE_ORDER: readonly GameMode[] = ['endless', 'sprint10', 'boss_rush'] as const;
@@ -332,4 +345,203 @@ export function buildBattleReport(state: GameState): BattleReport {
     rank,
     rankColor: color,
   };
+}
+
+const VALID_RANKS: readonly BattleRank[] = ['S+', 'S', 'A', 'B', 'C'] as const;
+
+/** 格式化历史战报时间戳（MM/DD HH:MM；纯模拟未填时间戳时返回空串） */
+export function formatHistoryTime(timestampMs: number): string {
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return '';
+  const d = new Date(timestampMs);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+/** 从当前结算态生成单条可序列化的历史战报快照 */
+export function createBattleHistoryEntry(
+  state: GameState,
+  report: BattleReport,
+  id: number,
+  endedAt = 0,
+): BattleHistoryEntry {
+  const modeDef = GAME_MODE_DEFS[state.mode];
+  return {
+    id,
+    endedAt,
+    mode: state.mode,
+    modeName: modeDef.name,
+    arenaTheme: state.arenaTheme,
+    victory: report.victory,
+    wave: state.wave,
+    maxWaves: modeDef.maxWaves,
+    score: Math.max(0, Math.round(state.score)),
+    maxCombo: Math.max(0, Math.floor(state.maxCombo)),
+    kills: Math.max(0, Math.floor(state.kills)),
+    durationSec: Math.max(0, Math.round(report.durationSec * 100) / 100),
+    formattedDuration: report.formattedDuration,
+    rank: report.rank,
+    rankColor: report.rankColor,
+    haruDamage: report.haruDamage,
+    chuyiDamage: report.chuyiDamage,
+    totalDamage: report.totalDamage,
+    haruSharePct: report.haruSharePct,
+    chuyiSharePct: report.chuyiSharePct,
+    mvpCat: report.mvpCat,
+    haruSkin: state.meta.equippedHaruSkin,
+    chuyiSkin: state.meta.equippedChuyiSkin,
+    perfectDodges: report.perfectDodges,
+    dodgeAttempts: report.dodgeAttempts,
+    perfectDodgeRatePct: report.perfectDodgeRatePct,
+    damageTaken: report.damageTaken,
+    shieldBlocks: report.shieldBlocks,
+    crits: report.crits,
+    maxSingleHit: report.maxSingleHit,
+    chargeAttacks: report.chargeAttacks,
+    duoUlts: report.duoUlts,
+    cansEarned: Math.max(0, Math.floor(state.runCansEarned)),
+    topUpgrades: report.topUpgrades.map((u) => ({ ...u })),
+    activeSynergies: report.activeSynergies.map((s) => ({
+      id: s.id,
+      name: s.name,
+      accentColor: s.accentColor,
+    })),
+  };
+}
+
+/** 将最新战报置顶并裁剪为最多 maxEntries 条（默认最近 5 局） */
+export function appendBattleHistory(
+  history: readonly BattleHistoryEntry[],
+  entry: BattleHistoryEntry,
+  maxEntries = MAX_BATTLE_HISTORY,
+): BattleHistoryEntry[] {
+  const limit = Math.max(1, Math.floor(maxEntries));
+  return [entry, ...history].slice(0, limit);
+}
+
+/** 规范化外部读取的历史战斗简报列表（防止 localStorage 脏数据崩溃） */
+export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HISTORY): BattleHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const limit = Math.max(1, Math.floor(maxEntries));
+  const validSynIds = new Set<SynergyId>(SYNERGY_LIST.map((s) => s.id));
+  const nonNegInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  const nonNegFloat = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0;
+
+  const out: BattleHistoryEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<BattleHistoryEntry>;
+    const mode: GameMode = GAME_MODE_ORDER.includes(rec.mode as GameMode) ? (rec.mode as GameMode) : 'endless';
+    const modeDef = GAME_MODE_DEFS[mode];
+    const arenaTheme: ArenaThemeId = ARENA_THEME_ORDER.includes(rec.arenaTheme as ArenaThemeId)
+      ? (rec.arenaTheme as ArenaThemeId)
+      : 'living';
+    const rank: BattleRank = VALID_RANKS.includes(rec.rank as BattleRank) ? (rec.rank as BattleRank) : 'C';
+    const haruDamage = nonNegInt(rec.haruDamage);
+    const chuyiDamage = nonNegInt(rec.chuyiDamage);
+    const totalDamage = haruDamage + chuyiDamage;
+    const haruSharePct = totalDamage > 0 ? Math.round((haruDamage / totalDamage) * 100) : 0;
+    const chuyiSharePct = totalDamage > 0 ? 100 - haruSharePct : 0;
+    const durationSec = nonNegFloat(rec.durationSec);
+    const haruSkin: HaruSkinId = HARU_SKIN_ORDER.includes(rec.haruSkin as HaruSkinId)
+      ? (rec.haruSkin as HaruSkinId)
+      : 'classic';
+    const chuyiSkin: ChuyiSkinId = CHUYI_SKIN_ORDER.includes(rec.chuyiSkin as ChuyiSkinId)
+      ? (rec.chuyiSkin as ChuyiSkinId)
+      : 'classic';
+    const mvpCat: CatId = rec.mvpCat === 'chuyi' ? 'chuyi' : 'haru';
+    const dodgeAttempts = nonNegInt(rec.dodgeAttempts);
+    const perfectDodges = nonNegInt(rec.perfectDodges);
+    const perfectDodgeRatePct =
+      dodgeAttempts > 0 ? Math.min(100, Math.round((perfectDodges / dodgeAttempts) * 100)) : 0;
+
+    const topUpgrades: TopUpgradeSummary[] = [];
+    if (Array.isArray(rec.topUpgrades)) {
+      for (const u of rec.topUpgrades) {
+        if (!u || typeof u !== 'object') continue;
+        const id = (u as Partial<TopUpgradeSummary>).id;
+        if (!id || !(id in UPGRADE_DEFS)) continue;
+        const def = UPGRADE_DEFS[id];
+        topUpgrades.push({
+          id,
+          name: def.name,
+          stacks: Math.max(1, nonNegInt((u as Partial<TopUpgradeSummary>).stacks)),
+          iconIndex: def.iconIndex,
+          accentColor: def.accentColor,
+          rarity: def.rarity,
+        });
+        if (topUpgrades.length >= 4) break;
+      }
+    }
+
+    const activeSynergies: BattleHistoryEntry['activeSynergies'] = [];
+    if (Array.isArray(rec.activeSynergies)) {
+      for (const syn of rec.activeSynergies) {
+        if (!syn || typeof syn !== 'object') continue;
+        const sid = (syn as { id?: SynergyId }).id;
+        if (!sid || !validSynIds.has(sid)) continue;
+        const def = SYNERGY_LIST.find((s) => s.id === sid);
+        if (!def) continue;
+        activeSynergies.push({ id: def.id, name: def.name, accentColor: def.accentColor });
+      }
+    }
+
+    const rankColorMap: Record<BattleRank, string> = {
+      'S+': '#FFF07C',
+      S: '#FFD166',
+      A: '#7CEEFF',
+      B: '#9BE888',
+      C: '#C8D0DA',
+    };
+
+    out.push({
+      id: nonNegInt(rec.id) || out.length + 1,
+      endedAt: nonNegInt(rec.endedAt),
+      mode,
+      modeName: modeDef.name,
+      arenaTheme,
+      victory: Boolean(rec.victory),
+      wave: Math.max(1, nonNegInt(rec.wave)),
+      maxWaves: modeDef.maxWaves,
+      score: nonNegInt(rec.score),
+      maxCombo: nonNegInt(rec.maxCombo),
+      kills: nonNegInt(rec.kills),
+      durationSec,
+      formattedDuration: formatDuration(durationSec),
+      rank,
+      rankColor: rankColorMap[rank],
+      haruDamage,
+      chuyiDamage,
+      totalDamage,
+      haruSharePct,
+      chuyiSharePct,
+      mvpCat,
+      haruSkin,
+      chuyiSkin,
+      perfectDodges,
+      dodgeAttempts,
+      perfectDodgeRatePct,
+      damageTaken: nonNegInt(rec.damageTaken),
+      shieldBlocks: nonNegInt(rec.shieldBlocks),
+      crits: nonNegInt(rec.crits),
+      maxSingleHit: nonNegInt(rec.maxSingleHit),
+      chargeAttacks: nonNegInt(rec.chargeAttacks),
+      duoUlts: nonNegInt(rec.duoUlts),
+      cansEarned: nonNegInt(rec.cansEarned),
+      topUpgrades,
+      activeSynergies,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** 计算历史战报签名（供主循环按需持久化至 localStorage） */
+export function getBattleHistorySignature(history: readonly BattleHistoryEntry[]): string {
+  return history
+    .map((e) => `${e.id}:${e.mode}:${e.victory ? 1 : 0}:${e.score}:${e.wave}:${e.cansEarned}`)
+    .join('|');
 }

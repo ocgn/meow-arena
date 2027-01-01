@@ -21,8 +21,11 @@ import {
 } from './game/meta';
 import {
   createEmptyModeRecords,
+  getBattleHistorySignature,
   getModeRecordsSignature,
+  HISTORY_STORAGE_KEY,
   MODE_STORAGE_KEY,
+  normalizeBattleHistory,
   normalizeModeRecords,
 } from './game/modes';
 import {
@@ -51,6 +54,7 @@ import {
 } from './game/touch';
 import {
   type ArenaThemeId,
+  type BattleHistoryEntry,
   type BossCodexData,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -162,6 +166,26 @@ function saveModeRecords(records: ModeRecords): void {
   }
 }
 
+/** 读取本地最近 5 局历史战斗简报 */
+function loadBattleHistory(): BattleHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeBattleHistory(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/** 写入本地最近 5 局历史战斗简报 */
+function saveBattleHistory(history: BattleHistoryEntry[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 读取本地触控手柄显示偏好 */
 function loadTouchMode(): TouchControlMode {
   try {
@@ -206,12 +230,14 @@ async function bootstrap(): Promise<void> {
   const initialCodex = loadBossCodex();
   const initialMeta = loadMetaProgress(initialCodex, initialHigh);
   const initialModes = loadModeRecords();
+  const initialHistory = loadBattleHistory();
   const state = createGameState(
     initialHigh,
     (Date.now() & 0xffffffff) | 1,
     initialCodex,
     initialMeta,
     initialModes,
+    initialHistory,
   );
 
   let touchMode: TouchControlMode = loadTouchMode();
@@ -233,6 +259,7 @@ async function bootstrap(): Promise<void> {
   let lastSavedCodexKills = getCodexTotalKills(state.bossCodex);
   let lastSavedMetaSig = getMetaSignature(state.meta);
   let lastSavedModeSig = getModeRecordsSignature(state.modeRecords);
+  let lastSavedHistorySig = getBattleHistorySignature(state.battleHistory);
 
   const ui = new UiOverlay(
     overlayEl,
@@ -561,6 +588,19 @@ async function bootstrap(): Promise<void> {
     if (currentModeSig !== lastSavedModeSig) {
       lastSavedModeSig = currentModeSig;
       saveModeRecords(state.modeRecords);
+    }
+
+    // 若最近 5 局战斗简报历史发生变化则补齐时间戳并持久化
+    const currentHistorySig = getBattleHistorySignature(state.battleHistory);
+    if (currentHistorySig !== lastSavedHistorySig) {
+      const nowMs = Date.now();
+      for (const entry of state.battleHistory) {
+        if (entry.endedAt <= 0) {
+          entry.endedAt = nowMs;
+        }
+      }
+      lastSavedHistorySig = currentHistorySig;
+      saveBattleHistory(state.battleHistory);
     }
 
     audio.updateBgm(state);

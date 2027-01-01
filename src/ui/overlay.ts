@@ -33,9 +33,12 @@ import {
 import {
   buildBattleReport,
   formatDuration,
+  formatHistoryTime,
   GAME_MODE_DEFS,
   GAME_MODE_ORDER,
+  getBattleHistorySignature,
   getModeRecordsSignature,
+  MAX_BATTLE_HISTORY,
 } from '../game/modes';
 import type {
   ArenaThemeId,
@@ -61,7 +64,7 @@ import {
   getUpgradesSheetUrl,
 } from '../render/assets';
 
-export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'nest';
+export type ArchiveTab = 'boss' | 'enemy' | 'ach' | 'history' | 'nest';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -612,12 +615,117 @@ export class UiOverlay {
       <div class="stats-strip">
         <span>局数 <strong>${s.totalRuns}</strong></span>
         <span>总击杀 <strong>${s.totalKills}</strong></span>
-        <span>拆箱 <strong>${s.totalBoxesBroken}</strong></span>
         <span>完美闪避 <strong>${s.totalPerfectDodges}</strong></span>
-        <span>合体技 <strong>${s.totalDuoUlts}</strong></span>
+        <span>平分秋色 <strong>${s.totalBalancedDuoRuns}</strong></span>
+        <span>无伤通关 <strong>${s.totalFlawlessClears}</strong></span>
         <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
       </div>
       <div class="ach-grid">${cards}</div>
+    `;
+  }
+
+  /** 渲染「最近 5 局战绩回顾」标签内容 */
+  private renderHistoryTab(state: GameState): string {
+    const history = state.battleHistory;
+    if (history.length === 0) {
+      return `
+        <div class="history-empty">
+          <strong>暂无历史战斗简报</strong>
+          <span>完成任意一局「无尽守护 / 极速十波 / Boss 连战」后，将自动收录最近 ${MAX_BATTLE_HISTORY} 局完整战报。</span>
+        </div>
+      `;
+    }
+
+    const modeIconsUrl = getModeIconsSheetUrl();
+    const upgradesUrl = getUpgradesSheetUrl();
+    const cards = history
+      .map((entry, idx) => {
+        const modeDef = GAME_MODE_DEFS[entry.mode];
+        const themeName = ARENA_THEMES[entry.arenaTheme]?.name ?? '午后客厅';
+        const timeStr = formatHistoryTime(entry.endedAt);
+        const waveText = entry.maxWaves > 0 ? `${Math.min(entry.wave, entry.maxWaves)}/${entry.maxWaves}` : `W${entry.wave}`;
+        const outcomeBadge = entry.victory
+          ? '<span class="history-outcome win">凯旋</span>'
+          : '<span class="history-outcome loss">歇业</span>';
+        const haruW = entry.totalDamage > 0 ? entry.haruSharePct : 50;
+        const chuyiW = entry.totalDamage > 0 ? entry.chuyiSharePct : 50;
+        const haruPort = this.callbacks.getPortraitPreviewUrl('haru', entry.haruSkin);
+        const chuyiPort = this.callbacks.getPortraitPreviewUrl('chuyi', entry.chuyiSkin);
+
+        const upgChips =
+          entry.topUpgrades.length > 0
+            ? entry.topUpgrades
+                .map(
+                  (u) => `
+                    <span class="history-upg-chip" title="${u.name} ×${u.stacks}">
+                      <span class="history-upg-sprite" style="background-image:url('${upgradesUrl}');background-position:-${u.iconIndex * 16}px 0;" aria-hidden="true"></span>
+                      <span style="color:${u.accentColor}">${u.name}</span>
+                      <strong>×${u.stacks}</strong>
+                    </span>
+                  `,
+                )
+                .join('')
+            : '<span class="history-no-upg">无强化词条</span>';
+
+        const synChips =
+          entry.activeSynergies.length > 0
+            ? entry.activeSynergies
+                .map((s) => `<span class="history-syn-pill" style="border-color:${s.accentColor};color:${s.accentColor}">${s.name}</span>`)
+                .join('')
+            : '';
+
+        return `
+          <article class="history-card ${entry.victory ? 'is-win' : ''}">
+            <div class="history-rank" style="border-color:${entry.rankColor}">
+              <span class="history-seq">#${idx + 1}</span>
+              <strong style="color:${entry.rankColor}">${entry.rank}</strong>
+            </div>
+            <div class="history-main">
+              <div class="history-top-row">
+                <div class="history-title-group">
+                  <span class="mode-icon-sprite" style="background-image:url('${modeIconsUrl}');background-position:-${modeDef.iconIndex * 16}px 0;" aria-hidden="true"></span>
+                  <strong style="color:${modeDef.accentColor}">${entry.modeName}</strong>
+                  ${outcomeBadge}
+                  <span class="history-meta-tag">${waveText} · ${themeName}</span>
+                  ${timeStr ? `<span class="history-time">${timeStr}</span>` : ''}
+                </div>
+                <div class="history-kpi-inline">
+                  <span>分 <strong>${entry.score}</strong></span>
+                  <span>时 <strong>${entry.formattedDuration}</strong></span>
+                  <span>连 <strong>${entry.maxCombo}</strong></span>
+                  <span>击 <strong>${entry.kills}</strong></span>
+                  <span class="history-can-inline">${renderCanIconHtml(12)} +${entry.cansEarned}</span>
+                </div>
+              </div>
+              <div class="history-share-row">
+                <img src="${haruPort}" width="24" height="24" alt="Haru" class="history-mini-port" />
+                <span class="history-cat-pct">H ${entry.haruSharePct}%${entry.mvpCat === 'haru' ? ' <em>MVP</em>' : ''}</span>
+                <div class="history-share-bar" aria-label="双猫伤害占比">
+                  <span class="share-haru" style="width:${haruW}%"></span>
+                  <span class="share-chuyi" style="width:${chuyiW}%"></span>
+                </div>
+                <span class="history-cat-pct right">${entry.mvpCat === 'chuyi' ? '<em>MVP</em> ' : ''}${entry.chuyiSharePct}% C</span>
+                <img src="${chuyiPort}" width="24" height="24" alt="Chuyi" class="history-mini-port" />
+                <div class="history-substats">
+                  <span>闪避率 <strong>${entry.perfectDodgeRatePct}%</strong></span>
+                  <span>暴击 <strong>${entry.crits}</strong></span>
+                  <span>承伤 <strong>${entry.damageTaken}</strong></span>
+                  <span>最高 <strong>${entry.maxSingleHit}</strong></span>
+                </div>
+              </div>
+              <div class="history-build-row">
+                ${upgChips}
+                ${synChips}
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="nest-tip">仅本地保存最近 ${MAX_BATTLE_HISTORY} 局战斗简报（当前 ${history.length}/${MAX_BATTLE_HISTORY} 局），按新到旧排列。</div>
+      <div class="history-list">${cards}</div>
     `;
   }
 
@@ -718,6 +826,7 @@ export class UiOverlay {
     }).join(',');
     const metaSig = getMetaSignature(state.meta);
     const modeSig = getModeRecordsSignature(state.modeRecords);
+    const historySig = getBattleHistorySignature(state.battleHistory);
     const key =
       state.phase === 'playing'
         ? 'playing'
@@ -736,6 +845,7 @@ export class UiOverlay {
             codexSig,
             metaSig,
             modeSig,
+            historySig,
             state.newBossUnlocks.join(','),
             state.newAchievements.join(','),
             state.newModeRecord ? 1 : 0,
@@ -772,14 +882,16 @@ export class UiOverlay {
               ? this.renderEnemyTab(state)
               : this.archiveTab === 'ach'
                 ? this.renderAchievementsTab(state)
-                : this.renderNestTab(state);
+                : this.archiveTab === 'history'
+                  ? this.renderHistoryTab(state)
+                  : this.renderNestTab(state);
 
         this.phaseSlot.innerHTML = `
           <div class="panel archive-panel">
             <div class="archive-top-header">
               <div class="archive-heading">
                 <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
-                <h2 class="modal-title archive-title">图鉴 · 成就 · 双猫小窝</h2>
+                <h2 class="modal-title archive-title">图鉴 · 成就 · 战绩 · 双猫小窝</h2>
               </div>
               <div class="can-wallet" title="累计可用局外猫罐头">
                 ${renderCanIconHtml(18)}
@@ -796,6 +908,9 @@ export class UiOverlay {
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'ach' ? 'active' : ''}" data-archive-tab="ach">
                 成就徽章 (${achCount}/${ACHIEVEMENT_ORDER.length})
+              </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'history' ? 'active' : ''}" data-archive-tab="history">
+                战绩回顾 (${state.battleHistory.length}/${MAX_BATTLE_HISTORY})
               </button>
               <button type="button" class="archive-tab ${this.archiveTab === 'nest' ? 'active' : ''}" data-archive-tab="nest">
                 小窝与皮肤
@@ -869,7 +984,7 @@ export class UiOverlay {
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
-            <div class="title-badge">PIXEL CAT BRAWLER · v0.16</div>
+            <div class="title-badge">PIXEL CAT BRAWLER · v0.17</div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
           </div>

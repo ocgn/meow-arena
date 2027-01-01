@@ -2,6 +2,28 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-01 09:46（北京时间）· v0.17.0 模式专属成就徽章（16 枚）与「最近 5 局战绩回顾」页签
+
+- **本次目标**：正式开启阶段六——扩充 4 枚模式/协同专属成就徽章至 **16 枚**（4×4 一屏陈列荣誉墙），并在「喵星档案」新增独立持久化的 **「战绩回顾（最近 5 局）」** 页签。
+- **像素美术与 UI 亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展 `public/assets/sprites/achievements_sheet.png` 至 `256×16`（16 枚 `16×16` 徽章，经 4 轮 10× 放大目检精雕对称性与尖峰轮廓），并同步修复 `build_upgrades_sheet` 保持 `192×16` 尺寸纯净；同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) 与 `make_preview` 排布：
+    - **12 `sprint10_clear`（极速十波通关者）**：青蓝飞翼竞速秒表奖牌；
+    - **13 `boss_rush_clear`（三冠连战制霸者）**：对称绯红金边战盾 + 连通三尖黄金王冠配 MK-V/G-IX/K-9 三色宝石；
+    - **14 `balanced_duo_mvp`（双猫平分秋色）**：严格对称银蓝（Haru）× 琥珀金（Chuyi）双猫均衡天平徽；
+    - **15 `flawless_clear`（无伤通关大师）**：冰白翡翠无瑕切面菱形神盾与四角星芒。
+  - 在 [`src/styles.css`](src/styles.css) 将 `.ach-sprite` `background-size` 升至 `512px 32px`、`.archive-panel` 适度拓宽至 `850px` 并升级 `.ach-grid` 为桌面 **4×4 一屏无滚动陈列**；五枚档案标签单行排布零换行。
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 新增 `renderHistoryTab` 与空态引导：每张历史战报卡片完整呈现 `S+`–`C` 评级、序号与时间、模式像素图标、胜负标签、分/时/连/击/罐头 KPI、实时换肤双猫迷你头像与等宽对齐输出占比条（含 `MVP` 徽章）、闪避率/暴击/承伤/最高单击、最优词条像素芯片与协同羁绊标签。
+- **玩法、成就与存档亮点**：
+  - 在 [`src/game/types.ts`](src/game/types.ts) 与 [`src/game/meta.ts`](src/game/meta.ts) 新增 4 枚成就：`sprint10_clear`（`+35` 罐）、`boss_rush_clear`（`+50` 罐）、`balanced_duo_mvp`（总输出 ≥ 300 且双猫各自占比 40%–60%，`+25` 罐）、`flawless_clear`（挑战模式零 HP 承伤通关，允许护盾挡伤，`+60` 罐），生涯统计新增 `totalBalancedDuoRuns` / `totalFlawlessClears` 并兼容旧版存档。
+  - 在 [`src/game/modes.ts`](src/game/modes.ts) 新增纯函数历史模块（`HISTORY_STORAGE_KEY = 'meow-arena-history-v1'`、`MAX_BATTLE_HISTORY = 5`、`createBattleHistoryEntry`、`appendBattleHistory`、`normalizeBattleHistory`、`formatHistoryTime`、`getBattleHistorySignature`）。
+  - 在 [`src/game/simulation.ts`](src/game/simulation.ts) 抽离 `finalizeRunEnd(state, cleared)` 统一处理凯旋与战败结算：评估新成就并奖赏罐头后生成历史战报快照置顶入队（纯模拟层置 `endedAt = 0` 保持确定性）。
+  - 在 [`src/main.ts`](src/main.ts) 独立加载/持久化最近 5 局战报并在新条目首次落盘前补齐实时时间戳。
+- **实机校验与微调**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.17`）、4×4 成就荣誉墙（`tabsWrap: 34`，`bodyH === bodyScrollH` 零滚动溢出）与战绩回顾页签逐帧截图目检，零控制台报错；根据截图对齐微调了 `.history-cat-pct` 与 `.history-substats` 固定宽度，确保不同 `MVP` 位置下所有卡片的输出条与统计列垂直严丝合缝。
+- **测试覆盖**：新增 [`tests/achievements-and-history.test.ts`](tests/achievements-and-history.test.ts)（4 项测试，覆盖新增 4 枚成就元数据与旧档解锁、`balanced_duo_mvp` 总伤/占比边界与战败判定、`flawless_clear` 护盾挡伤 vs 真实承伤隔离、战绩上限 5 局倒序裁剪/时间戳/签名/脏数据清洗）；同步更新 [`tests/meta.test.ts`](tests/meta.test.ts) 与 [`tests/modes-and-report.test.ts`](tests/modes-and-report.test.ts)。全套 18 文件 / 90 项用例与 `typecheck` / `build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.17.0`、[`src/ui/overlay.ts`](src/ui/overlay.ts) 标题徽章升至 `v0.17`；[`ROADMAP.md`](ROADMAP.md) 勾选阶段六第一项完成。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp` 原始照片文件，严格未复制/未嵌入 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段六第二项——新增无障碍与手感微调选项（屏震强度滑块、减少闪烁模式、高对比度预警描边开关及可自定义键位映射）。
+
 ## 2027-01-01 08:47（北京时间）· v0.16.0 三大挑战模式（极速十波 / Boss 连战）与局内战斗简报
 
 - **本次目标**：完成阶段五收官闭环——新增 **「极速十波」** 与 **「Boss 连战」** 两大挑战模式、独立 `localStorage` 通关时间/得分纪录及 **「局内战斗简报」**（双猫输出占比、MVP、完美闪避率、最优词条摘要与综合评级），并规划阶段六路线图。

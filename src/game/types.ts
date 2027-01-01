@@ -89,7 +89,7 @@ export interface EnemyCodexEntry {
   firstWave: number;
 }
 
-/** 12 枚成就徽章标识 */
+/** 16 枚成就徽章标识 */
 export type AchievementId =
   | 'first_paw'
   | 'wave_3_guard'
@@ -102,7 +102,11 @@ export type AchievementId =
   | 'elite_hunter'
   | 'boss_slayer'
   | 'enemy_scholar'
-  | 'can_collector';
+  | 'can_collector'
+  | 'sprint10_clear'
+  | 'boss_rush_clear'
+  | 'balanced_duo_mvp'
+  | 'flawless_clear';
 
 /** Haru 可解锁配色皮肤标识 */
 export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow';
@@ -125,6 +129,10 @@ export interface LifetimeStats {
   totalDuoUlts: number;
   totalChargeAttacks: number;
   visitedThemes: ArenaThemeId[];
+  /** 达成双猫平分秋色（各自输出 40%–60% 且总伤 ≥ 300）的对局数 */
+  totalBalancedDuoRuns: number;
+  /** 在挑战模式中零承伤通关胜利的次数 */
+  totalFlawlessClears: number;
 }
 
 /** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤与小窝装扮） */
@@ -619,6 +627,57 @@ export interface HighScoreData {
   bestCombo: number;
 }
 
+/** 单局战斗简报历史条目（用于档案「战绩回顾」最近 5 局持久化展示） */
+export interface BattleHistoryEntry {
+  id: number;
+  /** 结算时间戳（毫秒；纯模拟层置 0，由浏览器入口层落盘前填充） */
+  endedAt: number;
+  mode: GameMode;
+  modeName: string;
+  arenaTheme: ArenaThemeId;
+  victory: boolean;
+  wave: number;
+  maxWaves: number;
+  score: number;
+  maxCombo: number;
+  kills: number;
+  durationSec: number;
+  formattedDuration: string;
+  rank: 'S+' | 'S' | 'A' | 'B' | 'C';
+  rankColor: string;
+  haruDamage: number;
+  chuyiDamage: number;
+  totalDamage: number;
+  haruSharePct: number;
+  chuyiSharePct: number;
+  mvpCat: CatId;
+  haruSkin: HaruSkinId;
+  chuyiSkin: ChuyiSkinId;
+  perfectDodges: number;
+  dodgeAttempts: number;
+  perfectDodgeRatePct: number;
+  damageTaken: number;
+  shieldBlocks: number;
+  crits: number;
+  maxSingleHit: number;
+  chargeAttacks: number;
+  duoUlts: number;
+  cansEarned: number;
+  topUpgrades: {
+    id: UpgradeId;
+    name: string;
+    stacks: number;
+    iconIndex: number;
+    accentColor: string;
+    rarity: 'common' | 'rare';
+  }[];
+  activeSynergies: {
+    id: SynergyId;
+    name: string;
+    accentColor: string;
+  }[];
+}
+
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */
 export interface ModeRecords {
   sprint10Clears: number;
@@ -729,6 +788,8 @@ export interface GameState {
   modeRecords: ModeRecords;
   /** 本局是否刷新了当前挑战模式的最佳通关/得分纪录 */
   newModeRecord: boolean;
+  /** 最近 5 局战斗简报历史记录（按新到旧倒序排列） */
+  battleHistory: BattleHistoryEntry[];
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

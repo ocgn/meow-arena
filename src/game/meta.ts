@@ -169,7 +169,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
   },
 };
 
-/** 成就徽章静态定义（12 枚，iconIndex 对应 achievements_sheet.png） */
+/** 成就徽章静态定义（16 枚，iconIndex 对应 achievements_sheet.png） */
 export interface AchievementDef {
   id: AchievementId;
   name: string;
@@ -193,6 +193,10 @@ export const ACHIEVEMENT_ORDER: readonly AchievementId[] = [
   'boss_slayer',
   'enemy_scholar',
   'can_collector',
+  'sprint10_clear',
+  'boss_rush_clear',
+  'balanced_duo_mvp',
+  'flawless_clear',
 ] as const;
 
 export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
@@ -302,6 +306,42 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
     rewardCans: 30,
     iconIndex: 11,
     accentColor: '#FFE88A',
+    rarity: 'gold',
+  },
+  sprint10_clear: {
+    id: 'sprint10_clear',
+    name: '极速十波通关者',
+    desc: '通关「极速十波」竞速挑战模式',
+    rewardCans: 35,
+    iconIndex: 12,
+    accentColor: '#6CEEFF',
+    rarity: 'rare',
+  },
+  boss_rush_clear: {
+    id: 'boss_rush_clear',
+    name: '三冠连战制霸者',
+    desc: '通关「Boss 连战」三连决战模式',
+    rewardCans: 50,
+    iconIndex: 13,
+    accentColor: '#FF8B6B',
+    rarity: 'gold',
+  },
+  balanced_duo_mvp: {
+    id: 'balanced_duo_mvp',
+    name: '双猫平分秋色',
+    desc: '总输出 ≥ 300 且双猫各自占比达 40%–60%',
+    rewardCans: 25,
+    iconIndex: 14,
+    accentColor: '#F7D774',
+    rarity: 'rare',
+  },
+  flawless_clear: {
+    id: 'flawless_clear',
+    name: '无伤通关大师',
+    desc: '在任意挑战模式中零承伤通关胜利',
+    rewardCans: 60,
+    iconIndex: 15,
+    accentColor: '#98F2DB',
     rarity: 'gold',
   },
 };
@@ -463,6 +503,8 @@ export function createEmptyMetaProgress(): MetaProgressData {
       totalDuoUlts: 0,
       totalChargeAttacks: 0,
       visitedThemes: ['living'],
+      totalBalancedDuoRuns: 0,
+      totalFlawlessClears: 0,
     },
     enemyCodex,
     achievements,
@@ -502,6 +544,8 @@ export function normalizeMetaProgress(
       out.stats.totalPerfectDodges = nonNeg(s.totalPerfectDodges);
       out.stats.totalDuoUlts = nonNeg(s.totalDuoUlts);
       out.stats.totalChargeAttacks = nonNeg(s.totalChargeAttacks);
+      out.stats.totalBalancedDuoRuns = nonNeg(s.totalBalancedDuoRuns);
+      out.stats.totalFlawlessClears = nonNeg(s.totalFlawlessClears);
       if (Array.isArray(s.visitedThemes)) {
         const validThemes = new Set<ArenaThemeId>();
         for (const t of s.visitedThemes) {
@@ -628,7 +672,7 @@ export function isCatSkinUnlocked(meta: MetaProgressData, catId: CatId, skinId: 
   return meta.unlockedChuyiSkins.includes(skinId as ChuyiSkinId);
 }
 
-/** 评估全部 12 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
+/** 评估全部 16 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
 export function evaluateAchievements(
   meta: MetaProgressData,
   snapshot: {
@@ -636,6 +680,8 @@ export function evaluateAchievements(
     maxCombo: number;
     bestWave: number;
     bestCombo: number;
+    sprint10Clears?: number;
+    bossRushClears?: number;
   },
 ): AchievementId[] {
   const s = meta.stats;
@@ -656,6 +702,10 @@ export function evaluateAchievements(
     boss_slayer: s.totalBossKills >= 1,
     enemy_scholar: defeatedCount >= ENEMY_CODEX_ORDER.length,
     can_collector: s.totalCansPicked >= 15,
+    sprint10_clear: (snapshot.sprint10Clears ?? 0) >= 1,
+    boss_rush_clear: (snapshot.bossRushClears ?? 0) >= 1,
+    balanced_duo_mvp: s.totalBalancedDuoRuns >= 1,
+    flawless_clear: s.totalFlawlessClears >= 1,
   };
 
   const newlyUnlocked: AchievementId[] = [];
@@ -688,6 +738,8 @@ export function getMetaSignature(meta: MetaProgressData): string {
     s.totalPerfectDodges,
     s.totalDuoUlts,
     s.totalChargeAttacks,
+    s.totalBalancedDuoRuns,
+    s.totalFlawlessClears,
     s.visitedThemes.join('.'),
     codexKills,
     achCount,

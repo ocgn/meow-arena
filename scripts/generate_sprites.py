@@ -3129,8 +3129,8 @@ def build_upgrades_sheet() -> Image.Image:
 
 
 def build_achievements_sheet() -> Image.Image:
-    """生成 12 枚 16×16 成就徽章精细像素图标（192×16，统一选择性深色轮廓与 4 层明暗）。"""
-    sheet = Image.new("RGBA", (192, 16), (0, 0, 0, 0))
+    """生成 16 枚 16×16 成就徽章精细像素图标（256×16，统一选择性深色轮廓与 4 层明暗）。"""
+    sheet = Image.new("RGBA", (256, 16), (0, 0, 0, 0))
 
     # 0: first_paw 初展猫爪（圆润银白肉垫猫爪）
     ic0 = PixelCanvas(16, 16)
@@ -3265,7 +3265,144 @@ def build_achievements_sheet() -> Image.Image:
     ic11.set(2, 4, hex_rgba("#FFE97D"))
     ic11.apply_outline(hex_rgba("#19222E"))
 
-    icons = [ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7, ic8, ic9, ic10, ic11]
+    # 12: sprint10_clear 极速十波通关者（青蓝飞翼竞速秒表奖牌，严格对称防裁切）
+    ic12 = PixelCanvas(16, 16)
+    # 两侧对称疾风飞翼（保留 1px 描边余量）
+    for wy, wx_l, col in ((6, 1, "#E8F9FF"), (7, 2, "#D2F4FF"), (8, 3, "#8CD9F5")):
+        ic12.fill_rect(wx_l, wy, 3, 1, hex_rgba(col))
+        ic12.fill_rect(15 - wx_l - 2, wy, 3, 1, hex_rgba(col))
+    # 顶冠金环与按柄（留出 y=0 描边行）
+    ic12.fill_rect(6, 2, 4, 1, hex_rgba("#FFF5B8"))
+    ic12.fill_rect(7, 3, 2, 1, hex_rgba("#D99B29"))
+    ic12.set(11, 4, hex_rgba("#FFE58F"))
+    # 秒表金框外环（cx=7.5 对称）
+    ic12.fill_ellipse(7.5, 9.0, 4.4, 4.4, lambda x, y, nx, ny: (
+        hex_rgba("#FFF2B2") if ny < -0.2 else (hex_rgba("#E6A638") if ny < 0.35 else hex_rgba("#A86E18"))
+    ))
+    # 深青表盘与闪电指针
+    ic12.fill_ellipse(7.5, 9.0, 3.1, 3.1, lambda x, y, nx, ny: hex_rgba("#1A435C") if ny < 0.1 else hex_rgba("#112C3D"))
+    ic12.draw_line(7, 9, 7, 6, hex_rgba("#6CEEFF"))
+    ic12.draw_line(8, 9, 10, 8, hex_rgba("#FFF6B8"))
+    ic12.set(7, 9, hex_rgba("#FFFFFF"))
+    ic12.set(8, 9, hex_rgba("#FFFFFF"))
+    ic12.set(5, 8, hex_rgba("#9CF5FF"))
+    ic12.set(9, 11, hex_rgba("#6CEEFF"))
+    ic12.apply_outline(hex_rgba("#142433"))
+
+    # 13: boss_rush_clear 三冠连战制霸者（对称绯红战盾与高对比三尖王冠）
+    ic13 = PixelCanvas(16, 16)
+    # 手工对称尖盾轮廓（宽度 x=2..13，中心 x=7.5）
+    shield_rows = [
+        (2, 4, 11),
+        (3, 2, 13),
+        (4, 2, 13),
+        (5, 2, 13),
+        (6, 2, 13),
+        (7, 2, 13),
+        (8, 3, 12),
+        (9, 3, 12),
+        (10, 4, 11),
+        (11, 5, 10),
+        (12, 6, 9),
+        (13, 7, 8),
+    ]
+    for ry, x0, x1 in shield_rows:
+        for rx in range(x0, x1 + 1):
+            is_border = (rx == x0 or rx == x1 or ry == 2 or ry == 13)
+            if is_border:
+                ic13.set(rx, ry, hex_rgba("#FFE07A") if ry < 8 else hex_rgba("#C48A22"))
+            else:
+                ic13.set(rx, ry, hex_rgba("#B3293B") if ry < 7 else (hex_rgba("#821C2B") if ry < 11 else hex_rgba("#54111D")))
+    # 鎏金三尖王冠（三峰连通清晰，配三颗 Boss 色宝石）
+    crown_px = [
+        (7, 4), (8, 4),
+        (4, 5), (7, 5), (8, 5), (11, 5),
+        (4, 6), (5, 6), (7, 6), (8, 6), (10, 6), (11, 6),
+        (4, 7), (5, 7), (6, 7), (7, 7), (8, 7), (9, 7), (10, 7), (11, 7),
+        (4, 8), (5, 8), (6, 8), (7, 8), (8, 8), (9, 8), (10, 8), (11, 8),
+        (4, 9), (5, 9), (6, 9), (7, 9), (8, 9), (9, 9), (10, 9), (11, 9),
+    ]
+    for cx, cy in crown_px:
+        col = "#FFF6B8" if cy <= 5 else ("#F2B830" if cy <= 8 else "#BA7A14")
+        ic13.set(cx, cy, hex_rgba(col))
+    ic13.set(7, 4, hex_rgba("#FFFFFF"))
+    ic13.set(8, 4, hex_rgba("#FFF6B8"))
+    ic13.set(4, 5, hex_rgba("#FFF6B8"))
+    ic13.set(11, 5, hex_rgba("#FFF6B8"))
+    # 三颗不同 Boss 宝石（橙 MK-V / 紫 G-IX / 红 K-9）
+    ic13.set(5, 8, hex_rgba("#FF9B42"))
+    ic13.set(7, 8, hex_rgba("#A898FF"))
+    ic13.set(8, 8, hex_rgba("#A898FF"))
+    ic13.set(10, 8, hex_rgba("#FF4D57"))
+    ic13.set(4, 9, hex_rgba("#9E6410"))
+    ic13.set(11, 9, hex_rgba("#9E6410"))
+    ic13.apply_outline(hex_rgba("#240910"))
+
+    # 14: balanced_duo_mvp 双猫平分秋色（严格对称银蓝×琥珀金均衡天平徽）
+    ic14 = PixelCanvas(16, 16)
+    # 中心立柱与底座（对称中心 x=7.5）
+    ic14.fill_rect(7, 3, 2, 10, hex_rgba("#E0A638"))
+    ic14.fill_rect(7, 4, 1, 8, hex_rgba("#FFF2B2"))
+    ic14.fill_rect(5, 13, 6, 1, hex_rgba("#C48A22"))
+    ic14.fill_rect(4, 12, 8, 1, hex_rgba("#FFE58F"))
+    # 横梁
+    ic14.fill_rect(2, 4, 12, 1, hex_rgba("#FFE58F"))
+    ic14.fill_rect(2, 5, 12, 1, hex_rgba("#B87A18"))
+    # 顶饰平衡金星
+    ic14.fill_rect(7, 2, 2, 2, hex_rgba("#FFF8C8"))
+    ic14.set(7, 2, hex_rgba("#FFFFFF"))
+    # 吊链
+    ic14.set(3, 6, hex_rgba("#DCE2EA"))
+    ic14.set(12, 6, hex_rgba("#FFE58F"))
+    # 左秤盘：Haru 银蓝小猫面圆盘
+    ic14.fill_rect(2, 7, 3, 4, hex_rgba("#DCE2EA"))
+    ic14.fill_rect(1, 8, 5, 2, hex_rgba("#B8C6D6"))
+    ic14.fill_rect(2, 10, 3, 1, hex_rgba("#76889E"))
+    ic14.set(2, 7, hex_rgba("#FFFFFF"))
+    ic14.set(3, 8, hex_rgba("#8FA96B"))
+    ic14.set(3, 9, hex_rgba("#F2A6B3"))
+    # 右秤盘：Chuyi 琥珀金小猫面圆盘
+    ic14.fill_rect(11, 7, 3, 4, hex_rgba("#E0A863"))
+    ic14.fill_rect(10, 8, 5, 2, hex_rgba("#C6833E"))
+    ic14.fill_rect(11, 10, 3, 1, hex_rgba("#8A4E20"))
+    ic14.set(11, 7, hex_rgba("#FAF5EC"))
+    ic14.set(12, 8, hex_rgba("#9AC66C"))
+    ic14.set(12, 9, hex_rgba("#5B371C"))
+    ic14.apply_outline(hex_rgba("#211812"))
+
+    # 15: flawless_clear 无伤通关大师（对称冰白翡翠无瑕菱形神盾）
+    ic15 = PixelCanvas(16, 16)
+    for ry in range(2, 14):
+        dist_y = abs(ry - 7.5)
+        half = int(round(6.0 - dist_y))
+        x0 = 7 - half
+        x1 = 8 + half
+        for rx in range(x0, x1 + 1):
+            is_outer = (rx == x0 or rx == x1 or ry == 2 or ry == 13)
+            if is_outer:
+                ic15.set(rx, ry, hex_rgba("#FFF5B8") if rx + ry < 15 else hex_rgba("#D99B29"))
+            elif rx <= 7 and ry <= 7:
+                ic15.set(rx, ry, hex_rgba("#E8FFFF"))
+            elif rx + ry < 15:
+                ic15.set(rx, ry, hex_rgba("#98F2DB"))
+            elif ry <= 9:
+                ic15.set(rx, ry, hex_rgba("#4CC4AD"))
+            else:
+                ic15.set(rx, ry, hex_rgba("#2A8778"))
+    # 中心无瑕四角星芒
+    ic15.fill_rect(7, 7, 2, 2, hex_rgba("#FFFFFF"))
+    ic15.set(7, 5, hex_rgba("#FFFFFF"))
+    ic15.set(8, 5, hex_rgba("#FFFFFF"))
+    ic15.set(7, 10, hex_rgba("#FFF6B8"))
+    ic15.set(8, 10, hex_rgba("#FFF6B8"))
+    ic15.set(5, 7, hex_rgba("#FFFFFF"))
+    ic15.set(10, 8, hex_rgba("#FFF6B8"))
+    ic15.apply_outline(hex_rgba("#16302B"))
+
+    icons = [
+        ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7,
+        ic8, ic9, ic10, ic11, ic12, ic13, ic14, ic15,
+    ]
     for idx, ic in enumerate(icons):
         sheet.alpha_composite(ic.img, (idx * 16, 0))
     return sheet
@@ -3718,7 +3855,7 @@ def make_preview(out_path: str, assets_dir: str) -> None:
     paste_s(boss_hound, 16, 2080, 3)
     paste_s(boss_hound_icon, 1220, 2120, 4)
     paste_s(ach, 16, 2300, 4)
-    paste_s(nests, 840, 2300, 4)
+    paste_s(nests, 1080, 2300, 4)
     paste_s(touch, 16, 2420, 4)
     paste_s(modes, 380, 2420, 4)
 

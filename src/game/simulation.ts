@@ -73,17 +73,22 @@ import {
 } from './collision';
 import { nextRand, randRange } from './rng';
 import {
+  appendBattleHistory,
+  buildBattleReport,
   buildBossRushQueue,
+  createBattleHistoryEntry,
   createEmptyModeRecords,
   createEmptyRunStats,
   GAME_MODE_DEFS,
   getBossRushEffectiveWave,
+  normalizeBattleHistory,
   normalizeModeRecords,
 } from './modes';
 import {
   ARENA_BOUNDS,
   type ArenaThemeId,
   type AudioEventType,
+  type BattleHistoryEntry,
   type BossCodexData,
   type BossStrikeTarget,
   type CatId,
@@ -244,6 +249,7 @@ export function createGameState(
   bossCodex?: Partial<BossCodexData> | null,
   meta?: Partial<MetaProgressData> | null,
   modeRecords?: Partial<ModeRecords> | null,
+  battleHistory?: readonly BattleHistoryEntry[] | null,
 ): GameState {
   let idCounter = 1;
   const normalizedBoss = bossCodex ? normalizeBossCodex(bossCodex) : createEmptyBossCodex();
@@ -251,6 +257,7 @@ export function createGameState(
     ? normalizeMetaProgress(meta, normalizedBoss, highScore)
     : normalizeMetaProgress(null, normalizedBoss, highScore);
   const normalizedModes = modeRecords ? normalizeModeRecords(modeRecords) : createEmptyModeRecords();
+  const normalizedHistory = battleHistory ? normalizeBattleHistory(battleHistory) : [];
   const state: GameState = {
     phase: 'title',
     selectedStartCat: 'haru',
@@ -307,6 +314,7 @@ export function createGameState(
     runStats: createEmptyRunStats('haru'),
     modeRecords: normalizedModes,
     newModeRecord: false,
+    battleHistory: normalizedHistory,
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -329,6 +337,8 @@ function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
     maxCombo: state.maxCombo,
     bestWave: state.highScore.bestWave,
     bestCombo: state.highScore.bestCombo,
+    sprint10Clears: state.modeRecords.sprint10Clears,
+    bossRushClears: state.modeRecords.bossRushClears,
   });
   if (newly.length === 0) return;
 
@@ -527,6 +537,25 @@ function updateChallengeRecordOnEnd(state: GameState, cleared: boolean): void {
   }
 }
 
+/** 在对局结束（胜利或战败）时统一统计模式成就、解锁奖赏并收录最近 5 局战报 */
+function finalizeRunEnd(state: GameState, cleared: boolean): void {
+  const preReport = buildBattleReport(state);
+  // 双猫平分秋色：总输出 ≥ 300 且两只猫输出占比均处于 40%–60%
+  if (preReport.totalDamage >= 300 && preReport.haruSharePct >= 40 && preReport.haruSharePct <= 60) {
+    state.meta.stats.totalBalancedDuoRuns += 1;
+  }
+  // 无伤通关大师：挑战模式胜利通关且整局 HP 承伤为 0（允许护盾挡伤）
+  if (cleared && state.runStats.damageTaken === 0) {
+    state.meta.stats.totalFlawlessClears += 1;
+  }
+  checkAndUnlockAchievements(state, false);
+
+  const finalReport = buildBattleReport(state);
+  const maxExistingId = state.battleHistory.reduce((acc, item) => Math.max(acc, item.id), 0);
+  const entry = createBattleHistoryEntry(state, finalReport, maxExistingId + 1, 0);
+  state.battleHistory = appendBattleHistory(state.battleHistory, entry);
+}
+
 /** 挑战模式（极速十波 / Boss 连战）通关凯旋结算 */
 function finishRunVictory(state: GameState): void {
   state.phase = 'gameover';
@@ -580,7 +609,7 @@ function finishRunVictory(state: GameState): void {
     life: 1.1,
     maxLife: 1.1,
   });
-  checkAndUnlockAchievements(state, false);
+  finalizeRunEnd(state, true);
 }
 
 /** 选择初始开局场景主题（标题界面实时预览背景） */
@@ -2589,7 +2618,7 @@ function damagePlayer(state: GameState, damage: number, fromX: number, fromY: nu
       state.highScore.bestCombo = state.maxCombo;
     }
     updateChallengeRecordOnEnd(state, false);
-    checkAndUnlockAchievements(state, false);
+    finalizeRunEnd(state, false);
   }
 }
 

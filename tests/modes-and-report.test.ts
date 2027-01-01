@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveBgmTrack } from '../src/audio/bgm-patterns';
+import { ACHIEVEMENT_DEFS } from '../src/game/meta';
 import {
   buildBattleReport,
   buildBossRushQueue,
@@ -92,12 +93,23 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     expect(state.phase).toBe('gameover');
     expect(state.victory).toBe(true);
     expect(state.player.anim).toBe('victory');
-    // 波次通关 5 罐 + 极速十波额外 30 罐 + 首次达第 3 波成就「客厅小卫士」15 罐
+    // 波次通关 5 罐 + 极速十波额外 30 罐 + 客厅小卫士 15 罐 + 极速十波通关者 35 罐 + 无伤通关大师 60 罐
     expect(state.newAchievements).toContain('wave_3_guard');
-    expect(state.meta.cans - cansBefore).toBe(5 + GAME_MODE_DEFS.sprint10.clearCanBonus + 15);
+    expect(state.newAchievements).toContain('sprint10_clear');
+    expect(state.newAchievements).toContain('flawless_clear');
+    expect(state.meta.cans - cansBefore).toBe(
+      5 +
+        GAME_MODE_DEFS.sprint10.clearCanBonus +
+        ACHIEVEMENT_DEFS.wave_3_guard.rewardCans +
+        ACHIEVEMENT_DEFS.sprint10_clear.rewardCans +
+        ACHIEVEMENT_DEFS.flawless_clear.rewardCans,
+    );
     expect(state.modeRecords.sprint10Clears).toBe(1);
     expect(state.modeRecords.bestSprintTime).toBeGreaterThan(0);
     expect(state.newModeRecord).toBe(true);
+    expect(state.battleHistory).toHaveLength(1);
+    expect(state.battleHistory[0].victory).toBe(true);
+    expect(state.battleHistory[0].mode).toBe('sprint10');
     expect(state.audioEvents.some((ev) => ev.type === 'run_victory')).toBe(true);
 
     // 胜利 BGM 应切至明亮上扬版序曲，而非战败慢放
@@ -173,9 +185,19 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     advance(state, 1.4);
     expect(state.phase).toBe('gameover');
     expect(state.victory).toBe(true);
-    expect(state.meta.cans - cansBefore).toBe(5 + GAME_MODE_DEFS.boss_rush.clearCanBonus);
+    expect(state.newAchievements).toContain('boss_rush_clear');
+    expect(state.newAchievements).toContain('flawless_clear');
+    expect(state.meta.cans - cansBefore).toBe(
+      5 +
+        GAME_MODE_DEFS.boss_rush.clearCanBonus +
+        ACHIEVEMENT_DEFS.boss_rush_clear.rewardCans +
+        ACHIEVEMENT_DEFS.flawless_clear.rewardCans,
+    );
     expect(state.modeRecords.bossRushClears).toBe(1);
     expect(state.modeRecords.bestBossRushScore).toBe(state.score);
+    expect(state.battleHistory).toHaveLength(1);
+    expect(state.battleHistory[0].mode).toBe('boss_rush');
+    expect(state.battleHistory[0].victory).toBe(true);
   });
 
   it('精确追踪双猫输出占比、合体共鸣均分、灼烧来源、完美闪避率与综合评级', () => {
