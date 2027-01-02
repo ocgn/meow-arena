@@ -5,7 +5,7 @@
  * - 复古像素街机 HUD（64×64 像素立绘头像缩放至 32×32 + 血条/能量/切换徽章/波次/连击）
  */
 
-import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
+import { ARENA_DECOR, ARENA_THEME_ORDER, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
 import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import {
   COMBO_CHALLENGE_MILESTONE_ORDER,
@@ -17,7 +17,8 @@ import {
   getComboRankProgress,
 } from '../game/combo-style';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
-import { ARENA_EVENT_DEFS, isGoldenCatnipActive } from '../game/events';
+import { ARENA_EVENT_DEFS, getActiveArenaEventSlots, isGoldenCatnipActive } from '../game/events';
+import { WEATHER_DEFS, type WeatherId } from '../game/weather';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel, type HistoryFilterMode } from '../game/modes';
 import { formatMicroCountdown } from '../game/micro-challenges';
 import {
@@ -166,6 +167,45 @@ const ONSEN_CLOUD_SEEDS = [
   { x0: 176, y: 10, w: 34, speed: 2.3 },
   { x0: 320, y: 14, w: 26, speed: 3.6 },
 ] as const;
+
+/** 无尽守护动态天气确定性种子（暖风叶/细雨丝/雨点涟漪/轻雪粒/金辉尘） */
+const WEATHER_BREEZE_SEEDS = Array.from({ length: 18 }, (_, i) => ({
+  baseX: (i * 31 + 17) % 440,
+  baseY: 64 + ((i * 23) % 176),
+  speedX: 28 + (i % 4) * 9,
+  speedY: 7 + (i % 3) * 3,
+  phase: i * 1.43,
+  tint: i % 3,
+}));
+
+const WEATHER_DRIZZLE_SEEDS = Array.from({ length: 34 }, (_, i) => ({
+  baseX: (i * 37 + (i % 5) * 13) % 460,
+  baseY: (i * 29) % 210,
+  speed: 126 + (i % 4) * 26,
+  len: 5 + (i % 3) * 2,
+  bright: i % 4 === 0,
+}));
+
+const WEATHER_RIPPLE_SEEDS = Array.from({ length: 7 }, (_, i) => ({
+  x: 44 + ((i * 61 + 29) % 392),
+  y: 86 + ((i * 47 + 19) % 146),
+  phase: i * 0.71,
+}));
+
+const WEATHER_SNOW_SEEDS = Array.from({ length: 24 }, (_, i) => ({
+  baseX: (i * 27 + (i % 4) * 11) % 452,
+  speedY: 18 + (i % 4) * 5,
+  driftX: -12 - (i % 3) * 4,
+  phase: i * 1.31,
+  big: i % 5 === 0,
+}));
+
+const WEATHER_GOLDEN_SEEDS = Array.from({ length: 16 }, (_, i) => ({
+  baseX: 30 + ((i * 31) % 420),
+  baseY: 66 + ((i * 29) % 172),
+  phase: i * 1.67,
+  big: i % 4 === 0,
+}));
 
 /** Y-sort 可渲染条目 */
 interface DrawableEntry {
@@ -461,7 +501,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.51',
+      versionLabel: 'v0.52',
     });
   }
 
@@ -473,7 +513,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.51',
+      versionLabel: 'v0.52',
       filterMode,
     });
   }
@@ -484,7 +524,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.51',
+      versionLabel: 'v0.52',
     });
   }
 
@@ -1546,6 +1586,11 @@ export class GameRenderer {
       this.drawStudyStarDust(state.time);
     }
 
+    // 9.6 无尽守护「六主题全巡礼」动态天气氛围叠层（严格避让 HUD 与高对比预警）
+    if (state.weather.enabled && state.weather.current !== 'clear') {
+      this.drawDynamicWeatherOverlay(state.weather.current, state.time, state.weather.shiftTimer);
+    }
+
     // 10. 瞄准准星（仅非触控战斗中显示，避免触屏残影）
     if (state.phase === 'playing' && this.mousePos && !this.touchMode) {
       this.drawReticle(this.mousePos.x, this.mousePos.y, state.player.activeCat);
@@ -2297,6 +2342,201 @@ export class GameRenderer {
     }
   }
 
+  /** 绘制无尽守护动态天气像素覆盖层（暖风拂叶 / 斜织细雨 / 轻雪纷飞 / 金辉暮霞） */
+  private drawDynamicWeatherOverlay(weatherId: WeatherId, time: number, shiftTimer: number): void {
+    const ctx = this.ctx;
+    const def = WEATHER_DEFS[weatherId];
+    const reduce = this.accessibility.reduceFlash;
+    const rate = reduce ? 0.52 : 1;
+
+    ctx.save();
+    // 极轻低饱和氛围叠色
+    if (def.overlayTint) {
+      ctx.fillStyle = def.overlayTint;
+      ctx.fillRect(14, 58, CANVAS_WIDTH - 28, CANVAS_HEIGHT - 72);
+    }
+
+    // 换天瞬间柔光过渡微闪
+    if (shiftTimer > 0) {
+      const p = Math.min(1, shiftTimer / 1.1);
+      ctx.fillStyle = `rgba(255, 250, 232, ${(p * (reduce ? 0.08 : 0.16)).toFixed(3)})`;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    const spanW = CANVAS_WIDTH - 36;
+    const spanH = CANVAS_HEIGHT - 86;
+
+    if (weatherId === 'breeze') {
+      // 极细斜风丝 + 翻面飘落暖杏/嫩绿/奶油小叶
+      ctx.fillStyle = 'rgba(255, 250, 224, 0.15)';
+      for (let i = 0; i < 4; i++) {
+        const wy = 78 + i * 44;
+        const wx = 18 + Math.round(((time * 92 * rate + i * 119) % (spanW + 60)) - 30);
+        ctx.fillRect(wx, wy, 22, 1);
+      }
+      for (const seed of WEATHER_BREEZE_SEEDS) {
+        const rawX = seed.baseX + time * seed.speedX * rate;
+        const rawY = seed.baseY + time * seed.speedY * rate + Math.sin(time * 2.2 + seed.phase) * 7;
+        const x = 18 + (((Math.round(rawX) - 18) % spanW) + spanW) % spanW;
+        const y = 62 + (((Math.round(rawY) - 62) % spanH) + spanH) % spanH;
+        const flip = Math.floor(time * 5 + seed.phase) % 2 === 0;
+        ctx.fillStyle =
+          seed.tint === 0
+            ? 'rgba(154, 238, 178, 0.72)'
+            : seed.tint === 1
+              ? 'rgba(255, 214, 152, 0.72)'
+              : 'rgba(255, 248, 220, 0.68)';
+        ctx.fillRect(x, y, flip ? 3 : 2, flip ? 1 : 2);
+      }
+    } else if (weatherId === 'drizzle') {
+      // 冷青透亮斜雨丝 + 地面随机瞬现 3×1 白色雨点涟漪
+      for (const seed of WEATHER_DRIZZLE_SEEDS) {
+        const t = time * seed.speed * rate + seed.baseY * 1.9;
+        const ry = 56 + (t % (spanH + 14));
+        const rx = 18 + ((((seed.baseX - t * 0.28) % spanW) + spanW) % spanW);
+        ctx.fillStyle = seed.bright ? 'rgba(202, 238, 255, 0.56)' : 'rgba(128, 190, 238, 0.34)';
+        for (let s = 0; s < seed.len; s++) {
+          ctx.fillRect(Math.round(rx - s * 0.32), Math.round(ry + s), 1, 1);
+        }
+      }
+      if (!reduce) {
+        for (const rip of WEATHER_RIPPLE_SEEDS) {
+          const cyc = (time * 1.9 + rip.phase) % 1;
+          if (cyc > 0.36) continue;
+          const a = (1 - cyc / 0.36) * 0.45;
+          ctx.fillStyle = `rgba(218, 246, 255, ${a.toFixed(2)})`;
+          const w = cyc > 0.18 ? 5 : 3;
+          ctx.fillRect(rip.x - Math.floor(w / 2), rip.y, w, 1);
+        }
+      }
+    } else if (weatherId === 'snow_flurry') {
+      // 轻雪斜飘粒与霜青柔光
+      for (const seed of WEATHER_SNOW_SEEDS) {
+        const y = 60 + Math.round((time * seed.speedY * rate + seed.phase * 53) % spanH);
+        const rawX = seed.baseX + Math.sin(time * 1.35 + seed.phase) * 11 + time * seed.driftX * rate;
+        const x = 18 + (((Math.round(rawX) - 18) % spanW) + spanW) % spanW;
+        ctx.fillStyle = seed.big ? 'rgba(250, 253, 255, 0.85)' : 'rgba(214, 240, 255, 0.62)';
+        ctx.fillRect(x, y, seed.big ? 2 : 1, seed.big ? 2 : 1);
+      }
+    } else if (weatherId === 'golden_hour') {
+      // 左上角斜射暖琥珀金光柱 + 缓缓起伏的璀璨金尘
+      ctx.fillStyle = 'rgba(255, 206, 114, 0.06)';
+      ctx.beginPath();
+      ctx.moveTo(18, 56);
+      ctx.lineTo(138, 56);
+      ctx.lineTo(292, 248);
+      ctx.lineTo(148, 248);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 224, 150, 0.04)';
+      ctx.beginPath();
+      ctx.moveTo(210, 56);
+      ctx.lineTo(296, 56);
+      ctx.lineTo(426, 248);
+      ctx.lineTo(318, 248);
+      ctx.closePath();
+      ctx.fill();
+      for (const seed of WEATHER_GOLDEN_SEEDS) {
+        const x = Math.round(seed.baseX + Math.sin(time * 0.6 + seed.phase) * 10);
+        const y = Math.round(seed.baseY + Math.cos(time * 0.5 + seed.phase * 1.2) * 7);
+        const a = reduce ? 0.42 : 0.25 + (Math.sin(time * 2.4 + seed.phase) * 0.5 + 0.5) * 0.46;
+        ctx.fillStyle = `rgba(255, 228, 134, ${a.toFixed(2)})`;
+        const s = seed.big ? 2 : 1;
+        ctx.fillRect(x, y, s, s);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /** 绘制锐利 7×7 像素点阵天气小图标（晴朗 / 暖风 / 细雨 / 轻雪 / 金辉） */
+  private drawWeatherGlyph(weatherId: WeatherId, x: number, y: number): void {
+    const ctx = this.ctx;
+    const ox = Math.round(x);
+    const oy = Math.round(y);
+    if (weatherId === 'clear') {
+      ctx.fillStyle = '#FFE57F';
+      ctx.fillRect(ox + 2, oy + 2, 3, 3);
+      ctx.fillRect(ox + 3, oy, 1, 1);
+      ctx.fillRect(ox + 3, oy + 6, 1, 1);
+      ctx.fillRect(ox, oy + 3, 1, 1);
+      ctx.fillRect(ox + 6, oy + 3, 1, 1);
+    } else if (weatherId === 'breeze') {
+      ctx.fillStyle = '#98F0B4';
+      ctx.fillRect(ox, oy + 2, 5, 1);
+      ctx.fillRect(ox + 5, oy + 1, 1, 1);
+      ctx.fillRect(ox + 1, oy + 4, 5, 1);
+      ctx.fillRect(ox, oy + 5, 1, 1);
+    } else if (weatherId === 'drizzle') {
+      ctx.fillStyle = '#DCEEFF';
+      ctx.fillRect(ox + 1, oy + 1, 5, 2);
+      ctx.fillRect(ox + 2, oy, 3, 1);
+      ctx.fillStyle = '#7CE0FF';
+      ctx.fillRect(ox + 1, oy + 4, 1, 2);
+      ctx.fillRect(ox + 4, oy + 4, 1, 2);
+    } else if (weatherId === 'snow_flurry') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(ox + 3, oy, 1, 7);
+      ctx.fillRect(ox, oy + 3, 7, 1);
+      ctx.fillStyle = '#B8ECFF';
+      ctx.fillRect(ox + 1, oy + 1, 1, 1);
+      ctx.fillRect(ox + 5, oy + 1, 1, 1);
+      ctx.fillRect(ox + 1, oy + 5, 1, 1);
+      ctx.fillRect(ox + 5, oy + 5, 1, 1);
+    } else {
+      ctx.fillStyle = '#FF9C4D';
+      ctx.fillRect(ox + 1, oy + 3, 5, 2);
+      ctx.fillStyle = '#FFE57F';
+      ctx.fillRect(ox + 2, oy + 2, 3, 1);
+      ctx.fillStyle = '#FFD08A';
+      ctx.fillRect(ox, oy + 5, 7, 1);
+    }
+  }
+
+  /** 在无尽守护 HUD 波次框下方绘制紧凑的「天气 + 六主题全巡礼 6 点进度条」 */
+  private drawEndlessWeatherStrip(state: GameState, x: number, y: number, w: number, h: number): void {
+    if (!state.weather.enabled || state.training.active || state.customRoom.active || state.micro.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const wDef = WEATHER_DEFS[state.weather.current];
+    const done = state.weather.tourCompleted;
+    const shiftPulse = !this.accessibility.reduceFlash && state.weather.shiftTimer > 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 16, 22, 0.92)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = done
+      ? '#FFE57F'
+      : shiftPulse
+        ? '#FFFFFF'
+        : wDef.accentColor;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+    this.drawWeatherGlyph(state.weather.current, x + 3, y + Math.floor((h - 7) / 2));
+    // 深底小框内免用四向厚描边，直接绘制锐利亮色汉字避免 480×270 下糊字
+    ctx.font = 'bold 7px "Microsoft YaHei", "Courier New", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = wDef.borderColor;
+    ctx.fillText(wDef.shortName, x + 13, y + h / 2 + 0.5);
+
+    // 右侧 6 颗 3×3 巡礼主题点（点亮为各主题代表色，满 6 颗鎏金闪耀）
+    const pipStep = 6;
+    const totalPipsW = ARENA_THEME_ORDER.length * pipStep - 3;
+    const startX = x + w - totalPipsW - 4;
+    const pipY = y + Math.floor((h - 3) / 2);
+    for (let i = 0; i < ARENA_THEME_ORDER.length; i++) {
+      const tid = ARENA_THEME_ORDER[i];
+      const visited = state.weather.tourVisitedThemes.includes(tid);
+      const px = startX + i * pipStep;
+      ctx.fillStyle = '#0E0B10';
+      ctx.fillRect(px - 1, pipY - 1, 5, 5);
+      ctx.fillStyle = visited ? (done ? '#FFE57F' : ARENA_THEMES[tid].accentColor) : '#38303B';
+      ctx.fillRect(px, pipY, 3, 3);
+    }
+    ctx.restore();
+  }
+
   /** 绘制可互动滚动小绿毛线球 */
   private drawDecorBall(state: GameState): void {
     const ctx = this.ctx;
@@ -2700,58 +2940,74 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** 在右下角绘制零重叠竞技场随机小事件倒计时胶囊（134×20） */
+  /** 在右下角绘制零重叠竞技场随机小事件倒计时胶囊（支持双倍事件彩蛋双胶囊叠排） */
   private drawArenaEventPill(state: GameState): void {
     if (state.skit.active && state.phase === 'playing') return;
     const ev = state.arenaEvent;
-    if (!ev.activeId || ev.duration <= 0) return;
-    const def = ARENA_EVENT_DEFS[ev.activeId];
+    const slots = getActiveArenaEventSlots(ev);
+    if (slots.length === 0) return;
     const ctx = this.ctx;
     const w = 134;
     const h = 20;
     const x = CANVAS_WIDTH - w - 10;
-    const y = 230;
 
-    const progress =
-      ev.activeId === 'clockwork_patrol' && ev.patrolTotal > 0
-        ? Math.max(0, Math.min(1, (ev.patrolTotal - ev.patrolEnemyIds.length) / ev.patrolTotal))
-        : Math.max(0, Math.min(1, ev.timer / ev.duration));
-    const rightText =
-      ev.activeId === 'clockwork_patrol' && ev.patrolTotal > 0
-        ? `${ev.patrolTotal - ev.patrolEnemyIds.length}/${ev.patrolTotal} · ${Math.ceil(ev.timer)}s`
-        : `${Math.ceil(ev.timer)}s`;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const def = ARENA_EVENT_DEFS[slot.id];
+      // 主槽贴底部 y=230，双倍事件副槽向上紧贴排在 y=207
+      const y = 230 - i * 23;
+      const progress =
+        slot.id === 'clockwork_patrol' && ev.patrolTotal > 0
+          ? Math.max(0, Math.min(1, (ev.patrolTotal - ev.patrolEnemyIds.length) / ev.patrolTotal))
+          : Math.max(0, Math.min(1, slot.timer / slot.duration));
+      const rightText =
+        slot.id === 'clockwork_patrol' && ev.patrolTotal > 0
+          ? `${ev.patrolTotal - ev.patrolEnemyIds.length}/${ev.patrolTotal} · ${Math.ceil(slot.timer)}s`
+          : `${Math.ceil(slot.timer)}s`;
 
-    ctx.save();
-    ctx.fillStyle = def.bgColor;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle =
-      this.accessibility.reduceFlash || Math.floor(state.time * 6) % 2 === 0
-        ? def.borderColor
-        : def.accentColor;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      ctx.save();
+      ctx.fillStyle = def.bgColor;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle =
+        this.accessibility.reduceFlash || Math.floor(state.time * 6) % 2 === 0
+          ? ev.isDoubleEvent
+            ? '#E5B2FF'
+            : def.borderColor
+          : def.accentColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-    // 原生 16×16 锐利像素事件徽章（上下严格居中留白 2px）
-    ctx.drawImage(this.assets.eventsSheet, def.iconIndex * 16, 0, 16, 16, x + 2, y + 2, 16, 16);
+      // 原生 16×16 锐利像素事件徽章（上下严格居中留白 2px）
+      ctx.drawImage(this.assets.eventsSheet, def.iconIndex * 16, 0, 16, 16, x + 2, y + 2, 16, 16);
 
-    // 文案 + 右侧倒计时/截击进度
-    drawOutlinedText(ctx, def.shortName, x + 21, y + 3, def.borderColor, 7, 'left');
-    drawOutlinedText(ctx, rightText, x + w - 5, y + 4, '#FFFFFF', 6, 'right');
+      // 文案 + 右侧倒计时/截击进度
+      drawOutlinedText(ctx, def.shortName, x + 21, y + 3, def.borderColor, 7, 'left');
+      drawOutlinedText(ctx, rightText, x + w - 5, y + 4, '#FFFFFF', 6, 'right');
 
-    // 底部 3px 像素进度条
-    const barX = x + 21;
-    const barY = y + 14;
-    const barW = w - 26;
-    ctx.fillStyle = 'rgba(10, 8, 14, 0.85)';
-    ctx.fillRect(barX, barY, barW, 3);
-    ctx.fillStyle = def.accentColor;
-    ctx.fillRect(barX, barY, Math.round(barW * progress), 3);
-    ctx.restore();
+      // 底部 3px 像素进度条
+      const barX = x + 21;
+      const barY = y + 14;
+      const barW = w - 26;
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.85)';
+      ctx.fillRect(barX, barY, barW, 3);
+      ctx.fillStyle = def.accentColor;
+      ctx.fillRect(barX, barY, Math.round(barW * progress), 3);
+
+      // 双倍彩蛋副胶囊左上角贴附「×2」鎏金微标
+      if (ev.isDoubleEvent && i === slots.length - 1) {
+        ctx.fillStyle = '#331A45';
+        ctx.fillRect(x - 16, y + 3, 15, 11);
+        ctx.strokeStyle = '#FFE57F';
+        ctx.strokeRect(x - 15.5, y + 3.5, 14, 10);
+        drawOutlinedText(ctx, '×2', x - 8.5, y + 4, '#FFE57F', 6, 'center');
+      }
+      ctx.restore();
+    }
   }
 
   /**
    * 在画布右下角绘制可选实时 DPS 小浮窗（默认关闭，仅在设置开启时显示）。
-   * 尺寸 108×38，若当前有随机小事件倒计时胶囊则自动抬高 24px 避免任何重叠。
+   * 尺寸 108×38，若当前有 1/2 枚随机小事件倒计时胶囊则自动按层数抬升避让零重叠。
    */
   private drawLiveDpsWidget(state: GameState): void {
     if (!this.accessibility.showDpsOverlay) return;
@@ -2761,9 +3017,9 @@ export class GameRenderer {
     const w = 108;
     const h = 38;
     const x = CANVAS_WIDTH - w - 8;
-    const hasEventPill = Boolean(state.arenaEvent.activeId && state.arenaEvent.duration > 0);
-    // 避让底部桌面键位条（y=253）与右下角事件胶囊（y=230..250）
-    const y = hasEventPill ? 188 : 212;
+    const eventPillCount = getActiveArenaEventSlots(state.arenaEvent).length;
+    // 避让底部桌面键位条（y=253）与右下角事件胶囊（1枚 y=230..250 / 2枚 y=207..250）
+    const y = eventPillCount >= 2 ? 164 : eventPillCount === 1 ? 188 : 212;
 
     ctx.save();
     ctx.fillStyle = 'rgba(20, 15, 18, 0.94)';
@@ -4255,6 +4511,10 @@ export class GameRenderer {
         ? `余${formatMicroCountdown(state.micro.timeRemainingSec)} · 剩${remain}`
         : `${state.score.toString().padStart(6, '0')} · 剩${remain}`;
     drawOutlinedText(ctx, infoLine, 190, 22, microUrgent ? '#FF9A8A' : '#DCE2EA', 6, 'center');
+    // 双人无尽守护：无 Boss 时于波次框正下方展示天气与六主题全巡礼 6 点条
+    if (!state.enemies.some((e) => e.isBoss && e.hp > 0)) {
+      this.drawEndlessWeatherStrip(state, 142, 39, 96, 11);
+    }
 
     // 顶部中央偏右：双人合体共鸣槽（双按判定 + 3 颗默契点）
     const synPct = Math.max(0, Math.min(1, p1.synergy / p1.maxSynergy));
@@ -4450,7 +4710,11 @@ export class GameRenderer {
       const boxX = Math.round((CANVAS_WIDTH - boxW) / 2);
       ctx.fillStyle = 'rgba(24, 18, 16, 0.84)';
       ctx.fillRect(boxX, 88, boxW, 22);
-      ctx.strokeStyle = '#FFE082';
+      ctx.strokeStyle = state.bannerText.includes('双倍事件')
+        ? '#D99EFF'
+        : state.bannerText.includes('六主题全巡礼')
+          ? '#FFE57F'
+          : '#FFE082';
       ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
       drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 10, 'center');
       ctx.restore();
@@ -4912,6 +5176,8 @@ export class GameRenderer {
       ctx.fillStyle = '#6AE87A';
       ctx.fillRect(181, 34, Math.round(72 * nipPct), 6);
       drawOutlinedText(ctx, '猫薄荷!', 217, 33, '#FFFFFF', 6, 'center');
+    } else {
+      this.drawEndlessWeatherStrip(state, 180, 31, 74, 12);
     }
 
     // --- 顶部中央偏右：双猫合体协同槽（按主导猫提示 破甲阵! / 狮吼潮! 或 唤醒!） ---
@@ -5151,11 +5417,15 @@ export class GameRenderer {
       ctx.fillRect(boxX, 88, boxW, 22);
       ctx.strokeStyle = state.bannerText.includes('图鉴解锁')
         ? '#8CF2FF'
-        : state.bannerText.includes('羁绊激活')
-          ? '#FFAD66'
-          : state.bannerText.includes('成就达成')
-            ? '#FFE875'
-            : '#E6B873';
+        : state.bannerText.includes('双倍事件')
+          ? '#D99EFF'
+          : state.bannerText.includes('六主题全巡礼')
+            ? '#FFE57F'
+            : state.bannerText.includes('羁绊激活')
+              ? '#FFAD66'
+              : state.bannerText.includes('成就达成')
+                ? '#FFE875'
+                : '#E6B873';
       ctx.strokeRect(boxX + 0.5, 88.5, boxW - 1, 21);
       drawOutlinedText(ctx, state.bannerText, 240, 93, '#FFE99E', 11, 'center');
       ctx.restore();

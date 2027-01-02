@@ -59,15 +59,31 @@ import {
   EVENT_AIRDROP_ALTITUDE,
   EVENT_AIRDROP_FALL_SPEED,
   EVENT_AIRDROP_INTERVAL,
+  EVENT_DOUBLE_CLEAR_CANS,
+  EVENT_DOUBLE_CLEAR_SCORE,
+  EVENT_DOUBLE_CLEAR_SYNERGY,
   EVENT_PATROL_CLEAR_CANS,
   EVENT_PATROL_CLEAR_SCORE,
   EVENT_PATROL_CLEAR_SYNERGY,
   getArenaEventScoreMult,
   getArenaEventSpeedMult,
+  hasArenaEventActive,
+  isDoubleEventMilestoneWave,
   pickSafeAirdropPosition,
   resetArenaEventForWave,
   rollArenaEventId,
+  rollDoubleEventPair,
 } from './events';
+import {
+  createInitialWeatherState,
+  getWeatherMods,
+  recordTourTheme,
+  resetWeatherForEndless,
+  rollNextWeather,
+  TOUR_COMPLETE_REWARDS,
+  WEATHER_DEFS,
+  WEATHER_SHIFT_DURATION,
+} from './weather';
 import {
   COMPANION_CHUYI_MAX_RANGE,
   COMPANION_COMMAND_DEFS,
@@ -579,6 +595,7 @@ export function createGameState(
     coop: createInitialCoopState(false),
     p2: null,
     arenaEvent: createInitialArenaEventState(),
+    weather: createInitialWeatherState(),
     liveDps: createEmptyLiveDpsState(),
     skit: createInitialSkitState(true),
     skitCodex: createEmptySkitCodex(),
@@ -1428,6 +1445,10 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
   resetArenaEventForWave(state.arenaEvent, 1, mode);
+  state.weather = createInitialWeatherState();
+  if (mode === 'endless') {
+    resetWeatherForEndless(state.weather, state.arenaTheme);
+  }
   // 开局播出一组轻量不阻塞战斗的双猫对话气泡小剧场（即使关闭弹窗也静默收录图鉴）
   skipSkitState(state.skit);
   const introScript = selectIntroSkitScript(
@@ -1622,6 +1643,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.training.active = true;
   state.liveDps = createEmptyLiveDpsState();
   state.arenaEvent = createInitialArenaEventState();
+  state.weather = createInitialWeatherState();
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
   state.bannerText = isCoop ? '双人招式道场 · 自由合练' : '招式道场 · 自由演练';
   state.bannerTimer = 1.25;
@@ -2060,6 +2082,7 @@ export function startCustomRoom(
   state.waveState = 'intro';
   state.waveTimer = 0.85;
   state.arenaEvent = createInitialArenaEventState();
+  state.weather = createInitialWeatherState();
   resetArenaEventForWave(state.arenaEvent, 1, state.mode);
 
   if (config.bosses.length > 0) {
@@ -2232,6 +2255,7 @@ export function startMicroChallenge(
   state.waveState = 'intro';
   state.waveTimer = 0.65;
   state.arenaEvent = createInitialArenaEventState();
+  state.weather = createInitialWeatherState();
   resetArenaEventForWave(state.arenaEvent, 1, state.mode);
 
   if (kind === 'boss_echo' && echoBoss) {
@@ -2301,6 +2325,7 @@ export function returnToTitle(state: GameState): void {
   state.bannerTimer = 0;
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
+  state.weather = createInitialWeatherState();
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
@@ -2696,7 +2721,7 @@ function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
     state.coop.active && catId === 'chuyi'
       ? (state.p2?.catnipTimer ?? 0) > 0
       : state.player.catnipTimer > 0;
-  const mult = (catnipOn ? 1.5 : 1) * mods.energyGainMult;
+  const mult = (catnipOn ? 1.5 : 1) * mods.energyGainMult * getWeatherMods(state.weather).energyGainMult;
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
 }
 
@@ -2710,7 +2735,12 @@ function addSynergy(state: GameState, baseAmount: number): void {
     : 1;
   const styleMult = getComboRankDef(state.comboStyle.rank)?.synergyGainMult ?? 1;
   const anyCatnip = p.catnipTimer > 0 || (state.coop.active && (state.p2?.catnipTimer ?? 0) > 0);
-  const mult = (anyCatnip ? 1.25 : 1) * mods.synergyGainMult * syncMult * styleMult;
+  const mult =
+    (anyCatnip ? 1.25 : 1) *
+    mods.synergyGainMult *
+    syncMult *
+    styleMult *
+    getWeatherMods(state.weather).synergyGainMult;
   p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
@@ -3190,8 +3220,14 @@ function handleEnemyDefeated(
   const styleScoreMult = getComboRankDef(state.comboStyle.rank)?.scoreMult ?? 1;
   const affixMods = computeBossAffixMods(state.activeAffixes);
   const eventScoreMult = getArenaEventScoreMult(state.arenaEvent);
+  const weatherScoreMult = getWeatherMods(state.weather).scoreMult;
   const gained = Math.round(
-    enemy.scoreValue * comboBonus * styleScoreMult * (enemy.isBoss ? affixMods.scoreMult : 1) * eventScoreMult,
+    enemy.scoreValue *
+      comboBonus *
+      styleScoreMult *
+      (enemy.isBoss ? affixMods.scoreMult : 1) *
+      eventScoreMult *
+      weatherScoreMult,
   );
   state.score += gained;
   if (enemy.isBoss) {
@@ -6204,7 +6240,8 @@ function updatePlayer(
     const baseCd =
       cfg.dodgeCooldown *
       mods.dodgeCooldownMult *
-      (1 - computeCodexBonuses(state.bossCodex).startDodgeCooldownBonus);
+      (1 - computeCodexBonuses(state.bossCodex).startDodgeCooldownBonus) *
+      getWeatherMods(state.weather).dodgeCdMult;
     p.dodgeDirX = dx;
     p.dodgeDirY = dy;
     p.dodgeTimer = cfg.dodgeDuration;
@@ -6507,7 +6544,8 @@ function updatePlayer(
       mods.moveSpeedMult *
       syncSpdMult *
       (1 + computeCodexBonuses(state.bossCodex).startMoveSpeedBonus) *
-      getArenaEventSpeedMult(state.arenaEvent);
+      getArenaEventSpeedMult(state.arenaEvent) *
+      getWeatherMods(state.weather).speedMult;
     const accel = 1 - Math.exp(-14 * dt);
     p.vx += (mx * cfg.moveSpeed * speedBoost * 0.48 - p.vx) * accel;
     p.vy += (my * cfg.moveSpeed * speedBoost * 0.48 - p.vy) * accel;
@@ -6554,7 +6592,8 @@ function updatePlayer(
     mods.moveSpeedMult *
     syncSpdMult *
     (1 + computeCodexBonuses(state.bossCodex).startMoveSpeedBonus) *
-    getArenaEventSpeedMult(state.arenaEvent);
+    getArenaEventSpeedMult(state.arenaEvent) *
+    getWeatherMods(state.weather).speedMult;
   const moveFactor = p.attackTimer > 0 ? 0.42 : 1.0;
   const targetVx = mx * cfg.moveSpeed * speedBoost * moveFactor;
   const targetVy = my * cfg.moveSpeed * speedBoost * moveFactor;
@@ -9218,6 +9257,83 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   }
   recordVisitedTheme(state.meta, nextTheme);
 
+  // 无尽守护「六主题全巡礼」动态天气切换与集齐六主题一次性庆典彩蛋
+  let weatherShiftedTo: import('./weather').WeatherId | null = null;
+  let tourCompletedNow = false;
+  if (state.mode === 'endless' && !isSandboxRun(state)) {
+    state.weather.enabled = true;
+    tourCompletedNow = recordTourTheme(state.weather, nextTheme);
+    state.weather.waveElapsed += 1;
+    state.weather.wavesUntilShift -= 1;
+    if (themeChanged || state.weather.wavesUntilShift <= 0) {
+      const nextWeather = rollNextWeather(
+        nextTheme,
+        state.weather.current,
+        themeChanged,
+        () => nextRand(state),
+      );
+      if (nextWeather !== state.weather.current) {
+        state.weather.current = nextWeather;
+        state.weather.shiftTimer = WEATHER_SHIFT_DURATION;
+        state.weather.shiftCount += 1;
+        weatherShiftedTo = nextWeather;
+      }
+      state.weather.waveElapsed = 0;
+      state.weather.wavesUntilShift = 2;
+    }
+    if (tourCompletedNow) {
+      state.score += TOUR_COMPLETE_REWARDS.score;
+      awardMetaCans(state, TOUR_COMPLETE_REWARDS.cans);
+      for (const id of ['haru', 'chuyi'] as const) {
+        const v = state.player.roster[id];
+        if (!v.fainted) {
+          v.hp = Math.min(v.maxHp, v.hp + TOUR_COMPLETE_REWARDS.heal);
+          v.energy = Math.min(v.maxEnergy, v.energy + TOUR_COMPLETE_REWARDS.energy);
+        }
+      }
+      addSynergy(state, TOUR_COMPLETE_REWARDS.synergy);
+      emitAudio(state, 'tour_complete', 1.15);
+      addShake(state, 4.0, 0.22);
+      spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 18, '#FFE57F', '#9CE3F2', 32, 110);
+      for (let i = 0; i < 4; i++) {
+        state.particles.push({
+          kind: i % 2 === 0 ? 'heart' : 'lucky_star',
+          x: state.player.x + (i - 1.5) * 14,
+          y: state.player.y - 34,
+          vx: (i - 1.5) * 12,
+          vy: -24 - (i % 2) * 8,
+          size: 7,
+          color: i % 2 === 0 ? '#FF87AB' : '#FFE57F',
+          colorAlt: '#FFFFFF',
+          angle: 0,
+          life: 1.1,
+          maxLife: 1.1,
+        });
+      }
+      addFloatingText(
+        state,
+        `六主题全巡礼! +${TOUR_COMPLETE_REWARDS.score}分 +${TOUR_COMPLETE_REWARDS.cans}罐`,
+        state.player.x,
+        Math.max(58, state.player.y - 46),
+        '#FFE57F',
+        1.15,
+        1.65,
+      );
+    } else if (weatherShiftedTo) {
+      const wDef = WEATHER_DEFS[weatherShiftedTo];
+      emitAudio(state, 'weather_shift', 0.85);
+      addFloatingText(
+        state,
+        `天气 · ${wDef.name} (${wDef.buffTag})`,
+        state.player.x,
+        Math.max(60, state.player.y - 38),
+        wDef.borderColor,
+        0.92,
+        1.25,
+      );
+    }
+  }
+
   const baseNextQueue =
     state.mode === 'boss_rush'
       ? buildBossRushQueue(state.wave)
@@ -9241,7 +9357,9 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   const rushLabel = BOSS_CODEX_DEFS[rushBossId].codeName;
   state.bannerText = activatedSynergy
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
-    : state.mode === 'boss_rush'
+    : tourCompletedNow
+      ? `六主题全巡礼达成! +${TOUR_COMPLETE_REWARDS.score}分 +${TOUR_COMPLETE_REWARDS.cans}罐`
+      : state.mode === 'boss_rush'
       ? `BOSS 连战 ${state.wave}/${BOSS_RUSH_ORDER.length} · ${rushLabel}`
       : state.mode === 'daily'
         ? state.wave % 5 === 0
@@ -9260,7 +9378,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
             : themeChanged
               ? `${themeName} · WAVE ${state.wave}`
               : `WAVE ${state.wave}`;
-  state.bannerTimer = activatedSynergy ? 2.1 : themeChanged ? 1.8 : 1.25;
+  state.bannerTimer = activatedSynergy ? 2.1 : tourCompletedNow ? 2.8 : themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
   checkAndUnlockAchievements(state, false);
 }
@@ -9398,7 +9516,11 @@ function updateWaves(state: GameState, dt: number): void {
               : 1.35;
       const waveClearMods = computeBossAffixMods(state.activeAffixes);
       state.score += Math.round(
-        state.wave * 150 * waveClearMods.scoreMult * getArenaEventScoreMult(state.arenaEvent),
+        state.wave *
+          150 *
+          waveClearMods.scoreMult *
+          getArenaEventScoreMult(state.arenaEvent) *
+          getWeatherMods(state.weather).scoreMult,
       );
       awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
@@ -9523,26 +9645,9 @@ function spawnEventAirdrop(state: GameState, kind: PickupKind): void {
   });
 }
 
-/** 立即激活指定的竞技场随机小事件（沙盒模式下禁止触发） */
-export function triggerArenaEvent(state: GameState, eventId: ArenaEventId): boolean {
-  if (isSandboxRun(state) || state.phase !== 'playing') return false;
+/** 为指定事件类型启动对应场内实体与增益效果（供单事件与双倍事件彩蛋共用） */
+function applyArenaEventStart(state: GameState, eventId: ArenaEventId, playAudio: boolean): void {
   const ev = state.arenaEvent;
-  const def = ARENA_EVENT_DEFS[eventId];
-
-  ev.activeId = eventId;
-  ev.timer = def.duration;
-  ev.duration = def.duration;
-  ev.rolledThisWave = true;
-  ev.pityReady = false;
-  ev.triggeredCount += 1;
-  ev.lastEventId = eventId;
-  ev.airdrops = [];
-  ev.airdropsRemaining = 0;
-  ev.airdropTimer = 0;
-  ev.sparkleTimer = 0;
-  ev.patrolEnemyIds = [];
-  ev.patrolTotal = 0;
-
   if (eventId === 'can_airdrop') {
     const queue = buildAirdropKinds(state.wave, () => nextRand(state));
     ev.airdropsRemaining = queue.length;
@@ -9551,9 +9656,7 @@ export function triggerArenaEvent(state: GameState, eventId: ArenaEventId): bool
     spawnEventAirdrop(state, firstKind);
     ev.airdropsRemaining -= 1;
     ev.airdropTimer = EVENT_AIRDROP_INTERVAL;
-    emitAudio(state, 'event_airdrop', 1);
-    state.bannerText = '随机事件 · 罐头空投雨!';
-    state.bannerTimer = 1.6;
+    if (playAudio) emitAudio(state, 'event_airdrop', 1);
   } else if (eventId === 'golden_catnip') {
     // 立即赋予全队猫薄荷狂暴、补能量与协同槽，并在场内投放 2 株猫薄荷
     const fighters = getActiveFighters(state);
@@ -9567,9 +9670,7 @@ export function triggerArenaEvent(state: GameState, eventId: ArenaEventId): bool
       const pos = pickSafeAirdropPosition(state.obstacles, () => nextRand(state));
       spawnPickup(state, 'catnip', pos.x, pos.y, true);
     }
-    emitAudio(state, 'event_catnip', 1);
-    state.bannerText = '随机事件 · 黄金猫薄荷狂欢!';
-    state.bannerTimer = 1.65;
+    if (playAudio) emitAudio(state, 'event_catnip', 1);
   } else {
     // 突袭发条巡逻队：从左右双侧同步进场发条鼠小队
     const spawns = buildPatrolSpawnList(state.wave);
@@ -9581,14 +9682,213 @@ export function triggerArenaEvent(state: GameState, eventId: ArenaEventId): bool
       spawnBurst(state, 'spark', sx, sy - 8, 6, '#FF8F5A', '#FFE082', 20, 62);
     }
     ev.patrolTotal = ev.patrolEnemyIds.length;
-    emitAudio(state, 'event_patrol', 1);
+    if (playAudio) emitAudio(state, 'event_patrol', 1);
+  }
+}
+
+/** 立即激活指定的竞技场随机小事件（沙盒模式下禁止触发） */
+export function triggerArenaEvent(state: GameState, eventId: ArenaEventId): boolean {
+  if (isSandboxRun(state) || state.phase !== 'playing') return false;
+  const ev = state.arenaEvent;
+  const def = ARENA_EVENT_DEFS[eventId];
+
+  ev.activeId = eventId;
+  ev.timer = def.duration;
+  ev.duration = def.duration;
+  ev.secondaryActiveId = null;
+  ev.secondaryTimer = 0;
+  ev.secondaryDuration = 0;
+  ev.isDoubleEvent = false;
+  ev.doubleBonusPending = false;
+  ev.doubleBonusEligible = false;
+  ev.rolledThisWave = true;
+  ev.pityReady = false;
+  ev.triggeredCount += 1;
+  ev.lastEventId = eventId;
+  ev.airdrops = [];
+  ev.airdropsRemaining = 0;
+  ev.airdropTimer = 0;
+  ev.sparkleTimer = 0;
+  ev.patrolEnemyIds = [];
+  ev.patrolTotal = 0;
+
+  applyArenaEventStart(state, eventId, true);
+  if (eventId === 'can_airdrop') {
+    state.bannerText = '随机事件 · 罐头空投雨!';
+    state.bannerTimer = 1.6;
+  } else if (eventId === 'golden_catnip') {
+    state.bannerText = '随机事件 · 黄金猫薄荷狂欢!';
+    state.bannerTimer = 1.65;
+  } else {
     state.bannerText = `随机事件 · 突袭发条巡逻队 ×${ev.patrolTotal}!`;
     state.bannerTimer = 1.7;
   }
   return true;
 }
 
-/** 推进竞技场随机小事件的抽取、空投飘落、狂欢增益与巡逻队截击奖励 */
+/** 立即激活「双倍事件彩蛋」（两个互斥事件并发运行，双双圆满完成额外再发彩蛋大奖） */
+export function triggerDoubleArenaEvent(
+  state: GameState,
+  primaryId: ArenaEventId,
+  secondaryId: ArenaEventId,
+): boolean {
+  if (isSandboxRun(state) || state.phase !== 'playing') return false;
+  if (primaryId === secondaryId) return triggerArenaEvent(state, primaryId);
+
+  const ev = state.arenaEvent;
+  const pDef = ARENA_EVENT_DEFS[primaryId];
+  const sDef = ARENA_EVENT_DEFS[secondaryId];
+
+  ev.activeId = primaryId;
+  ev.timer = pDef.duration;
+  ev.duration = pDef.duration;
+  ev.secondaryActiveId = secondaryId;
+  ev.secondaryTimer = sDef.duration;
+  ev.secondaryDuration = sDef.duration;
+  ev.isDoubleEvent = true;
+  ev.doubleEventCount += 1;
+  ev.doubleBonusPending = true;
+  ev.doubleBonusEligible = true;
+  ev.rolledThisWave = true;
+  ev.pityReady = false;
+  ev.triggeredCount += 2;
+  ev.lastEventId = primaryId;
+  ev.airdrops = [];
+  ev.airdropsRemaining = 0;
+  ev.airdropTimer = 0;
+  ev.sparkleTimer = 0;
+  ev.patrolEnemyIds = [];
+  ev.patrolTotal = 0;
+
+  applyArenaEventStart(state, primaryId, false);
+  applyArenaEventStart(state, secondaryId, false);
+  addSynergy(state, 12);
+  emitAudio(state, 'double_event', 1.08);
+  addShake(state, 3.0, 0.16);
+  spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 14, '#FFE57F', '#D99EFF', 26, 92);
+  state.bannerText = `双倍事件彩蛋! ${pDef.shortName} × ${sDef.shortName}!`;
+  state.bannerTimer = 2.2;
+  return true;
+}
+
+/** 结算单个随机小事件槽的每帧推进与结束判断，返回 true 表示该槽已结束 */
+function tickArenaEventSlot(
+  state: GameState,
+  eventId: ArenaEventId,
+  timerRemaining: number,
+  dt: number,
+): { ended: boolean; failed: boolean } {
+  const ev = state.arenaEvent;
+  if (eventId === 'can_airdrop') {
+    if (ev.airdropsRemaining > 0) {
+      ev.airdropTimer -= dt;
+      if (ev.airdropTimer <= 0) {
+        const r = nextRand(state);
+        const kind: PickupKind =
+          ev.airdropsRemaining <= 2 ? 'can' : r < 0.32 ? 'can' : r < 0.5 ? 'catnip' : 'fish';
+        spawnEventAirdrop(state, kind);
+        ev.airdropsRemaining -= 1;
+        ev.airdropTimer = EVENT_AIRDROP_INTERVAL;
+      }
+    }
+    if (timerRemaining <= 0 && ev.airdropsRemaining <= 0) {
+      ev.completedCount += 1;
+      if (!state.training.active) {
+        state.meta.stats.totalEventsCompleted += 1;
+        checkAndUnlockToybox(state, true);
+      }
+      return { ended: true, failed: false };
+    }
+    return { ended: false, failed: false };
+  }
+
+  if (eventId === 'golden_catnip') {
+    for (const f of getActiveFighters(state)) {
+      if (!f.roster[f.activeCat].fainted) {
+        f.catnipTimer = Math.max(f.catnipTimer, 1.5);
+      }
+    }
+    ev.sparkleTimer -= dt;
+    if (ev.sparkleTimer <= 0) {
+      ev.sparkleTimer = 0.28;
+      const p = state.player;
+      state.particles.push({
+        kind: nextRand(state) < 0.5 ? 'lucky_star' : 'petal',
+        x: p.x + randRange(state, -14, 14),
+        y: p.y + randRange(state, -24, 2),
+        vx: randRange(state, -14, 14),
+        vy: randRange(state, -26, -12),
+        size: 4,
+        color: nextRand(state) < 0.5 ? '#7FF58F' : '#FFE866',
+        colorAlt: '#1E3B24',
+        angle: randRange(state, 0, Math.PI * 2),
+        life: 0.65,
+        maxLife: 0.65,
+      });
+    }
+    if (timerRemaining <= 0) {
+      ev.completedCount += 1;
+      if (!state.training.active) {
+        state.meta.stats.totalEventsCompleted += 1;
+        state.meta.stats.totalCatnipEvents += 1;
+        checkAndUnlockToybox(state, true);
+      }
+      return { ended: true, failed: false };
+    }
+    return { ended: false, failed: false };
+  }
+
+  // clockwork_patrol：统计存活巡逻成员，限时全歼触发截击大奖
+  const aliveIds = new Set(state.enemies.map((e) => e.id));
+  ev.patrolEnemyIds = ev.patrolEnemyIds.filter((id) => aliveIds.has(id));
+  if (ev.patrolEnemyIds.length === 0) {
+    const affixMods = computeBossAffixMods(state.activeAffixes);
+    const bonusScore = Math.round(EVENT_PATROL_CLEAR_SCORE * affixMods.scoreMult);
+    state.score += bonusScore;
+    awardMetaCans(state, EVENT_PATROL_CLEAR_CANS);
+    addSynergy(state, EVENT_PATROL_CLEAR_SYNERGY);
+    const pos = pickSafeAirdropPosition(state.obstacles, () => nextRand(state));
+    spawnPickup(state, 'can', pos.x, pos.y);
+    emitAudio(state, 'event_clear', 1);
+    addFloatingText(
+      state,
+      `截击成功! +${bonusScore} +${EVENT_PATROL_CLEAR_CANS}罐`,
+      state.player.x,
+      Math.max(58, state.player.y - 38),
+      '#FFE57F',
+      1.15,
+      1.2,
+    );
+    spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 12, '#FFE57F', '#FFFFFF', 28, 86);
+    state.bannerText = '巡逻队截击成功! 奖励金枪鱼罐头!';
+    state.bannerTimer = 1.65;
+    ev.completedCount += 1;
+    if (!state.training.active) {
+      state.meta.stats.totalEventsCompleted += 1;
+      state.meta.stats.totalPatrolClears += 1;
+      checkAndUnlockToybox(state, false);
+    }
+    ev.patrolTotal = 0;
+    return { ended: true, failed: false };
+  }
+  if (timerRemaining <= 0) {
+    addFloatingText(
+      state,
+      '巡逻突袭超时',
+      state.player.x,
+      Math.max(58, state.player.y - 34),
+      '#FFB49A',
+      0.95,
+      0.9,
+    );
+    ev.patrolEnemyIds = [];
+    ev.patrolTotal = 0;
+    return { ended: true, failed: true };
+  }
+  return { ended: false, failed: false };
+}
+
+/** 推进竞技场随机小事件（含无尽守护双倍事件彩蛋）的抽取、并发运行与圆满奖金 */
 function updateArenaEvent(state: GameState, dt: number): void {
   const ev = state.arenaEvent;
 
@@ -9638,7 +9938,7 @@ function updateArenaEvent(state: GameState, dt: number): void {
   }
 
   // 若当前无激活事件，则在波次战斗中按确定性伪随机流滚动触发
-  if (!ev.activeId) {
+  if (!ev.activeId && !ev.secondaryActiveId) {
     if (
       state.waveState === 'fighting' &&
       !ev.rolledThisWave &&
@@ -9648,6 +9948,14 @@ function updateArenaEvent(state: GameState, dt: number): void {
       ev.rollDelayTimer -= dt;
       if (ev.rollDelayTimer <= 0) {
         ev.rolledThisWave = true;
+        // 无尽守护巡礼节点优先掷骰「双倍事件彩蛋」
+        if (state.mode === 'endless' && isDoubleEventMilestoneWave(state.wave)) {
+          const pair = rollDoubleEventPair(state.wave, ev.lastEventId, () => nextRand(state));
+          if (pair) {
+            triggerDoubleArenaEvent(state, pair[0], pair[1]);
+            return;
+          }
+        }
         const picked = rollArenaEventId(state.wave, ev.lastEventId, ev.pityReady, () =>
           nextRand(state),
         );
@@ -9661,120 +9969,64 @@ function updateArenaEvent(state: GameState, dt: number): void {
     return;
   }
 
-  // 推进当前激活事件计时
-  ev.timer = Math.max(0, ev.timer - dt);
-
-  if (ev.activeId === 'can_airdrop') {
-    if (ev.airdropsRemaining > 0) {
-      ev.airdropTimer -= dt;
-      if (ev.airdropTimer <= 0) {
-        const r = nextRand(state);
-        const kind: PickupKind =
-          ev.airdropsRemaining <= 2 ? 'can' : r < 0.32 ? 'can' : r < 0.5 ? 'catnip' : 'fish';
-        spawnEventAirdrop(state, kind);
-        ev.airdropsRemaining -= 1;
-        ev.airdropTimer = EVENT_AIRDROP_INTERVAL;
-      }
-    }
-    if (ev.timer <= 0 && ev.airdropsRemaining <= 0) {
-      ev.completedCount += 1;
-      if (!state.training.active) {
-        state.meta.stats.totalEventsCompleted += 1;
-        checkAndUnlockToybox(state, true);
-      }
+  // 推进主槽与副槽计时（双倍彩蛋并发运行，互不阻断）
+  if (ev.activeId) {
+    ev.timer = Math.max(0, ev.timer - dt);
+    const res = tickArenaEventSlot(state, ev.activeId, ev.timer, dt);
+    if (res.failed) ev.doubleBonusEligible = false;
+    if (res.ended) {
       ev.activeId = null;
       ev.duration = 0;
+      ev.timer = 0;
     }
-    return;
   }
 
-  if (ev.activeId === 'golden_catnip') {
-    // 狂欢期间持续为存活猫咪维持猫薄荷狂暴光环并轻飘翠金星屑
-    for (const f of getActiveFighters(state)) {
-      if (!f.roster[f.activeCat].fainted) {
-        f.catnipTimer = Math.max(f.catnipTimer, 1.5);
-      }
+  if (ev.secondaryActiveId) {
+    ev.secondaryTimer = Math.max(0, ev.secondaryTimer - dt);
+    const res = tickArenaEventSlot(state, ev.secondaryActiveId, ev.secondaryTimer, dt);
+    if (res.failed) ev.doubleBonusEligible = false;
+    if (res.ended) {
+      ev.secondaryActiveId = null;
+      ev.secondaryDuration = 0;
+      ev.secondaryTimer = 0;
     }
-    ev.sparkleTimer -= dt;
-    if (ev.sparkleTimer <= 0) {
-      ev.sparkleTimer = 0.28;
-      const p = state.player;
-      state.particles.push({
-        kind: nextRand(state) < 0.5 ? 'lucky_star' : 'petal',
-        x: p.x + randRange(state, -14, 14),
-        y: p.y + randRange(state, -24, 2),
-        vx: randRange(state, -14, 14),
-        vy: randRange(state, -26, -12),
-        size: 4,
-        color: nextRand(state) < 0.5 ? '#7FF58F' : '#FFE866',
-        colorAlt: '#1E3B24',
-        angle: randRange(state, 0, Math.PI * 2),
-        life: 0.65,
-        maxLife: 0.65,
-      });
-    }
-    if (ev.timer <= 0) {
-      ev.completedCount += 1;
-      if (!state.training.active) {
-        state.meta.stats.totalEventsCompleted += 1;
-        state.meta.stats.totalCatnipEvents += 1;
-        checkAndUnlockToybox(state, true);
-      }
-      ev.activeId = null;
-      ev.duration = 0;
-    }
-    return;
   }
 
-  // clockwork_patrol：统计存活巡逻成员，限时全歼触发截击大奖
-  if (ev.activeId === 'clockwork_patrol') {
-    const aliveIds = new Set(state.enemies.map((e) => e.id));
-    ev.patrolEnemyIds = ev.patrolEnemyIds.filter((id) => aliveIds.has(id));
-    if (ev.patrolEnemyIds.length === 0) {
+  // 主槽先结束而副槽仍在运行时，平滑提升副槽为主槽保持 HUD 整洁
+  if (!ev.activeId && ev.secondaryActiveId) {
+    ev.activeId = ev.secondaryActiveId;
+    ev.timer = ev.secondaryTimer;
+    ev.duration = ev.secondaryDuration;
+    ev.secondaryActiveId = null;
+    ev.secondaryTimer = 0;
+    ev.secondaryDuration = 0;
+  }
+
+  // 双倍事件彩蛋全部结束：若双双圆满达成，加发一次额外彩蛋奖金
+  if (!ev.activeId && !ev.secondaryActiveId) {
+    if (ev.isDoubleEvent && ev.doubleBonusPending && ev.doubleBonusEligible) {
       const affixMods = computeBossAffixMods(state.activeAffixes);
-      const bonusScore = Math.round(EVENT_PATROL_CLEAR_SCORE * affixMods.scoreMult);
+      const bonusScore = Math.round(EVENT_DOUBLE_CLEAR_SCORE * affixMods.scoreMult);
       state.score += bonusScore;
-      awardMetaCans(state, EVENT_PATROL_CLEAR_CANS);
-      addSynergy(state, EVENT_PATROL_CLEAR_SYNERGY);
-      const pos = pickSafeAirdropPosition(state.obstacles, () => nextRand(state));
-      spawnPickup(state, 'can', pos.x, pos.y);
-      emitAudio(state, 'event_clear', 1);
+      awardMetaCans(state, EVENT_DOUBLE_CLEAR_CANS);
+      addSynergy(state, EVENT_DOUBLE_CLEAR_SYNERGY);
+      emitAudio(state, 'tour_complete', 0.95);
       addFloatingText(
         state,
-        `截击成功! +${bonusScore} +${EVENT_PATROL_CLEAR_CANS}罐`,
+        `双倍彩蛋圆满! +${bonusScore}分 +${EVENT_DOUBLE_CLEAR_CANS}罐`,
         state.player.x,
-        Math.max(58, state.player.y - 38),
-        '#FFE57F',
-        1.15,
-        1.2,
+        Math.max(58, state.player.y - 44),
+        '#E8B8FF',
+        1.1,
+        1.45,
       );
-      spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 12, '#FFE57F', '#FFFFFF', 28, 86);
-      state.bannerText = '巡逻队截击成功! 奖励金枪鱼罐头!';
-      state.bannerTimer = 1.65;
-      ev.completedCount += 1;
-      if (!state.training.active) {
-        state.meta.stats.totalEventsCompleted += 1;
-        state.meta.stats.totalPatrolClears += 1;
-        checkAndUnlockToybox(state, false);
-      }
-      ev.activeId = null;
-      ev.duration = 0;
-      ev.patrolTotal = 0;
-      return;
+      spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 16, '#D99EFF', '#FFE57F', 28, 96);
     }
-    if (ev.timer <= 0) {
-      addFloatingText(
-        state,
-        '巡逻突袭超时',
-        state.player.x,
-        Math.max(58, state.player.y - 34),
-        '#FFB49A',
-        0.95,
-        0.9,
-      );
-      ev.activeId = null;
-      ev.duration = 0;
-      ev.patrolEnemyIds = [];
+    ev.isDoubleEvent = false;
+    ev.doubleBonusPending = false;
+    ev.doubleBonusEligible = false;
+    // 确保即便某路径异常结束也不会遗留无用标记
+    if (!hasArenaEventActive(ev, 'clockwork_patrol')) {
       ev.patrolTotal = 0;
     }
   }
@@ -9878,6 +10130,7 @@ export function tickGame(
   state.ultSpotlightTimer = Math.max(0, state.ultSpotlightTimer - dt);
   state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - dt);
   state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
+  state.weather.shiftTimer = Math.max(0, state.weather.shiftTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
   state.chainZapCooldown = Math.max(0, state.chainZapCooldown - dt);
   tickComboStyleTimers(state.comboStyle, dt);

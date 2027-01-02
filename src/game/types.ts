@@ -79,6 +79,20 @@ export interface ArenaEventState {
   patrolEnemyIds: number[];
   /** 突袭发条巡逻队：初始总人数（用于 HUD 进度显示 x/y） */
   patrolTotal: number;
+  /** 双倍事件彩蛋副槽：当前副事件 ID（null 表示单事件模式） */
+  secondaryActiveId: ArenaEventId | null;
+  /** 副事件剩余持续秒数 */
+  secondaryTimer: number;
+  /** 副事件总持续秒数 */
+  secondaryDuration: number;
+  /** 当前是否正处于「双倍事件彩蛋」 */
+  isDoubleEvent: boolean;
+  /** 本局累计触发的双倍事件彩蛋次数 */
+  doubleEventCount: number;
+  /** 双倍事件圆满完成奖励是否待发放 */
+  doubleBonusPending: boolean;
+  /** 本轮双倍事件是否全部达成（未因巡逻队超时失格） */
+  doubleBonusEligible: boolean;
 }
 
 /** 每日随机种子词条偏置标识 */
@@ -279,6 +293,7 @@ import type { CustomRoomState } from './custom-room';
 import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
 import type { MilestoneToastState } from './milestone-toast';
 import type { ToyboxItemId } from './toybox';
+import type { WeatherState } from './weather';
 
 /** 累计生涯统计 */
 export interface LifetimeStats {
@@ -915,7 +930,10 @@ export type AudioEventType =
   | 'duo_comet_matrix'
   | 'duo_roar_tide'
   | 'dash_cancel'
-  | 'combo_rank_up';
+  | 'combo_rank_up'
+  | 'weather_shift'
+  | 'double_event'
+  | 'tour_complete';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -1298,6 +1316,8 @@ export interface GameState {
   p2: PlayerState | null;
   /** 竞技场随机小事件运行时状态（道场与 W1 严禁触发，走伪随机流兼容每日种子） */
   arenaEvent: ArenaEventState;
+  /** 无尽守护动态天气与「六主题全巡礼」运行时状态 */
+  weather: WeatherState;
   /** 可选实时 DPS 小浮窗统计态（纯显示，不污染存档与随机流） */
   liveDps: LiveDpsState;
   /** 双猫像素对话气泡小剧场运行态（开场 / Boss 击败 / 凯旋，默认开启可跳过） */

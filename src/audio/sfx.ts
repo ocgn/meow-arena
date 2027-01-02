@@ -849,6 +849,28 @@ export class RetroAudio {
         this.tone('square', 880, 1174, 0.075, 0.045 * g, 0.045);
         this.tone('sine', 1174, 1760, 0.12, 0.055 * g, 0.09);
         break;
+      case 'weather_shift':
+        // 无尽守护天气切换：柔和空灵的三音风铃转场
+        this.tone('sine', 659, 659, 0.08, 0.032 * g);
+        this.tone('sine', 988, 988, 0.1, 0.03 * g, 0.055);
+        this.tone('triangle', 1318, 1568, 0.16, 0.028 * g, 0.11);
+        break;
+      case 'double_event':
+        // 双倍事件彩蛋触发：双声部紫金叮当琶音
+        this.tone('triangle', 523, 784, 0.08, 0.06 * g);
+        this.tone('square', 784, 1046, 0.09, 0.048 * g, 0.04);
+        this.tone('triangle', 1046, 1568, 0.12, 0.06 * g, 0.09);
+        this.tone('sine', 1568, 2093, 0.2, 0.055 * g, 0.15);
+        break;
+      case 'tour_complete':
+        // 六主题全巡礼 / 双倍彩蛋圆满：欢快六音上行拱形凯旋琶音
+        this.tone('triangle', 523, 523, 0.07, 0.055 * g);
+        this.tone('triangle', 659, 659, 0.07, 0.055 * g, 0.055);
+        this.tone('triangle', 784, 784, 0.08, 0.06 * g, 0.11);
+        this.tone('square', 1046, 1046, 0.09, 0.05 * g, 0.165);
+        this.tone('sine', 1318, 1318, 0.12, 0.06 * g, 0.22);
+        this.tone('sine', 1568, 2093, 0.26, 0.065 * g, 0.28);
+        break;
     }
   }
 }
