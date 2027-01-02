@@ -261,6 +261,7 @@ export type TitleId =
 
 import type { CustomRoomState } from './custom-room';
 import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
+import type { MilestoneToastState } from './milestone-toast';
 import type { ToyboxItemId } from './toybox';
 
 /** 累计生涯统计 */
@@ -1211,6 +1212,8 @@ export interface GameState {
   meta: MetaProgressData;
   /** 本局新解锁的成就徽章 ID（供结算界面庆祝） */
   newAchievements: AchievementId[];
+  /** 游戏内成就里程碑实时弹窗队列状态（纯展示态，不写入存档） */
+  milestoneToasts: MilestoneToastState;
   /** 本局新解锁的胜场称号 ID（供结算界面庆祝） */
   newTitles: TitleId[];
   /** 本局新解锁的「喵星玩具箱」像素纪念品 ID（供结算界面庆祝） */

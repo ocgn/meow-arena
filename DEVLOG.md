@@ -2,6 +2,23 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 12:47（北京时间）· v0.44.0 游戏内「成就里程碑弹窗」与离线静态资源预加载进度动画（阶段十二收官）
+
+- **本次目标**：完成阶段十二第四项（收官项）——上线 **游戏内右上角「成就里程碑弹窗」队列与 5/10/15/19 里程碑进度阶梯**，以及 **零外部依赖首屏秒开的离线静态资源预加载进度动画**，并规划阶段十三路线图，全端版本号对齐 **`v0.44`**。
+- **离线静态资源预加载进度动画亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/preload.ts`](src/game/preload.ts)：按「完成数量 `35%` + 估算字节 `65%`」双权重平滑计算单调不回退进度（未全量就绪前封顶 `99%`），提供阶段双猫幽默文案（唤醒竞技场 → Haru 磨黑爪垫 → Chuyi 蓬松狮鬃 → 摆纸箱小鱼干 → 校准音轨 HUD → 双猫就绪）、可读字节格式化与完成摘要；
+  - 重构 [`src/render/assets.ts`](src/render/assets.ts)：建立单源真理清单 `SPRITE_ASSET_MANIFEST`（精确收录全部 **38 项** 静态 PNG 与字节参考体积，并经脚本校验与磁盘文件 100% 1:1 匹配），扩展 `loadSpriteAssets(options)` 支持实时 `onProgress` 上报、单资源自动短延迟重试（默认最多 1 次）与 `img.decode()` 异步解码兜底，保持无参调用完全向后兼容；
+  - 升级 [`index.html`](index.html)、[`src/main.ts`](src/main.ts) 与 [`src/styles.css`](src/styles.css)：内置零外部图片依赖的内联关键样式与纯像素 SVG 双猫（Haru 银霜/黑爪垫 & Chuyi 狮鬃/耳尖毛簇）跃动加载卡片、斜纹双色条纹进度条、小鱼干游标、字节/项数读数及加载异常友好「重试加载」态；极速本地缓存下保留短促满格确认后再平滑淡出移除，并完整兼容 `reduceFlash` 与 `prefers-reduced-motion`。
+- **游戏内「成就里程碑弹窗」核心机制与交互亮点**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/milestone-toast.ts`](src/game/milestone-toast.ts)：定义 **`5` 铜爪里程碑 / `10` 银霜里程碑 / `15` 金鬃里程碑 / `19` 喵星大满贯** 四档关键节点，提供批次反推基数精准匹配里程碑、单会话 `seenIds` 去重、队列积压（`≥2` 待播）自动压缩停留加速轮播、滑入→停留→滑出时间轴、手动点击立即收起切换及零存档污染的 **「试播弹窗」** 预览入口；
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `GameState.milestoneToasts`）与 [`src/game/simulation.ts`](src/game/simulation.ts)：在 `checkAndUnlockAchievements`（严格位于 `isSandboxRun` 隔离守卫之后）自动入队新解锁成就；在 [`src/main.ts`](src/main.ts) 渲染循环以真实 `elapsed` 推进 `advanceMilestoneToasts`，确保暂停/选卡/结算期间仍流畅自动消散；
+  - 扩展 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css)：挂载独立 `milestone-toast-slot`（避开顶栏 HUD、居中 Boss 血条、底部对话气泡与右下混音坞/事件胶囊/DPS 浮窗），复用 `achievements_sheet.png` 原生 `2×` 整数放大图标与罐头图标，停留期间仅就地更新底部倒计时条宽度零抖动；并在 `喵星档案 → 成就` 页签增加紧凑 **`5/10/15/19` 里程碑进度阶梯条** 与 **`试播弹窗`** 按钮。
+- **全端版本同步**：`package.json`、`index.html`、`src/ui/overlay.ts`、`src/render/renderer.ts`、`src/render/compare-chart.ts`、`src/render/polaroid-card.ts`、`src/render/share-card.ts` 与 `README.md` 统一对齐至 **`v0.44`** / **`v0.44.0`**。
+- **测试覆盖与校验**：新增 [`tests/preload-and-milestone.test.ts`](tests/preload-and-milestone.test.ts)（7 项测试，覆盖双权重单调进度/失败封顶/摘要文案、38 项清单完整性、5/10/15/19 反推匹配与去重、完整时间轴/积压加速/点击关闭、试播零污染、模拟层真实击杀触发/暂停消散/自定义房零触发隔离）；全套 **37 文件 / 199 项用例**、`npm run typecheck`、`npm run build` 全部通过，且磁盘精灵清单核对 **`MANIFEST_EXACT_MATCH=38`**。
+- **版本与路线图**：`package.json` 升至 `0.44.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（**阶段十二全部完成**，规划 **阶段十三：跨主题探索、猫爪连招深度与长期可玩性**）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件（`PHOTO_COUNT=0`），严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：开启阶段十三第一项——新增 PWA 离线清单（`manifest.webmanifest`）与 Service Worker 静态资源缓存，实现真正的断网直玩体验。
+
 ## 2027-01-02 11:50（北京时间）· v0.43.0 双猫第 4 款限定配色皮肤、雨夜咖啡窝与冬日红白围巾
 
 - **本次目标**：推进阶段十二第三项——新增 **Haru「拿铁奶霜（`latte_cream`）」** 与 **Chuyi「冬雪可可（`winter_cocoa`）」** 第 4 款限定配色皮肤、第 5 套主题限定小窝装扮 **「雨夜咖啡窝（`cafe_nook`）」** 与第 10 款季节限定像素颈饰 **「冬日红白围巾（`winter_scarf`）」**，同步升级「小窝皮肤」与「配饰称号」满版对称网格并全端版本对齐 **`v0.43`**。

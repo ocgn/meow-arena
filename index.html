@@ -10,6 +10,33 @@
       name="description"
       content="精细像素风双猫平面战斗 Web 小游戏：银渐层英短 Haru 与金棕虎斑长毛猫 Chuyi 的客厅竞技场对决！"
     />
+    <style>
+      /* 首屏关键样式内联，避免慢网/离线加载期间白屏或样式闪跳 */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #1b130f;
+        color: #f6efe2;
+        overflow: hidden;
+      }
+      .boot-loader {
+        position: absolute;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 42%, #33241c 0%, #1b130f 78%);
+        transition: opacity 0.28s ease;
+      }
+      .boot-loader.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+    </style>
   </head>
   <body>
     <div id="app">
@@ -18,6 +45,85 @@
         <canvas id="game-canvas" width="480" height="270" aria-label="喵星竞技场游戏画面"></canvas>
         <!-- 动态界面层（标题/选角/暂停/结算） -->
         <div id="ui-overlay" class="ui-overlay"></div>
+        <!-- 离线静态资源预加载进度层（零外部图片依赖，首屏秒开） -->
+        <div id="boot-loader" class="boot-loader" role="status" aria-live="polite" aria-label="正在加载游戏像素资源">
+          <div class="boot-card">
+            <div class="boot-badge">PIXEL CAT BRAWLER · v0.44</div>
+            <div class="boot-title-row">
+              <!-- 纯像素内联 SVG：Haru 银霜猫剪影 -->
+              <svg class="boot-cat boot-cat-haru" viewBox="0 0 16 14" width="32" height="28" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="1" width="2" height="3" fill="#232934"/>
+                <rect x="12" y="1" width="2" height="3" fill="#232934"/>
+                <rect x="3" y="2" width="1" height="2" fill="#d8b7b4"/>
+                <rect x="12" y="2" width="1" height="2" fill="#d8b7b4"/>
+                <rect x="1" y="4" width="14" height="8" fill="#232934"/>
+                <rect x="2" y="4" width="12" height="7" fill="#dce2ea"/>
+                <rect x="2" y="4" width="12" height="2" fill="#9aa3ae"/>
+                <rect x="6" y="4" width="1" height="2" fill="#4a525d"/>
+                <rect x="9" y="4" width="1" height="2" fill="#4a525d"/>
+                <rect x="4" y="7" width="2" height="2" fill="#8fa96b"/>
+                <rect x="10" y="7" width="2" height="2" fill="#8fa96b"/>
+                <rect x="4" y="7" width="1" height="1" fill="#f2f4f7"/>
+                <rect x="10" y="7" width="1" height="1" fill="#f2f4f7"/>
+                <rect x="7" y="8" width="2" height="1" fill="#b96547"/>
+                <rect x="4" y="11" width="3" height="2" fill="#282e38"/>
+                <rect x="9" y="11" width="3" height="2" fill="#282e38"/>
+              </svg>
+              <div class="boot-heading">
+                <h1>喵星竞技场</h1>
+                <p id="boot-stage" class="boot-stage">正在唤醒午后阳光竞技场…</p>
+              </div>
+              <!-- 纯像素内联 SVG：Chuyi 金鬃猫剪影（含耳尖毛簇） -->
+              <svg class="boot-cat boot-cat-chuyi" viewBox="0 0 16 14" width="32" height="28" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="0" width="1" height="2" fill="#2b1a10"/>
+                <rect x="13" y="0" width="1" height="2" fill="#2b1a10"/>
+                <rect x="2" y="2" width="2" height="2" fill="#c6833e"/>
+                <rect x="12" y="2" width="2" height="2" fill="#c6833e"/>
+                <rect x="1" y="4" width="14" height="9" fill="#2b1a10"/>
+                <rect x="2" y="4" width="12" height="4" fill="#c6833e"/>
+                <rect x="2" y="8" width="12" height="4" fill="#f4ece0"/>
+                <rect x="1" y="7" width="2" height="4" fill="#f4ece0"/>
+                <rect x="13" y="7" width="2" height="4" fill="#f4ece0"/>
+                <rect x="5" y="4" width="1" height="2" fill="#5b371c"/>
+                <rect x="10" y="4" width="1" height="2" fill="#5b371c"/>
+                <rect x="4" y="6" width="2" height="2" fill="#9ac66c"/>
+                <rect x="10" y="6" width="2" height="2" fill="#9ac66c"/>
+                <rect x="4" y="6" width="1" height="1" fill="#faf5ec"/>
+                <rect x="10" y="6" width="1" height="1" fill="#faf5ec"/>
+                <rect x="7" y="8" width="2" height="1" fill="#c8724b"/>
+                <rect x="6" y="10" width="4" height="1" fill="#faf5ec"/>
+              </svg>
+            </div>
+            <div class="boot-bar-wrap" aria-hidden="true">
+              <div class="boot-bar-track">
+                <div id="boot-bar-fill" class="boot-bar-fill" style="width: 4%"></div>
+              </div>
+              <div id="boot-runner" class="boot-runner" style="left: 4%">
+                <!-- 纯像素小鱼干进度游标 -->
+                <svg viewBox="0 0 12 8" width="18" height="12" shape-rendering="crispEdges">
+                  <rect x="2" y="2" width="6" height="4" fill="#232934"/>
+                  <rect x="8" y="1" width="3" height="6" fill="#232934"/>
+                  <rect x="3" y="3" width="5" height="2" fill="#ffe066"/>
+                  <rect x="9" y="2" width="1" height="4" fill="#ffbe5c"/>
+                  <rect x="4" y="3" width="1" height="1" fill="#fff7d6"/>
+                  <rect x="1" y="3" width="1" height="2" fill="#232934"/>
+                </svg>
+              </div>
+            </div>
+            <div class="boot-meta-row">
+              <span id="boot-asset" class="boot-asset">准备精灵清单…</span>
+              <span id="boot-pct" class="boot-pct">0%</span>
+            </div>
+            <div class="boot-foot-row">
+              <span id="boot-stats" class="boot-stats">0 / 38 项像素资源</span>
+              <span class="boot-tip">离线纯像素 · 零外部依赖</span>
+            </div>
+            <div id="boot-error" class="boot-error" hidden>
+              <p id="boot-error-text"></p>
+              <button type="button" id="boot-retry-btn" class="primary-btn boot-retry-btn">重试加载</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

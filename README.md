@@ -3,7 +3,7 @@
 精细像素风双猫平面战斗 Web 小游戏：银渐层英短 **Haru** 与金棕虎斑长毛猫 **Chuyi** 携手守护阳光客厅，迎战发条机械鼠、失控毛线怪与暴走扫地机器人！
 
 - **在线试玩地址**：https://ocgn.github.io/meow-arena/
-- **当前版本**：`v0.43.0`
+- **当前版本**：`v0.44.0`
 - **技术栈**：Vite + TypeScript + HTML5 Canvas（`480×270` 精细像素渲染）+ Vitest + Web Audio API 芯片风音效
 
 ## 双主角介绍

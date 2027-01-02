@@ -1,7 +1,15 @@
 /**
  * 精灵表与像素头像加载器
- * 使用 import.meta.env.BASE_URL 兼容本地 dev 与 GitHub Pages `/meow-arena/` 子路径。
+ * - 使用单源真理清单 SPRITE_ASSET_MANIFEST 管理全部 38 项静态 PNG
+ * - 使用 import.meta.env.BASE_URL 兼容本地 dev 与 GitHub Pages `/meow-arena/` 子路径
+ * - 支持实时进度回调（按数量与字节权重平滑递增）、单次自动重试与异步图片解码兜底
  */
+
+import {
+  computePreloadProgress,
+  type SpriteAssetManifestEntry,
+  type SpriteLoadProgress,
+} from '../game/preload';
 
 export interface SpriteAssets {
   haruSheet: HTMLImageElement;
@@ -44,6 +52,61 @@ export interface SpriteAssets {
   microIconsSheet: HTMLImageElement;
 }
 
+/** 精灵资产单源真理清单（包含精确参考体积字节，供加载进度权重计算） */
+export const SPRITE_ASSET_MANIFEST: readonly SpriteAssetManifestEntry<keyof SpriteAssets>[] = [
+  { key: 'haruSheet', file: 'haru_sheet.png', label: 'Haru 银渐层精灵表', estimatedBytes: 20008 },
+  { key: 'chuyiSheet', file: 'chuyi_sheet.png', label: 'Chuyi 长毛狮鬃精灵表', estimatedBytes: 24223 },
+  { key: 'haruPortrait', file: 'haru_portrait.png', label: 'Haru 64×64 像素头像', estimatedBytes: 1900 },
+  { key: 'chuyiPortrait', file: 'chuyi_portrait.png', label: 'Chuyi 64×64 像素头像', estimatedBytes: 2076 },
+  { key: 'mouseSheet', file: 'mouse_sheet.png', label: '发条机械鼠', estimatedBytes: 622 },
+  { key: 'yarnSheet', file: 'yarn_sheet.png', label: '失控毛线怪', estimatedBytes: 1042 },
+  { key: 'robovacSheet', file: 'robovac_sheet.png', label: '扫地机器人先锋', estimatedBytes: 943 },
+  { key: 'bossRobovacSheet', file: 'boss_robovac_sheet.png', label: 'Boss · 暴走扫地机 MK-V', estimatedBytes: 4698 },
+  { key: 'bossIcon', file: 'boss_icon.png', label: 'MK-V 徽章', estimatedBytes: 446 },
+  { key: 'bossGolemSheet', file: 'boss_vacuum_golem_sheet.png', label: 'Boss · 雷霆魔像 G-IX', estimatedBytes: 5203 },
+  { key: 'bossGolemIcon', file: 'boss_golem_icon.png', label: 'G-IX 徽章', estimatedBytes: 428 },
+  { key: 'bossHoundSheet', file: 'boss_mecha_hound_sheet.png', label: 'Boss · 机械狗王 K-9', estimatedBytes: 4859 },
+  { key: 'bossHoundIcon', file: 'boss_hound_icon.png', label: 'K-9 徽章', estimatedBytes: 438 },
+  { key: 'bossNighthawkSheet', file: 'boss_nighthawk_sheet.png', label: 'Boss · 星辉夜鹰 O-IV', estimatedBytes: 5580 },
+  { key: 'bossNighthawkIcon', file: 'boss_nighthawk_icon.png', label: 'O-IV 徽章', estimatedBytes: 472 },
+  { key: 'bossEspressoSheet', file: 'boss_espresso_titan_sheet.png', label: 'Boss · 浓缩咖啡泰坦 E-X', estimatedBytes: 4395 },
+  { key: 'bossEspressoIcon', file: 'boss_espresso_icon.png', label: 'E-X 徽章', estimatedBytes: 470 },
+  { key: 'eliteMouseSheet', file: 'elite_mouse_sheet.png', label: '精英强化发条鼠', estimatedBytes: 877 },
+  { key: 'eliteYarnSheet', file: 'elite_yarn_sheet.png', label: '精英静电毛线球', estimatedBytes: 1543 },
+  { key: 'eliteCrown', file: 'elite_crown.png', label: '精英皇冠徽章', estimatedBytes: 249 },
+  { key: 'propsSheet', file: 'props_sheet.png', label: '五主题场景互动道具', estimatedBytes: 4634 },
+  { key: 'itemsSheet', file: 'items_sheet.png', label: '小鱼干与罐头补给', estimatedBytes: 514 },
+  { key: 'upgradesSheet', file: 'upgrades_sheet.png', label: '强化词条图标集', estimatedBytes: 2266 },
+  { key: 'duoEmblem', file: 'duo_emblem.png', label: '双猫合体连携徽章', estimatedBytes: 564 },
+  { key: 'achievementsSheet', file: 'achievements_sheet.png', label: '19 枚成就徽章图集', estimatedBytes: 3753 },
+  { key: 'nestDecorSheet', file: 'nest_decor_sheet.png', label: '5 套双猫小窝装扮', estimatedBytes: 2867 },
+  { key: 'touchIconsSheet', file: 'touch_icons_sheet.png', label: '移动端触控图标', estimatedBytes: 893 },
+  { key: 'modeIconsSheet', file: 'mode_icons_sheet.png', label: '挑战模式徽章', estimatedBytes: 961 },
+  { key: 'trainingDummySheet', file: 'training_dummy_sheet.png', label: '招式道场演武木桩', estimatedBytes: 2557 },
+  { key: 'companionTacticsSheet', file: 'companion_tactics_sheet.png', label: 'AI 战术指令徽章', estimatedBytes: 729 },
+  { key: 'accessoriesSheet', file: 'accessories_sheet.png', label: '10 款实景像素配饰', estimatedBytes: 1793 },
+  { key: 'accessoriesPortraitSheet', file: 'accessories_portrait_sheet.png', label: '10 款正脸头像配饰', estimatedBytes: 4344 },
+  { key: 'affixesSheet', file: 'affixes_sheet.png', label: 'Boss 挑战词缀徽章', estimatedBytes: 761 },
+  { key: 'eventsSheet', file: 'events_sheet.png', label: '随机事件与空投伞', estimatedBytes: 1045 },
+  { key: 'toyboxSheet', file: 'toybox_sheet.png', label: '玩具箱 32×32 陈列图', estimatedBytes: 5190 },
+  { key: 'toyboxMiniSheet', file: 'toybox_mini_sheet.png', label: '玩具箱 16×16 实景图', estimatedBytes: 1856 },
+  { key: 'customBadgesSheet', file: 'custom_badges_sheet.png', label: '沙盒紫晶纪念角标', estimatedBytes: 1010 },
+  { key: 'microIconsSheet', file: 'micro_icons_sheet.png', label: '限时微挑战图标', estimatedBytes: 637 },
+] as const;
+
+export const SPRITE_ASSET_COUNT = SPRITE_ASSET_MANIFEST.length;
+export const SPRITE_ESTIMATED_TOTAL_BYTES = SPRITE_ASSET_MANIFEST.reduce(
+  (sum, item) => sum + item.estimatedBytes,
+  0,
+);
+
+/** 加载回调配置（可选，保持无参调用完全向后兼容） */
+export interface LoadSpriteAssetsOptions {
+  onProgress?: (progress: SpriteLoadProgress) => void;
+  /** 单资源失败后的最大自动重试次数，默认 1 */
+  maxRetries?: number;
+}
+
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
 export const PROP_RECTS = {
   boxIntact: { x: 0, y: 16, w: 32, h: 32 },
@@ -67,139 +130,92 @@ export const ITEM_RECTS = {
   can: { x: 32, y: 0, w: 16, h: 16 },
 } as const;
 
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`无法加载像素精灵资源: ${url}`));
-    img.src = url;
-  });
+/** 加载单张像素图片并尝试提前完成异步解码（失败可按次短延迟重试） */
+async function loadImageWithRetry(
+  url: string,
+  label: string,
+  maxRetries: number,
+): Promise<HTMLImageElement> {
+  let attempt = 0;
+  while (true) {
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.decoding = 'async';
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error(`无法加载像素精灵资源: ${label} (${url})`));
+        el.src = attempt > 0 ? `${url}?retry=${attempt}` : url;
+      });
+      if (typeof img.decode === 'function') {
+        try {
+          await img.decode();
+        } catch {
+          // 部分无头环境或重复解码可能拒绝 decode，已触发 onload 即视为可用
+        }
+      }
+      return img;
+    } catch (err) {
+      if (attempt >= maxRetries) throw err;
+      attempt += 1;
+      await new Promise((r) => setTimeout(r, 120 * attempt));
+    }
+  }
 }
 
-/** 并发加载全部像素资产 */
-export async function loadSpriteAssets(): Promise<SpriteAssets> {
+/** 并发加载全部像素资产，并实时向调用方上报平滑预加载进度 */
+export async function loadSpriteAssets(
+  options: LoadSpriteAssetsOptions = {},
+): Promise<SpriteAssets> {
   const base = `${import.meta.env.BASE_URL}assets/sprites/`;
-  const [
-    haruSheet,
-    chuyiSheet,
-    haruPortrait,
-    chuyiPortrait,
-    mouseSheet,
-    yarnSheet,
-    robovacSheet,
-    bossRobovacSheet,
-    bossIcon,
-    bossGolemSheet,
-    bossGolemIcon,
-    bossHoundSheet,
-    bossHoundIcon,
-    bossNighthawkSheet,
-    bossNighthawkIcon,
-    bossEspressoSheet,
-    bossEspressoIcon,
-    eliteMouseSheet,
-    eliteYarnSheet,
-    eliteCrown,
-    propsSheet,
-    itemsSheet,
-    upgradesSheet,
-    duoEmblem,
-    achievementsSheet,
-    nestDecorSheet,
-    touchIconsSheet,
-    modeIconsSheet,
-    trainingDummySheet,
-    companionTacticsSheet,
-    accessoriesSheet,
-    accessoriesPortraitSheet,
-    affixesSheet,
-    eventsSheet,
-    toyboxSheet,
-    toyboxMiniSheet,
-    customBadgesSheet,
-    microIconsSheet,
-  ] = await Promise.all([
-    loadImage(`${base}haru_sheet.png`),
-    loadImage(`${base}chuyi_sheet.png`),
-    loadImage(`${base}haru_portrait.png`),
-    loadImage(`${base}chuyi_portrait.png`),
-    loadImage(`${base}mouse_sheet.png`),
-    loadImage(`${base}yarn_sheet.png`),
-    loadImage(`${base}robovac_sheet.png`),
-    loadImage(`${base}boss_robovac_sheet.png`),
-    loadImage(`${base}boss_icon.png`),
-    loadImage(`${base}boss_vacuum_golem_sheet.png`),
-    loadImage(`${base}boss_golem_icon.png`),
-    loadImage(`${base}boss_mecha_hound_sheet.png`),
-    loadImage(`${base}boss_hound_icon.png`),
-    loadImage(`${base}boss_nighthawk_sheet.png`),
-    loadImage(`${base}boss_nighthawk_icon.png`),
-    loadImage(`${base}boss_espresso_titan_sheet.png`),
-    loadImage(`${base}boss_espresso_icon.png`),
-    loadImage(`${base}elite_mouse_sheet.png`),
-    loadImage(`${base}elite_yarn_sheet.png`),
-    loadImage(`${base}elite_crown.png`),
-    loadImage(`${base}props_sheet.png`),
-    loadImage(`${base}items_sheet.png`),
-    loadImage(`${base}upgrades_sheet.png`),
-    loadImage(`${base}duo_emblem.png`),
-    loadImage(`${base}achievements_sheet.png`),
-    loadImage(`${base}nest_decor_sheet.png`),
-    loadImage(`${base}touch_icons_sheet.png`),
-    loadImage(`${base}mode_icons_sheet.png`),
-    loadImage(`${base}training_dummy_sheet.png`),
-    loadImage(`${base}companion_tactics_sheet.png`),
-    loadImage(`${base}accessories_sheet.png`),
-    loadImage(`${base}accessories_portrait_sheet.png`),
-    loadImage(`${base}affixes_sheet.png`),
-    loadImage(`${base}events_sheet.png`),
-    loadImage(`${base}toybox_sheet.png`),
-    loadImage(`${base}toybox_mini_sheet.png`),
-    loadImage(`${base}custom_badges_sheet.png`),
-    loadImage(`${base}micro_icons_sheet.png`),
-  ]);
+  const maxRetries = Math.max(0, Math.min(3, Math.floor(options.maxRetries ?? 1)));
+  const startTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const nowFn = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-  return {
-    haruSheet,
-    chuyiSheet,
-    haruPortrait,
-    chuyiPortrait,
-    mouseSheet,
-    yarnSheet,
-    robovacSheet,
-    bossRobovacSheet,
-    bossIcon,
-    bossGolemSheet,
-    bossGolemIcon,
-    bossHoundSheet,
-    bossHoundIcon,
-    bossNighthawkSheet,
-    bossNighthawkIcon,
-    bossEspressoSheet,
-    bossEspressoIcon,
-    eliteMouseSheet,
-    eliteYarnSheet,
-    eliteCrown,
-    propsSheet,
-    itemsSheet,
-    upgradesSheet,
-    duoEmblem,
-    achievementsSheet,
-    nestDecorSheet,
-    touchIconsSheet,
-    modeIconsSheet,
-    trainingDummySheet,
-    companionTacticsSheet,
-    accessoriesSheet,
-    accessoriesPortraitSheet,
-    affixesSheet,
-    eventsSheet,
-    toyboxSheet,
-    toyboxMiniSheet,
-    customBadgesSheet,
-    microIconsSheet,
+  let loadedCount = 0;
+  let loadedBytes = 0;
+  let prevRatio = 0;
+  const failedFiles: string[] = [];
+  const result = {} as Record<keyof SpriteAssets, HTMLImageElement>;
+
+  const report = (label: string): void => {
+    const progress = computePreloadProgress({
+      loadedCount,
+      totalCount: SPRITE_ASSET_COUNT,
+      loadedBytes,
+      totalBytes: SPRITE_ESTIMATED_TOTAL_BYTES,
+      previousRatio: prevRatio,
+      currentAssetLabel: label,
+      failedFiles,
+      elapsedMs: nowFn() - startTs,
+    });
+    prevRatio = progress.ratio;
+    options.onProgress?.(progress);
   };
+
+  report('准备精灵清单');
+
+  const settled = await Promise.allSettled(
+    SPRITE_ASSET_MANIFEST.map(async (entry) => {
+      const img = await loadImageWithRetry(`${base}${entry.file}`, entry.label, maxRetries);
+      result[entry.key] = img;
+      loadedCount += 1;
+      loadedBytes += entry.estimatedBytes;
+      report(entry.label);
+    }),
+  );
+
+  for (let i = 0; i < settled.length; i++) {
+    if (settled[i].status === 'rejected') {
+      failedFiles.push(SPRITE_ASSET_MANIFEST[i].file);
+    }
+  }
+
+  if (failedFiles.length > 0) {
+    report('资源加载异常');
+    throw new Error(`共有 ${failedFiles.length} 项像素素材加载失败：${failedFiles.slice(0, 4).join('、')}`);
+  }
+
+  return result as SpriteAssets;
 }
 
 /** 获取指定角色头像的静态 URL（供标题/选角 DOM 展示） */

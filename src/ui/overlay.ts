@@ -25,6 +25,12 @@ import {
   resolveMoveFrameAtTime,
 } from '../game/move-encyclopedia';
 import {
+  getMilestoneToastSignature,
+  getMilestoneToastVisual,
+  getNextMilestone,
+  MILESTONE_TIER_DEFS,
+} from '../game/milestone-toast';
+import {
   getSkitCurrentLine,
   getSkitDomSignature,
   getSkitVisibleText,
@@ -240,6 +246,8 @@ export interface OverlayCallbacks {
   onAdvanceSkit: () => void;
   onSkipSkit: () => void;
   onReplayVictorySkit: () => void;
+  onDismissMilestoneToast: () => void;
+  onPreviewMilestoneToast: () => void;
   onBindKey: (action: BindableAction, code: string) => BindKeyResult & { settings: AccessibilitySettings };
   onResetAccessibility: () => AccessibilitySettings;
   onTestShake: () => void;
@@ -411,6 +419,7 @@ export class UiOverlay {
   private readonly settingsSlot: HTMLElement;
   private readonly customRoomSlot: HTMLElement;
   private readonly microSlot: HTMLElement;
+  private readonly milestoneSlot: HTMLElement;
   private readonly dojoBar: HTMLElement;
   private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
@@ -456,6 +465,7 @@ export class UiOverlay {
   private latestReportEntry: BattleHistoryEntry | null = null;
   private latestStateRef: GameState | null = null;
   private lastSkitDomSig = '';
+  private lastMilestoneSig = '';
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -507,6 +517,10 @@ export class UiOverlay {
     this.microSlot = document.createElement('div');
     this.microSlot.className = 'micro-modal-wrap';
     this.microSlot.hidden = true;
+    this.milestoneSlot = document.createElement('div');
+    this.milestoneSlot.className = 'milestone-toast-slot';
+    this.milestoneSlot.setAttribute('aria-live', 'polite');
+    this.milestoneSlot.setAttribute('aria-atomic', 'true');
     this.dojoBar = document.createElement('div');
     this.dojoBar.className = 'dojo-bar';
     this.dojoBar.hidden = true;
@@ -555,7 +569,18 @@ export class UiOverlay {
     this.root.appendChild(this.settingsSlot);
     this.root.appendChild(this.customRoomSlot);
     this.root.appendChild(this.microSlot);
+    this.root.appendChild(this.milestoneSlot);
     this.root.appendChild(this.audioDock);
+
+    // 成就里程碑弹窗点击立即收起切换下一条（阻止冒泡避免误触发画布挥爪）
+    this.milestoneSlot.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.milestoneSlot.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const card = (ev.target as HTMLElement | null)?.closest('.milestone-toast');
+      if (card) {
+        this.callbacks.onDismissMilestoneToast();
+      }
+    });
 
     // 招式训练道场左下角快捷操作栏（与右下角音频坞对称对齐，不遮挡战斗地板）
     this.dojoBar.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -961,6 +986,8 @@ export class UiOverlay {
         );
       } else if (action === 'micro-open') {
         this.openMicro();
+      } else if (action === 'milestone-preview') {
+        this.callbacks.onPreviewMilestoneToast();
       } else if (action === 'copy-active-room-code' && this.latestStateRef?.customRoom.active) {
         const code = this.latestStateRef.customRoom.shareCode;
         void this.copyTextToClipboard(code).then((ok) => {
@@ -2703,6 +2730,17 @@ export class UiOverlay {
     `;
     const customBadges = state.customRoom.badges;
     const customBadgeCount = countUnlockedCustomRoomBadges(customBadges);
+    const unlockedAchCount = countUnlockedAchievements(state.meta);
+    const totalAchCount = ACHIEVEMENT_ORDER.length;
+    const nextMilestone = getNextMilestone(unlockedAchCount);
+    const milestonePct = Math.min(100, Math.round((unlockedAchCount / totalAchCount) * 100));
+    const milestoneNodes = MILESTONE_TIER_DEFS.map((tier) => {
+      const done = unlockedAchCount >= tier.count;
+      return `<span class="ach-ms-node ${done ? 'done' : ''}" style="left:${Math.round((tier.count / totalAchCount) * 100)}%;border-color:${done ? tier.accentColor : '#5e4b3d'};color:${done ? tier.accentColor : '#9b8b7b'}" title="${tier.label}（${tier.count}/${totalAchCount}）">${tier.count}</span>`;
+    }).join('');
+    const milestoneLabel = nextMilestone
+      ? `距「${nextMilestone.label}」还差 ${nextMilestone.count - unlockedAchCount} 项`
+      : '★ 喵星大满贯全部达成！';
     const customBadgeItems = CUSTOM_ROOM_BADGE_ORDER.map((bid) => {
       const def = CUSTOM_ROOM_BADGE_DEFS[bid];
       const unlocked = Boolean(customBadges[bid]);
@@ -2722,6 +2760,17 @@ export class UiOverlay {
         <span>最高连签 <strong>${dr.bestStreak}天</strong></span>
         <span>无伤通关 <strong>${s.totalFlawlessClears}</strong></span>
         <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
+      </div>
+      <div class="ach-milestone-strip" aria-label="成就里程碑进度">
+        <div class="ach-ms-info">
+          <strong>里程碑 ${unlockedAchCount}/${totalAchCount}</strong>
+          <span>${milestoneLabel}</span>
+        </div>
+        <div class="ach-ms-track-wrap">
+          <div class="ach-ms-track"><span class="ach-ms-fill" style="width:${milestonePct}%"></span></div>
+          ${milestoneNodes}
+        </div>
+        <button type="button" class="mini-auto-btn ach-ms-preview-btn" data-action="milestone-preview" title="预览游戏内右上角成就里程碑弹窗动画（不影响存档）">试播弹窗</button>
       </div>
       <div class="ach-grid">${cards}${streakCard}</div>
       <div class="ach-custom-strip" aria-label="自定义挑战房纯外观纪念角标">
@@ -3268,6 +3317,8 @@ export class UiOverlay {
         rfBtn.classList.toggle('off', !state.training.autoRefill);
       }
     }
+    // 每帧独立增量同步成就里程碑弹窗，不受主 UI key 早退阻断
+    this.syncMilestoneToast(state);
     const codexSig = BOSS_CODEX_ORDER.map((id) => {
       const e = state.bossCodex[id];
       return `${e.defeated ? 1 : 0}:${e.kills}:${e.firstWave}`;
@@ -3583,7 +3634,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.43</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.44</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -4079,5 +4130,79 @@ export class UiOverlay {
         </div>
       </div>
     `;
+  }
+
+  /**
+   * 增量刷新右上角「成就里程碑弹窗」：
+   * - 仅在切换条目、动画阶段或排队数改变时重建节点
+   * - 停留期间仅就地更新底部倒计时条宽度，零抖动高帧率
+   */
+  private syncMilestoneToast(state: GameState): void {
+    const ms = state.milestoneToasts;
+    const item = ms.active;
+    const inPlay = state.phase === 'playing';
+    this.milestoneSlot.classList.toggle('in-play', inPlay);
+
+    if (!item) {
+      if (this.lastMilestoneSig !== 'none') {
+        this.lastMilestoneSig = 'none';
+        this.milestoneSlot.innerHTML = '';
+      }
+      return;
+    }
+
+    const visual = getMilestoneToastVisual(ms);
+    const sig = `${getMilestoneToastSignature(ms)}|${inPlay ? 'p' : 'u'}`;
+    if (sig !== this.lastMilestoneSig) {
+      this.lastMilestoneSig = sig;
+      const sheetUrl = getAchievementsSheetUrl();
+      const offsetX = -item.iconIndex * 32;
+      const pendingCount = ms.queue.length;
+      const headTag = item.milestone
+        ? `★ ${item.milestone.label}`
+        : item.isPreview
+          ? '预览 · 成就达成'
+          : '成就达成';
+      const rewardHtml = item.isPreview
+        ? `<span class="ms-toast-preview">示例 · 点击收起</span>`
+        : `<span class="ms-toast-reward">${renderCanIconHtml(12)} +${item.rewardCans}罐</span>`;
+      const queueHtml = pendingCount > 0 ? `<span class="ms-toast-queue">+${pendingCount} 待播</span>` : '';
+      this.milestoneSlot.innerHTML = `
+        <div
+          class="milestone-toast rarity-${item.rarity} phase-${visual.phase} ${item.milestone ? 'is-milestone' : ''}"
+          role="button"
+          tabindex="0"
+          style="--ms-accent:${item.accentColor}"
+          title="点击立即收起弹窗"
+        >
+          <div class="ms-toast-icon-box" style="border-color:${item.accentColor}">
+            <span
+              class="ach-sprite"
+              style="background-image:url('${sheetUrl}');background-position:${offsetX}px 0;"
+              aria-hidden="true"
+            ></span>
+          </div>
+          <div class="ms-toast-body">
+            <div class="ms-toast-top">
+              <span class="ms-toast-tag" style="color:${item.accentColor}">${headTag}</span>
+              <span class="ms-toast-count">${item.unlockedCount}/${item.totalCount}</span>
+            </div>
+            <div class="ms-toast-name">${escapeHtml(item.name)}</div>
+            <div class="ms-toast-foot">
+              ${rewardHtml}
+              ${queueHtml}
+            </div>
+          </div>
+          <div class="ms-toast-timer"><span class="ms-toast-timer-fill" style="width:${Math.round(visual.remainingRatio * 100)}%"></span></div>
+        </div>
+      `;
+      return;
+    }
+
+    // 同一阶段仅更新底部倒计时条宽度，避免每帧重建 DOM
+    const fill = this.milestoneSlot.querySelector<HTMLElement>('.ms-toast-timer-fill');
+    if (fill) {
+      fill.style.width = `${(visual.remainingRatio * 100).toFixed(1)}%`;
+    }
   }
 }

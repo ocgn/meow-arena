@@ -143,6 +143,7 @@ import {
   CHUYI_SKIN_ORDER,
   CHUYI_SKINS,
   computeTotalWins,
+  countUnlockedAchievements,
   createEmptyEquippedAccessories,
   createEmptyMetaProgress,
   evaluateAchievements,
@@ -206,6 +207,13 @@ import {
   type MicroChallengeId,
   type MicroChallengeRecords,
 } from './micro-challenges';
+import {
+  createMilestoneToastState,
+  dismissActiveMilestoneToast,
+  enqueueAchievementMilestones,
+  enqueueMilestonePreview,
+  tickMilestoneToasts,
+} from './milestone-toast';
 import {
   type AccessoryId,
   ARENA_BOUNDS,
@@ -522,6 +530,7 @@ export function createGameState(
     newBossUnlocks: [],
     meta: normalizedMeta,
     newAchievements: [],
+    milestoneToasts: createMilestoneToastState(),
     newTitles: [],
     newToyboxUnlocks: [],
     runCansEarned: 0,
@@ -560,6 +569,22 @@ export function setDailyChallenge(
     state.arenaTheme = config.startTheme;
     syncThemeObstacles(state, config.startTheme);
   }
+}
+
+/** 在渲染循环按真实秒数推进成就里程碑弹窗（不受暂停/选卡/结算影响） */
+export function advanceMilestoneToasts(state: GameState, dt: number): boolean {
+  return tickMilestoneToasts(state.milestoneToasts, dt);
+}
+
+/** 手动点击提前关闭当前成就里程碑弹窗并切至下一条 */
+export function dismissMilestoneToast(state: GameState): boolean {
+  return dismissActiveMilestoneToast(state.milestoneToasts);
+}
+
+/** 在「喵星档案 → 成就」点击试播弹窗预览动画（零存档污染，附带提示音效） */
+export function triggerMilestoneToastPreview(state: GameState): void {
+  enqueueMilestonePreview(state.milestoneToasts, state.meta);
+  emitAudio(state, 'achievement_unlock', 0.9);
 }
 
 /** 判断当前对局是否处于沙盒/限时微挑战隔离态（严禁污染主线榜单、图鉴与成就） */
@@ -608,6 +633,12 @@ function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
       1.25,
     );
   }
+  // 将本批真实新解锁成就推送至右上角「成就里程碑弹窗」队列（含 5/10/15/19 里程碑祝贺）
+  enqueueAchievementMilestones(
+    state.milestoneToasts,
+    newly,
+    countUnlockedAchievements(state.meta),
+  );
   emitAudio(state, 'achievement_unlock', 1);
   if (showBanner && state.phase === 'playing') {
     const first = ACHIEVEMENT_DEFS[newly[0]];

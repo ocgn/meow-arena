@@ -91,6 +91,7 @@ import {
 import { getSkitHitZone } from './game/skit';
 import type { ToyboxItemId } from './game/toybox';
 import {
+  advanceMilestoneToasts,
   advanceSkit,
   autoFillToyboxDisplay,
   chooseUpgrade,
@@ -99,6 +100,7 @@ import {
   createEmptyInput,
   createGameState,
   cycleCompanionCommand,
+  dismissMilestoneToast,
   equipCatSkin,
   equipNestDecor,
   equipTitle,
@@ -134,6 +136,7 @@ import {
   toggleSelectedAffix,
   toggleTrainingAutoRefill,
   toggleTrainingSparring,
+  triggerMilestoneToastPreview,
 } from './game/simulation';
 import {
   cycleTouchMode,
@@ -165,6 +168,12 @@ import {
   type UpgradeId,
 } from './game/types';
 import { loadSpriteAssets } from './render/assets';
+import {
+  buildPreloadSummary,
+  computeBootFadeDelayMs,
+  formatPreloadBytes,
+  type SpriteLoadProgress,
+} from './game/preload';
 import { GameRenderer } from './render/renderer';
 import { downloadComparisonChartPng } from './render/compare-chart';
 import { downloadPolaroidPng } from './render/polaroid-card';
@@ -517,6 +526,74 @@ function probeTouchDevice(): boolean {
   });
 }
 
+/** 更新离线静态资源预加载进度屏 UI */
+function updateBootLoader(progress: SpriteLoadProgress): void {
+  const loader = document.getElementById('boot-loader');
+  if (!loader) return;
+  const stageEl = document.getElementById('boot-stage');
+  const barEl = document.getElementById('boot-bar-fill');
+  const runnerEl = document.getElementById('boot-runner');
+  const assetEl = document.getElementById('boot-asset');
+  const pctEl = document.getElementById('boot-pct');
+  const statsEl = document.getElementById('boot-stats');
+  const errorBox = document.getElementById('boot-error');
+  const pct = Math.max(0, Math.min(100, progress.percent));
+  if (stageEl) stageEl.textContent = progress.stageText;
+  if (barEl) barEl.style.width = `${Math.max(4, pct)}%`;
+  if (runnerEl) runnerEl.style.left = `${Math.max(4, Math.min(98, pct))}%`;
+  if (assetEl) {
+    assetEl.textContent = progress.complete
+      ? '全部精灵表解码完成'
+      : `载入：${progress.currentAssetLabel}`;
+  }
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (statsEl) {
+    statsEl.textContent = progress.complete
+      ? buildPreloadSummary(progress)
+      : `${progress.loadedCount} / ${progress.totalCount} 项 · ${formatPreloadBytes(progress.loadedBytes)} / ${formatPreloadBytes(progress.totalBytes)}`;
+  }
+  if (errorBox) errorBox.hidden = progress.failedFiles.length === 0;
+  loader.dataset.complete = progress.complete ? 'true' : 'false';
+}
+
+/** 在加载异常时切换为友好重试态 */
+function showBootError(error: unknown, onRetry: () => void): void {
+  const loader = document.getElementById('boot-loader');
+  const stageEl = document.getElementById('boot-stage');
+  const errorBox = document.getElementById('boot-error');
+  const errorText = document.getElementById('boot-error-text');
+  const retryBtn = document.getElementById('boot-retry-btn') as HTMLButtonElement | null;
+  if (loader) {
+    loader.classList.remove('is-leaving');
+    loader.dataset.error = 'true';
+  }
+  if (stageEl) stageEl.textContent = '像素素材未能完整载入';
+  if (errorText) {
+    errorText.textContent = error instanceof Error ? error.message : '请检查本地服务或网络状态后重试。';
+  }
+  if (errorBox) errorBox.hidden = false;
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      if (loader) delete loader.dataset.error;
+      if (errorBox) errorBox.hidden = true;
+      onRetry();
+    };
+  }
+}
+
+/** 加载完成后平滑淡出并移除离线预加载屏 */
+function dismissBootLoader(elapsedMs: number): void {
+  const loader = document.getElementById('boot-loader');
+  if (!loader) return;
+  const delayMs = computeBootFadeDelayMs(elapsedMs);
+  window.setTimeout(() => {
+    loader.classList.add('is-leaving');
+    window.setTimeout(() => {
+      loader.remove();
+    }, 300);
+  }, delayMs);
+}
+
 async function bootstrap(): Promise<void> {
   const appEl = document.getElementById('app') as HTMLElement;
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -524,8 +601,28 @@ async function bootstrap(): Promise<void> {
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
 
-  // 等待精灵资产全部加载完成
-  const assets = await loadSpriteAssets();
+  // 并发加载全部 38 项精细像素精灵表，并实时驱动离线进度动画
+  const bootStartTs = performance.now();
+  let lastProgress: SpriteLoadProgress | null = null;
+  let assets: Awaited<ReturnType<typeof loadSpriteAssets>>;
+  try {
+    assets = await loadSpriteAssets({
+      onProgress: (progress) => {
+        lastProgress = progress;
+        updateBootLoader(progress);
+      },
+    });
+  } catch (err) {
+    showBootError(err, () => {
+      void bootstrap();
+    });
+    return;
+  }
+  if (lastProgress) {
+    updateBootLoader(lastProgress);
+  }
+  dismissBootLoader(performance.now() - bootStartTs);
+  document.body.dataset.bootReady = 'true';
   const audio = new RetroAudio();
   const renderer = new GameRenderer(canvas, assets);
   const initialHigh = loadHighScore();
@@ -815,6 +912,13 @@ async function bootstrap(): Promise<void> {
       onReplayVictorySkit: () => {
         audio.unlock();
         replayVictorySkit(state);
+      },
+      onDismissMilestoneToast: () => {
+        dismissMilestoneToast(state);
+      },
+      onPreviewMilestoneToast: () => {
+        audio.unlock();
+        triggerMilestoneToastPreview(state);
       },
       onBindKey: (action: BindableAction, code: string) => {
         const res = bindActionKey(accessibility.keyBindings, action, code);
@@ -1304,6 +1408,8 @@ async function bootstrap(): Promise<void> {
       }
     }
 
+    // 按真实帧间隔推进成就里程碑弹窗（不受暂停/选卡/结算阻塞）
+    advanceMilestoneToasts(state, elapsed);
     audio.updateBgm(state);
     audio.playEvents(state.audioEvents);
     syncTouchVisibility();
