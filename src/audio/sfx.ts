@@ -855,6 +855,11 @@ export class RetroAudio {
         this.tone('sine', 988, 988, 0.1, 0.03 * g, 0.055);
         this.tone('triangle', 1318, 1568, 0.16, 0.028 * g, 0.11);
         break;
+      case 'weather_resonance':
+        // 双猫天气共鸣彩蛋：清脆柔和的双音水晶泛音铃
+        this.tone('sine', 1046, 1318, 0.09, 0.038 * g);
+        this.tone('triangle', 1568, 2093, 0.15, 0.032 * g, 0.045);
+        break;
       case 'double_event':
         // 双倍事件彩蛋触发：双声部紫金叮当琶音
         this.tone('triangle', 523, 784, 0.08, 0.06 * g);

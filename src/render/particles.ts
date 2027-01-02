@@ -162,17 +162,32 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(1, -8, 3, 16);
   } else {
-    // 狮吼波：宽幅金色声波月牙
+    // 狮吼波：宽幅金色声波月牙；金辉暮霞共鸣态叠加虹彩暖桃折射棱边与闪光棱点
     ctx.translate(x, y);
     ctx.rotate(proj.angle);
     const alpha = Math.max(0.25, proj.life / proj.maxLife);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#C6833E';
-    ctx.fillRect(-4, -12, 6, 24);
-    ctx.fillStyle = '#F4ECE0';
-    ctx.fillRect(-2, -10, 4, 20);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(1, -7, 3, 14);
+    if (proj.goldenRefract) {
+      ctx.fillStyle = '#FF9C54';
+      ctx.fillRect(-6, -15, 7, 30);
+      ctx.fillStyle = '#FFE07A';
+      ctx.fillRect(-4, -13, 6, 26);
+      ctx.fillStyle = '#FFD6E6';
+      ctx.fillRect(-2, -11, 3, 22);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(1, -8, 3, 16);
+      const gl = (Math.floor(time * 22) % 2) === 0 ? 0 : 2;
+      ctx.fillStyle = '#FFF9C4';
+      ctx.fillRect(4, -7 + gl, 2, 2);
+      ctx.fillRect(4, 5 - gl, 2, 2);
+    } else {
+      ctx.fillStyle = '#C6833E';
+      ctx.fillRect(-4, -12, 6, 24);
+      ctx.fillStyle = '#F4ECE0';
+      ctx.fillRect(-2, -10, 4, 20);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(1, -7, 3, 14);
+    }
   }
   ctx.restore();
 }
@@ -758,6 +773,80 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x - 1, y - 1, 3, 3);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x, y, 1, 1);
+  } else if (pt.kind === 'paw_print') {
+    // 轻雪纷飞天气共鸣：地板留痕小肉垫印（区分 Haru 深炭黑爪垫 / Chuyi 奶油蓬毛粉棕大肉垫）
+    ctx.translate(x, y);
+    const snapped = Math.round(pt.angle / (Math.PI / 4)) * (Math.PI / 4);
+    ctx.rotate(snapped);
+    ctx.globalAlpha = Math.min(0.88, ratio * 1.15);
+    const isHaru = pt.catId !== 'chuyi';
+    if (isHaru) {
+      // Haru 标志性深炭黑爪垫配极淡雪坑白沿，厚实圆润
+      ctx.fillStyle = 'rgba(232, 246, 255, 0.72)';
+      ctx.fillRect(-3, -2, 6, 5);
+      ctx.fillStyle = '#3E4652';
+      ctx.fillRect(-2, 0, 4, 2);
+      ctx.fillStyle = '#252B34';
+      ctx.fillRect(-1, 0, 2, 2);
+      // 3 枚深炭黑圆润小趾垫
+      ctx.fillRect(-2, -2, 1, 1);
+      ctx.fillRect(0, -3, 1, 1);
+      ctx.fillRect(2, -2, 1, 1);
+    } else {
+      // Chuyi 蓬松奶油米白绒毛晕影 + 暖棕粉大掌心，毛茸茸更大一圈
+      ctx.fillStyle = 'rgba(244, 236, 224, 0.78)';
+      ctx.fillRect(-4, -3, 8, 6);
+      ctx.fillStyle = '#9C725D';
+      ctx.fillRect(-2, 0, 4, 2);
+      ctx.fillStyle = '#C99680';
+      ctx.fillRect(-1, 0, 2, 1);
+      // 4 枚暖粉棕蓬松小趾垫
+      ctx.fillRect(-3, -2, 1, 1);
+      ctx.fillRect(-1, -3, 1, 1);
+      ctx.fillRect(1, -3, 1, 1);
+      ctx.fillRect(3, -2, 1, 1);
+    }
+  } else if (pt.kind === 'frost_prism') {
+    // 细雨霜晶共鸣：深海青描边 + 冰蓝十字六角霜晶 + 纯白星核
+    const arm = Math.max(2, Math.round(pt.size * (0.45 + ratio * 0.55)));
+    ctx.fillStyle = '#18364F';
+    ctx.fillRect(x - arm - 1, y - 1, arm * 2 + 3, 3);
+    ctx.fillRect(x - 1, y - arm - 1, 3, arm * 2 + 3);
+    ctx.fillStyle = pt.colorAlt ?? '#7CE4FF';
+    ctx.fillRect(x - arm, y, arm * 2 + 1, 1);
+    ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
+    if (arm >= 3) {
+      ctx.fillRect(x - 2, y - 2, 1, 1);
+      ctx.fillRect(x + 2, y - 2, 1, 1);
+      ctx.fillRect(x - 2, y + 2, 1, 1);
+      ctx.fillRect(x + 2, y + 2, 1, 1);
+    }
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, y, 1, 1);
+  } else if (pt.kind === 'sun_prism') {
+    // 金辉暮霞折射共鸣：琥珀金与暖桃粉双色透视棱镜扩散环 + 4 枚虹彩菱点
+    const progress = 1 - ratio;
+    const rx = Math.max(8, Math.round(pt.size * (0.3 + progress * 0.85)));
+    const ry = Math.round(rx * 0.55);
+    ctx.strokeStyle = pt.colorAlt ?? '#FFAD7A';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(4, rx - 2), Math.max(2, ry - 1), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = pt.angle + progress * 1.8 + (i * Math.PI) / 2;
+      const sx = Math.round(x + Math.cos(a) * rx);
+      const sy = Math.round(y + Math.sin(a) * ry);
+      ctx.fillStyle = i === 0 ? '#FFFFFF' : i === 1 ? '#FFE482' : i === 2 ? '#FFC4D8' : '#A8F2FF';
+      ctx.fillRect(sx - 1, sy - 1, 3, 3);
+    }
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

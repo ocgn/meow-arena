@@ -559,6 +559,12 @@ export interface PlayerState {
   attackCancelBoost: boolean;
   /** 连续无缝冲刺取消计数（断连或窗口过期归零） */
   dashCancelChain: number;
+  /** 天气共鸣步距累积（轻雪留印 / 暖风飘叶蓬毛，纯运行态） */
+  weatherStepDist: number;
+  /** 左右猫爪交替标记（1 右爪，-1 左爪） */
+  weatherStepSide: 1 | -1;
+  /** 轻雪中胜利踩奶原地交替盖印计时器 */
+  kneadPrintTimer: number;
   /** 闪避计时器 */
   dodgeTimer: number;
   dodgeCooldown: number;
@@ -758,6 +764,8 @@ export interface Projectile {
   sharedDuo?: boolean;
   /** 是否由智能 AI 伙伴猫发射（用于轻量音效、减缓顿帧/震屏并精准控制能量/协同获取） */
   fromCompanion?: boolean;
+  /** 金辉暮霞天气共鸣：标记狮吼波是否呈现暖金虹彩折射强化效果 */
+  goldenRefract?: boolean;
 }
 
 /** 竞技场障碍物（纸箱/书堆/花盆可破坏互动，猫爬架不可破坏） */
@@ -829,7 +837,10 @@ export type ParticleKind =
   | 'comet_drop'
   | 'roar_tide'
   | 'dash_cancel_ring'
-  | 'combo_beat_star';
+  | 'combo_beat_star'
+  | 'paw_print'
+  | 'frost_prism'
+  | 'sun_prism';
 
 export interface Particle {
   kind: ParticleKind;
@@ -947,6 +958,7 @@ export type AudioEventType =
   | 'dash_cancel'
   | 'combo_rank_up'
   | 'weather_shift'
+  | 'weather_resonance'
   | 'double_event'
   | 'tour_complete';
 
@@ -1119,6 +1131,9 @@ export interface CompanionState {
   dodgeDirX: number;
   dodgeDirY: number;
   invulnTimer: number;
+  /** 天气共鸣步距累积（AI 伙伴在轻雪/暖风中同样留印/飘叶） */
+  weatherStepDist?: number;
+  weatherStepSide?: 1 | -1;
   hurtTimer: number;
   flashTimer: number;
   /** 环绕跟随相位（弧度） */

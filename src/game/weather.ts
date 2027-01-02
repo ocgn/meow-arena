@@ -13,6 +13,88 @@ import type { ArenaThemeId } from './types';
 /** 动态天气标识（5 种） */
 export type WeatherId = 'clear' | 'breeze' | 'drizzle' | 'snow_flurry' | 'golden_hour';
 
+/** 双猫局内「天气共鸣」彩蛋小互动标识（晴朗无共鸣） */
+export type WeatherResonanceId = 'drizzle_frost' | 'golden_roar' | 'snow_pawprints' | 'breeze_fluff';
+
+/** 天气共鸣静态定义（提示文案、对应天气与主题色） */
+export interface WeatherResonanceDef {
+  id: WeatherResonanceId;
+  weatherId: WeatherId;
+  name: string;
+  hintText: string;
+  accentColor: string;
+  desc: string;
+}
+
+export const WEATHER_RESONANCE_DEFS: Record<WeatherResonanceId, WeatherResonanceDef> = {
+  drizzle_frost: {
+    id: 'drizzle_frost',
+    weatherId: 'drizzle',
+    name: '细雨霜晶',
+    hintText: '细雨霜晶!',
+    accentColor: '#8CF2FF',
+    desc: '细雨中银霜寒爪延长结霜并绽放霜晶碎伤；Haru 重击亦可沾染微寒湿霜。',
+  },
+  golden_roar: {
+    id: 'golden_roar',
+    weatherId: 'golden_hour',
+    name: '金辉折射',
+    hintText: '金辉折射!',
+    accentColor: '#FFE082',
+    desc: '金辉暮霞中狮吼波折射出暖金虹彩副波并小幅增强穿透与伤害。',
+  },
+  snow_pawprints: {
+    id: 'snow_pawprints',
+    weatherId: 'snow_flurry',
+    name: '踏雪留印',
+    hintText: '踏雪留印!',
+    accentColor: '#EAF7FF',
+    desc: '轻雪中 Haru 留下标志性深炭黑爪垫印，Chuyi 留下蓬松米白绒毛大肉垫印，踩奶亦会盖印。',
+  },
+  breeze_fluff: {
+    id: 'breeze_fluff',
+    weatherId: 'breeze',
+    name: '暖风顺毛',
+    hintText: '暖风顺毛!',
+    accentColor: '#A6F5BD',
+    desc: '暖风中奔跑飘散落叶与蓬毛，闪避起手额外回复少量大招能量。',
+  },
+};
+
+/** 天气共鸣单源平衡常量（温和正向彩蛋，严控数值上限避免破坏波次曲线） */
+export const WEATHER_RESONANCE_MODS = {
+  /** 细雨：寒爪冰霜持续时长倍率 */
+  drizzleFrostDurationMult: 1.35,
+  /** 细雨：寒爪减速额外加成与常规/Boss 上限 */
+  drizzleFrostSlowBonus: 0.08,
+  drizzleFrostMaxSlow: 0.58,
+  drizzleBossFrostMaxSlow: 0.32,
+  /** 细雨：初次结霜/重击碎冰基础追加伤害（再乘角色伤害倍率） */
+  drizzleFrostShardBaseDmg: 6,
+  /** 细雨：未携带寒爪时 Haru 重击附带的微寒湿霜参数 */
+  drizzleHaruWetFrostDuration: 1.1,
+  drizzleHaruWetFrostSlow: 0.16,
+  /** 金辉：Chuyi 狮吼波主波倍率 */
+  goldenRoarDamageMult: 1.16,
+  goldenRoarSpeedMult: 1.12,
+  goldenRoarLifeMult: 1.18,
+  /** 金辉：外缘折射副波参数 */
+  goldenRefractDamageRatio: 0.62,
+  goldenRefractAngleOffset: 0.44,
+  goldenRefractPierce: 4,
+  goldenRefractLife: 0.48,
+  /** 轻雪：移动盖印步距、留存时长、上限与胜利踩奶盖印间隔 */
+  snowStepDistance: 13,
+  snowPrintLife: 4.8,
+  snowMaxPrints: 56,
+  snowKneadInterval: 0.46,
+  /** 暖风：奔跑飘叶蓬毛步距与闪避起手额外回能 */
+  breezeStepDistance: 32,
+  breezeDodgeEnergyBonus: 1.5,
+  /** HUD 天气条共鸣脉冲时长（秒） */
+  resonancePulseDuration: 0.85,
+} as const;
+
 /** 全部动态天气固定顺序 */
 export const WEATHER_ORDER: readonly WeatherId[] = [
   'clear',
@@ -170,6 +252,12 @@ export interface WeatherState {
   tourCompleted: boolean;
   /** 本局累计天气切换次数 */
   shiftCount: number;
+  /** 本局已弹出首触提示的天气共鸣 ID（纯运行态，不入存档） */
+  resonanceHintsShown: WeatherResonanceId[];
+  /** 触发天气共鸣时 HUD 天气条边框柔光脉冲剩余秒数 */
+  resonancePulseTimer: number;
+  /** 本局累计触发天气共鸣互动次数 */
+  resonanceTriggers: number;
 }
 
 /** 创建静默初始天气状态（标题页/非无尽模式使用） */
@@ -183,6 +271,9 @@ export function createInitialWeatherState(): WeatherState {
     tourVisitedThemes: [],
     tourCompleted: false,
     shiftCount: 0,
+    resonanceHintsShown: [],
+    resonancePulseTimer: 0,
+    resonanceTriggers: 0,
   };
 }
 
@@ -196,6 +287,67 @@ export function resetWeatherForEndless(state: WeatherState, startTheme: ArenaThe
   state.tourVisitedThemes = [startTheme];
   state.tourCompleted = false;
   state.shiftCount = 0;
+  state.resonanceHintsShown = [];
+  state.resonancePulseTimer = 0;
+  state.resonanceTriggers = 0;
+}
+
+/** 根据当前天气获取活跃的共鸣彩蛋标识（未启用或晴朗返回 null） */
+export function getActiveWeatherResonance(weather: WeatherState): WeatherResonanceId | null {
+  if (!weather.enabled) return null;
+  switch (weather.current) {
+    case 'drizzle':
+      return 'drizzle_frost';
+    case 'golden_hour':
+      return 'golden_roar';
+    case 'snow_flurry':
+      return 'snow_pawprints';
+    case 'breeze':
+      return 'breeze_fluff';
+    default:
+      return null;
+  }
+}
+
+/**
+ * 标记一次天气共鸣触发并刷新 HUD 脉冲；仅在该共鸣于本局首次触发时返回 true，
+ * 以便模拟层弹出克制的一次性头顶提示跳字与清越提示音。
+ */
+export function markWeatherResonanceTriggered(
+  weather: WeatherState,
+  id: WeatherResonanceId,
+): boolean {
+  if (!weather.enabled) return false;
+  weather.resonanceTriggers += 1;
+  weather.resonancePulseTimer = WEATHER_RESONANCE_MODS.resonancePulseDuration;
+  if (weather.resonanceHintsShown.includes(id)) {
+    return false;
+  }
+  weather.resonanceHintsShown.push(id);
+  return true;
+}
+
+/** 计算细雨天气共鸣强化后的冰霜持续时间与减速倍率（Boss 保持半效并独立封顶） */
+export function computeDrizzleFrostParams(
+  baseDuration: number,
+  baseSlowRatio: number,
+  isBoss: boolean,
+  drizzleActive: boolean,
+): { duration: number; slowRatio: number } {
+  const scaledBase = isBoss ? baseSlowRatio * 0.5 : baseSlowRatio;
+  if (!drizzleActive) {
+    return { duration: baseDuration, slowRatio: scaledBase };
+  }
+  const bonus = isBoss
+    ? WEATHER_RESONANCE_MODS.drizzleFrostSlowBonus * 0.5
+    : WEATHER_RESONANCE_MODS.drizzleFrostSlowBonus;
+  const maxSlow = isBoss
+    ? WEATHER_RESONANCE_MODS.drizzleBossFrostMaxSlow
+    : WEATHER_RESONANCE_MODS.drizzleFrostMaxSlow;
+  return {
+    duration: baseDuration * WEATHER_RESONANCE_MODS.drizzleFrostDurationMult,
+    slowRatio: Math.min(maxSlow, scaledBase + bonus),
+  };
 }
 
 /** 记录无尽守护单局已造访主题；仅在首次凑齐全部 6 套主题时返回 true */

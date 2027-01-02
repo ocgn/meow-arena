@@ -75,14 +75,19 @@ import {
   rollDoubleEventPair,
 } from './events';
 import {
+  computeDrizzleFrostParams,
   createInitialWeatherState,
   getWeatherMods,
+  markWeatherResonanceTriggered,
   recordTourTheme,
   resetWeatherForEndless,
   rollNextWeather,
   TOUR_COMPLETE_REWARDS,
   WEATHER_DEFS,
+  WEATHER_RESONANCE_DEFS,
+  WEATHER_RESONANCE_MODS,
   WEATHER_SHIFT_DURATION,
+  type WeatherResonanceId,
 } from './weather';
 import {
   COMPANION_CHUYI_MAX_RANGE,
@@ -405,6 +410,9 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     dashCancelTimer: 0,
     attackCancelBoost: false,
     dashCancelChain: 0,
+    weatherStepDist: 0,
+    weatherStepSide: 1,
+    kneadPrintTimer: 0,
     dodgeTimer: 0,
     dodgeCooldown: 0,
     dodgeDirX: 1,
@@ -2792,6 +2800,158 @@ function spawnBurst(
   }
 }
 
+/** 触发双猫天气共鸣的轻提示：刷新 HUD 边框脉冲，首次触发时弹出短促彩色跳字与水晶泛音铃 */
+function notifyWeatherResonance(
+  state: GameState,
+  id: WeatherResonanceId,
+  x: number,
+  y: number,
+): void {
+  if (!markWeatherResonanceTriggered(state.weather, id)) return;
+  const def = WEATHER_RESONANCE_DEFS[id];
+  emitAudio(state, 'weather_resonance', 0.85);
+  addFloatingText(state, def.hintText, x, Math.max(56, y - 34), def.accentColor, 0.96, 1.05);
+}
+
+/** 生成细雨霜晶十字雪花碎粒（深海青描边 + 冰蓝雪晶） */
+function spawnFrostPrismBurst(state: GameState, x: number, y: number, count: number): void {
+  for (let i = 0; i < count; i++) {
+    const ang = randRange(state, 0, Math.PI * 2);
+    const spd = randRange(state, 22, 68);
+    state.particles.push({
+      kind: 'frost_prism',
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 12,
+      size: Math.round(randRange(state, 3, 5)),
+      color: i % 2 === 0 ? '#FFFFFF' : '#9EEFFF',
+      colorAlt: '#64D8FF',
+      angle: ang,
+      life: randRange(state, 0.28, 0.44),
+      maxLife: 0.44,
+    });
+  }
+}
+
+/** 在指定位置生成金辉暮霞棱镜折射环 */
+function spawnSunPrismRing(state: GameState, x: number, y: number, size: number, angle: number): void {
+  state.particles.push({
+    kind: 'sun_prism',
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    size,
+    color: '#FFF2B2',
+    colorAlt: '#FFAD7A',
+    angle,
+    life: 0.42,
+    maxLife: 0.42,
+  });
+}
+
+/** 在地板留下轻雪猫爪肉垫印，超过上限自动淘汰最旧脚印保证帧率稳定 */
+function pushSnowPawPrint(
+  state: GameState,
+  catId: CatId,
+  x: number,
+  y: number,
+  angle: number,
+  side: 1 | -1,
+  isKnead = false,
+): void {
+  let printCount = 0;
+  let oldestIdx = -1;
+  for (let i = 0; i < state.particles.length; i++) {
+    if (state.particles[i].kind === 'paw_print') {
+      if (oldestIdx === -1) oldestIdx = i;
+      printCount += 1;
+    }
+  }
+  if (printCount >= WEATHER_RESONANCE_MODS.snowMaxPrints && oldestIdx >= 0) {
+    state.particles.splice(oldestIdx, 1);
+  }
+  const latAng = angle + (Math.PI / 2) * side;
+  const latOffset = isKnead ? 5 : 3.5;
+  const fwdOffset = isKnead ? 6 : 0;
+  const px = clamp(x + Math.cos(latAng) * latOffset + Math.cos(angle) * fwdOffset, ARENA_BOUNDS.left + 4, ARENA_BOUNDS.right - 4);
+  const py = clamp(y + 3 + Math.sin(latAng) * (latOffset * 0.55) + Math.sin(angle) * (fwdOffset * 0.5), ARENA_BOUNDS.top + 4, ARENA_BOUNDS.bottom - 2);
+  state.particles.push({
+    kind: 'paw_print',
+    x: px,
+    y: py,
+    vx: 0,
+    vy: 0,
+    size: catId === 'chuyi' ? 8 : 6,
+    color: catId === 'chuyi' ? '#9C725D' : '#252B34',
+    angle: angle + Math.PI / 2,
+    life: WEATHER_RESONANCE_MODS.snowPrintLife,
+    maxLife: WEATHER_RESONANCE_MODS.snowPrintLife,
+    catId,
+  });
+  // 踩雪时带出极轻的两粒冰白雪沫
+  if (!isKnead || Math.floor(state.time * 10) % 2 === 0) {
+    state.particles.push({
+      kind: 'spark',
+      x: px,
+      y: py - 1,
+      vx: -Math.cos(angle) * 14 + side * 6,
+      vy: -12,
+      size: 1.5,
+      color: '#FFFFFF',
+      angle: 0,
+      life: 0.24,
+      maxLife: 0.24,
+    });
+  }
+}
+
+/** 根据移动位移驱动天气共鸣脚印（轻雪）或飞叶蓬毛（暖风） */
+function stepWeatherMovementResonance(
+  state: GameState,
+  catId: CatId,
+  x: number,
+  y: number,
+  dist: number,
+  moveAngle: number,
+  tracker: { weatherStepDist?: number; weatherStepSide?: 1 | -1 },
+): void {
+  if (!state.weather.enabled || dist <= 0.1) return;
+  if (state.weather.current === 'snow_flurry') {
+    const nextDist = (tracker.weatherStepDist ?? 0) + dist;
+    if (nextDist >= WEATHER_RESONANCE_MODS.snowStepDistance) {
+      const nextSide: 1 | -1 = (tracker.weatherStepSide ?? 1) === 1 ? -1 : 1;
+      tracker.weatherStepDist = nextDist - WEATHER_RESONANCE_MODS.snowStepDistance;
+      tracker.weatherStepSide = nextSide;
+      pushSnowPawPrint(state, catId, x, y, moveAngle, nextSide, false);
+      notifyWeatherResonance(state, 'snow_pawprints', x, y);
+    } else {
+      tracker.weatherStepDist = nextDist;
+    }
+  } else if (state.weather.current === 'breeze') {
+    const nextDist = (tracker.weatherStepDist ?? 0) + dist;
+    if (nextDist >= WEATHER_RESONANCE_MODS.breezeStepDistance) {
+      tracker.weatherStepDist = nextDist - WEATHER_RESONANCE_MODS.breezeStepDistance;
+      spawnFlutterBurst(state, 'petal', x, y - 8, 1, ['#98F0B4', '#FFD698', '#FFF8DC'], '#2A4F38', 18, 40);
+      spawnBurst(
+        state,
+        catId === 'haru' ? 'fur_silver' : 'fur_gold',
+        x,
+        y - 6,
+        1,
+        catId === 'haru' ? '#DCE2EA' : '#F4ECE0',
+        catId === 'haru' ? '#9AA3AE' : '#E0A863',
+        12,
+        28,
+      );
+      notifyWeatherResonance(state, 'breeze_fluff', x, y);
+    } else {
+      tracker.weatherStepDist = nextDist;
+    }
+  }
+}
+
 /** 在指定位置生成掉落物（支持罐头幸运星升罐与防递归 bonus 标记） */
 export function spawnPickup(
   state: GameState,
@@ -3672,11 +3832,40 @@ function damageEnemy(
       spawnBurst(state, 'spark', enemy.x, enemy.y - 8, 10, '#7BE4FF', '#FF8A4C', 32, 105);
     }
 
+    const drizzleActive = state.weather.enabled && state.weather.current === 'drizzle';
     if (mods.frostSlowRatio > 0) {
-      const effSlow = enemy.isBoss ? mods.frostSlowRatio * 0.5 : mods.frostSlowRatio;
-      enemy.frostTimer = Math.max(enemy.frostTimer, mods.frostDuration);
-      enemy.frostRatio = Math.max(enemy.frostRatio, effSlow);
+      const wasFrosted = enemy.frostTimer > 0;
+      const frost = computeDrizzleFrostParams(
+        mods.frostDuration,
+        mods.frostSlowRatio,
+        enemy.isBoss,
+        drizzleActive,
+      );
+      enemy.frostTimer = Math.max(enemy.frostTimer, frost.duration);
+      enemy.frostRatio = Math.max(enemy.frostRatio, frost.slowRatio);
       spawnBurst(state, 'spark', enemy.x, enemy.y - 6, 2, '#9EEFFF', '#FFFFFF', 14, 42);
+      if (drizzleActive) {
+        spawnFrostPrismBurst(state, enemy.x, enemy.y - 8, isHeavy || !wasFrosted ? 4 : 2);
+        if ((isHeavy || !wasFrosted) && enemy.hp > 0) {
+          const shardDmg = Math.max(2, Math.round(WEATHER_RESONANCE_MODS.drizzleFrostShardBaseDmg * totalDmgMult));
+          enemy.hp -= shardDmg;
+          recordCatDamage(state, shardDmg, hitCat, sharedDuo);
+          addFloatingText(state, `霜晶+${shardDmg}`, enemy.x + randRange(state, -6, 6), enemy.y - 26, '#8CF2FF', 0.88, 0.62);
+        }
+        notifyWeatherResonance(state, 'drizzle_frost', enemy.x, enemy.y);
+      }
+    } else if (drizzleActive && hitCat === 'haru' && isHeavy) {
+      // 细雨小彩蛋：即使未选寒爪词条，Haru 重踢/蓄力/震地也会沾染微寒湿霜并溅起霜晶
+      const wet = computeDrizzleFrostParams(
+        WEATHER_RESONANCE_MODS.drizzleHaruWetFrostDuration,
+        WEATHER_RESONANCE_MODS.drizzleHaruWetFrostSlow,
+        enemy.isBoss,
+        false,
+      );
+      enemy.frostTimer = Math.max(enemy.frostTimer, wet.duration);
+      enemy.frostRatio = Math.max(enemy.frostRatio, wet.slowRatio);
+      spawnFrostPrismBurst(state, enemy.x, enemy.y - 8, 3);
+      notifyWeatherResonance(state, 'drizzle_frost', enemy.x, enemy.y);
     }
 
     if (mods.burnDamage > 0) {
@@ -4351,6 +4540,7 @@ function spawnProjectile(
   fromPos?: { x: number; y: number },
   sharedDuo = false,
   fromCompanion = false,
+  goldenRefract = false,
 ): void {
   const p = state.player;
   const sx = fromPos?.x ?? p.x;
@@ -4374,6 +4564,7 @@ function spawnProjectile(
     hitObstacleIds: [],
     sharedDuo: sharedDuo || undefined,
     fromCompanion: fromCompanion || undefined,
+    goldenRefract: goldenRefract || undefined,
   });
 }
 
@@ -4709,21 +4900,54 @@ function updateUltimate(state: GameState, dt: number, actor: PlayerState = state
       });
       spawnBurst(state, 'fur_gold', p.x + Math.cos(p.aimAngle) * 12, p.y - 8, 8, '#FAF5EC', '#E6B873', 55, 135);
 
-      // 发射穿刺声波判定弹体
+      // 发射穿刺声波判定弹体（金辉暮霞共鸣：主波强化并从外缘折射 2 道暖金虹彩副波）
+      const goldenRoar = state.weather.enabled && state.weather.current === 'golden_hour';
+      const waveSpeed = goldenRoar ? 235 * WEATHER_RESONANCE_MODS.goldenRoarSpeedMult : 235;
+      const waveDmg = goldenRoar
+        ? ULT_BASE_DAMAGE.chuyiRoarWave * WEATHER_RESONANCE_MODS.goldenRoarDamageMult
+        : ULT_BASE_DAMAGE.chuyiRoarWave;
+      const waveLife = goldenRoar ? 0.56 * WEATHER_RESONANCE_MODS.goldenRoarLifeMult : 0.56;
+      if (goldenRoar) {
+        spawnSunPrismRing(state, p.x, p.y + 1, 34 + idx * 8, p.aimAngle);
+        notifyWeatherResonance(state, 'golden_roar', p.x, p.y);
+      }
       for (const offset of [-0.28, 0, 0.28]) {
         spawnProjectile(
           state,
           'chuyi',
           'roarwave',
           p.aimAngle + offset,
-          235,
-          ULT_BASE_DAMAGE.chuyiRoarWave,
+          waveSpeed,
+          waveDmg,
           175,
-          0.56,
+          waveLife,
           8,
           14,
           { x: p.x, y: p.y },
+          false,
+          false,
+          goldenRoar,
         );
+      }
+      if (goldenRoar) {
+        for (const offset of [-WEATHER_RESONANCE_MODS.goldenRefractAngleOffset, WEATHER_RESONANCE_MODS.goldenRefractAngleOffset]) {
+          spawnProjectile(
+            state,
+            'chuyi',
+            'roarwave',
+            p.aimAngle + offset,
+            waveSpeed * 0.96,
+            Math.round(ULT_BASE_DAMAGE.chuyiRoarWave * WEATHER_RESONANCE_MODS.goldenRefractDamageRatio),
+            125,
+            WEATHER_RESONANCE_MODS.goldenRefractLife,
+            WEATHER_RESONANCE_MODS.goldenRefractPierce,
+            11,
+            { x: p.x, y: p.y },
+            false,
+            false,
+            true,
+          );
+        }
       }
     }
   }
@@ -4996,11 +5220,21 @@ function updateDuoUlt(state: GameState, dt: number): void {
           const kb = isHaruComet ? 78 : -52;
           damageEnemy(state, enemy, beat1Dmg * dmgScale, Math.cos(ang) * kb, Math.sin(ang) * kb, 0.65, true, true, true, 'haru');
           if (isHaruComet && enemy.hp > 0) {
-            const slow = enemy.isBoss ? HARU_COMET_MODS.beat1FrostRatio * 0.5 : HARU_COMET_MODS.beat1FrostRatio;
-            enemy.frostTimer = Math.max(enemy.frostTimer, HARU_COMET_MODS.beat1FrostDuration);
-            enemy.frostRatio = Math.max(enemy.frostRatio, slow);
+            const drizzleActive = state.weather.enabled && state.weather.current === 'drizzle';
+            const frost = computeDrizzleFrostParams(
+              HARU_COMET_MODS.beat1FrostDuration,
+              HARU_COMET_MODS.beat1FrostRatio,
+              enemy.isBoss,
+              drizzleActive,
+            );
+            enemy.frostTimer = Math.max(enemy.frostTimer, frost.duration);
+            enemy.frostRatio = Math.max(enemy.frostRatio, frost.slowRatio);
             enemy.armorBreakTimer = Math.max(enemy.armorBreakTimer ?? 0, HARU_COMET_MODS.armorBreakDuration);
             enemy.armorBreakRatio = Math.max(enemy.armorBreakRatio ?? 0, HARU_COMET_MODS.armorBreakRatio);
+            if (drizzleActive) {
+              spawnFrostPrismBurst(state, enemy.x, enemy.y - 8, 4);
+              notifyWeatherResonance(state, 'drizzle_frost', enemy.x, enemy.y);
+            }
           }
         }
       }
@@ -5282,20 +5516,31 @@ function updateDuoUlt(state: GameState, dt: number): void {
           });
         }
         spawnBurst(state, 'fur_gold', duo.centerX, duo.centerY - 6, 26, '#FAF5EC', '#FF9E44', 66, 185);
+        const goldenDuoRoar = state.weather.enabled && state.weather.current === 'golden_hour';
+        if (goldenDuoRoar) {
+          spawnSunPrismRing(state, duo.centerX, duo.centerY + 2, 58, duo.aimAngle);
+          notifyWeatherResonance(state, 'golden_roar', duo.centerX, duo.centerY);
+        }
         for (const offset of [-0.22, 0, 0.22]) {
           spawnProjectile(
             state,
             'chuyi',
             'roarwave',
             duo.aimAngle + offset,
-            CHUYI_ROAR_MODS.surgeWaveSpeed,
-            CHUYI_ROAR_MODS.surgeWaveDamage * dmgScale,
+            goldenDuoRoar
+              ? CHUYI_ROAR_MODS.surgeWaveSpeed * WEATHER_RESONANCE_MODS.goldenRoarSpeedMult
+              : CHUYI_ROAR_MODS.surgeWaveSpeed,
+            (goldenDuoRoar
+              ? CHUYI_ROAR_MODS.surgeWaveDamage * WEATHER_RESONANCE_MODS.goldenRoarDamageMult
+              : CHUYI_ROAR_MODS.surgeWaveDamage) * dmgScale,
             210,
-            0.78,
+            goldenDuoRoar ? 0.78 * WEATHER_RESONANCE_MODS.goldenRoarLifeMult : 0.78,
             14,
             16,
             { x: duo.centerX, y: duo.centerY },
             true,
+            false,
+            goldenDuoRoar,
           );
         }
         for (const enemy of state.enemies) {
@@ -6030,6 +6275,8 @@ function updateCompanion(state: GameState, dt: number): void {
     moveMult;
   c.vx = c.vx * 0.72 + steer.mx * maxSpd * 0.28;
   c.vy = c.vy * 0.72 + steer.my * maxSpd * 0.28;
+  const prevCx = c.x;
+  const prevCy = c.y;
   c.x += c.vx * dt;
   c.y += c.vy * dt;
 
@@ -6042,6 +6289,10 @@ function updateCompanion(state: GameState, dt: number): void {
     }
   }
   clampToArena(c);
+  const compMoveDist = Math.hypot(c.x - prevCx, c.y - prevCy);
+  if (compMoveDist > 0.2) {
+    stepWeatherMovementResonance(state, c.catId, c.x, c.y, compMoveDist, Math.atan2(c.y - prevCy, c.x - prevCx), c);
+  }
 
   if (c.hurtTimer <= 0 && c.attackTimer <= 0 && (c.anim !== 'ult' || c.attackCooldown < 0.2)) {
     const moving = Math.hypot(c.vx, c.vy) > 10;
@@ -6340,15 +6591,27 @@ function updatePlayer(
     } else {
       emitAudio(state, 'dodge', 0.9);
     }
+    // 暖风拂叶彩蛋：起手闪避顺风额外轻回少量大招能量
+    if (state.weather.enabled && state.weather.current === 'breeze') {
+      addEnergy(state, p.activeCat, WEATHER_RESONANCE_MODS.breezeDodgeEnergyBonus);
+      spawnFlutterBurst(state, 'petal', p.x, p.y - 6, 2, ['#98F0B4', '#FFD698'], '#2A4F38', 22, 46);
+      notifyWeatherResonance(state, 'breeze_fluff', p.x, p.y);
+    }
     spawnBurst(state, 'dust', p.x, p.y + 2, 5, '#E4D8C6', '#AFA494', 18, 52);
   }
 
   if (p.dodgeTimer > 0) {
+    const prevDx = p.x;
+    const prevDy = p.y;
     p.dodgeTimer -= dt;
     p.vx = p.dodgeDirX * cfg.dodgeSpeed;
     p.vy = p.dodgeDirY * cfg.dodgeSpeed;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    const dodgeDist = Math.hypot(p.x - prevDx, p.y - prevDy);
+    if (dodgeDist > 0.2) {
+      stepWeatherMovementResonance(state, p.activeCat, p.x, p.y, dodgeDist, Math.atan2(p.dodgeDirY, p.dodgeDirX), p);
+    }
     // 「深夜跑酷闪避」：闪避擦身时迸发静电伤害
     if (mods.zoomiesDamage > 0) {
       for (const enemy of state.enemies) {
@@ -6617,9 +6880,15 @@ function updatePlayer(
   const accel = 1 - Math.exp(-16 * dt);
   p.vx += (targetVx - p.vx) * accel;
   p.vy += (targetVy - p.vy) * accel;
+  const prevPx = p.x;
+  const prevPy = p.y;
   p.x += p.vx * dt;
   p.y += p.vy * dt;
   resolvePlayerCollisions(state, p);
+  const movedDist = Math.hypot(p.x - prevPx, p.y - prevPy);
+  if (movedDist > 0.2) {
+    stepWeatherMovementResonance(state, p.activeCat, p.x, p.y, movedDist, Math.atan2(p.y - prevPy, p.x - prevPx), p);
+  }
 
   // 更新攻击状态
   if (p.attackTimer > 0) {
@@ -6654,7 +6923,7 @@ function updatePlayer(
   }
   const prevAnimTime = p.animTime;
   p.animTime += dt;
-  // 胜利踩奶撒娇期间周期性飘出粉红小爱心 / 呼噜小音符
+  // 胜利踩奶撒娇期间周期性飘出粉红小爱心 / 呼噜小音符；轻雪纷飞时身前同步交替盖出踩奶肉垫印
   if (p.anim === 'victory') {
     const prevBeat = Math.floor(prevAnimTime * 1.7);
     const curBeat = Math.floor(p.animTime * 1.7);
@@ -6674,6 +6943,17 @@ function updatePlayer(
         maxLife: 0.9,
       });
     }
+    if (state.weather.enabled && state.weather.current === 'snow_flurry') {
+      p.kneadPrintTimer -= dt;
+      if (p.kneadPrintTimer <= 0) {
+        p.kneadPrintTimer = WEATHER_RESONANCE_MODS.snowKneadInterval;
+        p.weatherStepSide = p.weatherStepSide === 1 ? -1 : 1;
+        pushSnowPawPrint(state, p.activeCat, p.x, p.y, p.aimAngle, p.weatherStepSide, true);
+        notifyWeatherResonance(state, 'snow_pawprints', p.x, p.y);
+      }
+    }
+  } else {
+    p.kneadPrintTimer = 0;
   }
 }
 
@@ -9029,6 +9309,10 @@ function updateEffects(state: GameState, dt: number): void {
 
   state.particles = state.particles.filter((pt) => {
     pt.life -= dt;
+    if (pt.kind === 'paw_print') {
+      // 雪地小肉垫印静置地面缓慢淡出，不受阻力或速度影响
+      return pt.life > 0;
+    }
     pt.x += pt.vx * dt;
     pt.y += pt.vy * dt;
     if (pt.kind === 'wood_chip' || pt.kind === 'fur_silver' || pt.kind === 'fur_gold') {
@@ -10158,6 +10442,7 @@ export function tickGame(
   state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - dt);
   state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
   state.weather.shiftTimer = Math.max(0, state.weather.shiftTimer - dt);
+  state.weather.resonancePulseTimer = Math.max(0, state.weather.resonancePulseTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
   state.chainZapCooldown = Math.max(0, state.chainZapCooldown - dt);
   tickComboStyleTimers(state.comboStyle, dt);

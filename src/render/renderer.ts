@@ -18,7 +18,7 @@ import {
 } from '../game/combo-style';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { ARENA_EVENT_DEFS, getActiveArenaEventSlots, isGoldenCatnipActive } from '../game/events';
-import { WEATHER_DEFS, type WeatherId } from '../game/weather';
+import { getActiveWeatherResonance, WEATHER_DEFS, WEATHER_RESONANCE_DEFS, type WeatherId } from '../game/weather';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel, type HistoryFilterMode } from '../game/modes';
 import { formatMicroCountdown } from '../game/micro-challenges';
 import {
@@ -501,7 +501,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.53',
+      versionLabel: 'v0.54',
     });
   }
 
@@ -513,7 +513,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.53',
+      versionLabel: 'v0.54',
       filterMode,
     });
   }
@@ -524,7 +524,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.53',
+      versionLabel: 'v0.54',
     });
   }
 
@@ -985,6 +985,13 @@ export class GameRenderer {
       }
     }
 
+    // 2.8 轻雪纷飞天气共鸣：地板肉垫脚印层（置于预警线与角色阴影之下，绝不遮挡战斗信息）
+    for (const pt of state.particles) {
+      if (pt.kind === 'paw_print') {
+        drawParticle(ctx, pt);
+      }
+    }
+
     // 3. 扫地机器人、精英怪与 Boss 攻击预警/旋风吸尘场（贴地绘制）
     for (const enemy of state.enemies) {
       if (enemy.isBoss) {
@@ -1039,6 +1046,7 @@ export class GameRenderer {
         pt.kind === 'duo_ring' ||
         pt.kind === 'frost_matrix' ||
         pt.kind === 'roar_tide' ||
+        pt.kind === 'sun_prism' ||
         pt.kind === 'charge_ring' ||
         pt.kind === 'time_ring' ||
         pt.kind === 'boss_ring' ||
@@ -1552,6 +1560,8 @@ export class GameRenderer {
         pt.kind !== 'duo_ring' &&
         pt.kind !== 'frost_matrix' &&
         pt.kind !== 'roar_tide' &&
+        pt.kind !== 'sun_prism' &&
+        pt.kind !== 'paw_print' &&
         pt.kind !== 'charge_ring' &&
         pt.kind !== 'time_ring' &&
         pt.kind !== 'boss_ring' &&
@@ -2501,18 +2511,30 @@ export class GameRenderer {
     const ctx = this.ctx;
     const wDef = WEATHER_DEFS[state.weather.current];
     const done = state.weather.tourCompleted;
+    const activeResId = getActiveWeatherResonance(state.weather);
+    const resDef = activeResId ? WEATHER_RESONANCE_DEFS[activeResId] : null;
+    const resPulse = !this.accessibility.reduceFlash && state.weather.resonancePulseTimer > 0;
     const shiftPulse = !this.accessibility.reduceFlash && state.weather.shiftTimer > 0;
     ctx.save();
     ctx.fillStyle = 'rgba(18, 16, 22, 0.92)';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = done
-      ? '#FFE57F'
-      : shiftPulse
-        ? '#FFFFFF'
-        : wDef.accentColor;
+    ctx.strokeStyle = resPulse && resDef
+      ? resDef.accentColor
+      : done
+        ? '#FFE57F'
+        : shiftPulse
+          ? '#FFFFFF'
+          : wDef.accentColor;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
     this.drawWeatherGlyph(state.weather.current, x + 3, y + Math.floor((h - 7) / 2));
+    // 激活天气共鸣时在图标右上角点亮 1px 共鸣微星（触发脉冲时升级为 2×2 亮星）
+    if (resDef) {
+      ctx.fillStyle = resPulse ? '#FFFFFF' : resDef.accentColor;
+      const sx = x + 9;
+      const sy = y + 1;
+      ctx.fillRect(sx, sy, resPulse ? 2 : 1, resPulse ? 2 : 1);
+    }
     // 深底小框内免用四向厚描边，直接绘制锐利亮色汉字避免 480×270 下糊字
     ctx.font = 'bold 7px "Microsoft YaHei", "Courier New", monospace';
     ctx.textAlign = 'left';

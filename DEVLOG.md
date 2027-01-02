@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-03 02:05（北京时间）· v0.54.0 双猫局内「天气共鸣」彩蛋小互动（细雨霜晶 / 金辉折射 / 踏雪留印 / 暖风顺毛）
+
+- **本次目标**：推进阶段十五第二项——上线仅在常规无尽守护生效的 **双猫局内「天气共鸣（Weather Resonance）」彩蛋小互动**（4 种非晴朗天气对应专属双猫互动、高锐度整数像素特效、HUD 共鸣星点脉冲与水晶泛音音效），并顺手修复 `index.html` 启动加载层遗留的旧版本徽标（`v0.50` → **`v0.54`**），全端版本号对齐 **`v0.54`** / **`v0.54.0`**。
+- **天气共鸣纯逻辑单源模块（[`src/game/weather.ts`](src/game/weather.ts)）**：
+  - 新增 `WeatherResonanceId`（`drizzle_frost` / `golden_roar` / `snow_pawprints` / `breeze_fluff`）、`WEATHER_RESONANCE_DEFS` 与平衡常量 `WEATHER_RESONANCE_MODS`（保持零 DOM / Canvas 依赖与温和正向数值上限）；
+  - `WeatherState` 新增纯运行态字段 `resonanceHintsShown`（每局每个共鸣仅弹一次提示防刷屏）、`resonancePulseTimer` 与 `resonanceTriggers`；新增 `getActiveWeatherResonance`、`markWeatherResonanceTriggered` 与 `computeDrizzleFrostParams`（Boss 冰霜保持半效并独立封顶 `0.32`）。
+- **双猫特色互动与模拟层接入（[`src/game/simulation.ts`](src/game/simulation.ts)、[`src/game/types.ts`](src/game/types.ts)）**：
+  - **细雨 × 银霜寒爪（`drizzle_frost`）**：细雨中寒爪结霜时长 **`×1.35`**、减速 **`+0.08`**（常规封顶 `0.58` / Boss `0.32`），初次结霜或重击碎冰溅出 **`frost_prism`** 十字霜晶并追加 **`6 × totalDmgMult`** 霜晶碎伤（同步计入分猫伤害与 DPS）；即使未携带 `frost_paw`，**Haru** 重踢/蓄力/震地重拍也会沾染 `1.1s` 微寒湿霜（`0.16` 减速，Boss 半效 `0.08`）；合体「银霜彗星破甲阵」同样联动霜晶迸发；
+  - **金辉暮霞 × 狮吼波（`golden_roar`）**：金辉下 **Chuyi** 大招狮吼波升级为 `goldenRefract` 暖金虹彩主波（伤害 **`×1.16`** / 速度 **`×1.12`** / 寿命 **`×1.18`**），并在每拍外缘 `±0.44 rad` 额外折射 **2 道副波**（`62%` 伤害、穿透 `4`），配 **`sun_prism`** 琥珀暖桃棱镜扩散环；「金鬃万象狮吼潮」终结浪潮同步触发折射加成；
+  - **轻雪纷飞 × 踩奶脚印留痕（`snow_pawprints`）**：移动/闪避及 AI 伙伴跑动按 `13px` 步距交替在地板层留下 **`paw_print`** 肉垫印（严格上限 `56` 枚自动淘汰旧印、`4.8s` 静置柔和淡出），致敬双猫真身外观——**Haru 留下标志性深炭黑厚实梅花爪垫印，Chuyi 留下奶油米白蓬松绒毛宽边粉棕大肉垫印**；胜利撒娇踩奶（`anim === 'victory'`）期间更会按 `0.46s` 节奏在身前交替盖出双爪踩奶小印；
+  - **暖风拂叶 × 顺毛疾影（`breeze_fluff`）**：奔跑按 `32px` 步距飘散嫩绿/暖杏小叶与银/金蓬毛，起手闪避额外回复 **`+1.5`** 大招能量。
+- **像素粒子、渲染层次与芯片风音效（[`src/render/particles.ts`](src/render/particles.ts)、[`src/render/renderer.ts`](src/render/renderer.ts)、[`src/audio/sfx.ts`](src/audio/sfx.ts)）**：
+  - `drawParticle` 新增整数像素 **`paw_print`**（Haru/Chuyi 差异化爪垫）、**`frost_prism`**（深海青描边十字六角雪晶）与 **`sun_prism`**（双色棱镜环与四向虹彩菱点），`drawProjectile` 支持 `roarwave.goldenRefract` 暖桃虹彩月牙与闪烁棱点；
+  - 渲染层级将 `paw_print` 置于 **预警线与角色阴影之下（2.8 层）**、`sun_prism` 置于地面环层、`frost_prism` 置于上层，绝不遮挡任何战斗预警或主体；
+  - `drawEndlessWeatherStrip` 在激活共鸣天气时于图标右上角点亮 `1px` 共鸣微星（触发脉冲时升级 `2×2` 白星与对应主题色边框脉冲，兼容 `reduceFlash`）；
+  - 新增芯片风离散音效 **`weather_resonance`**（柔和双音水晶泛音铃）。
+- **测试覆盖与校验**：扩展 [`tests/weather-and-double-event.test.ts`](tests/weather-and-double-event.test.ts)（新增 5 项测试，覆盖纯逻辑与 Boss 封顶、细雨寒爪与无寒爪微寒湿霜、金辉 5 道折射波与棱镜环、轻雪双猫差异化爪印/静止不漂移/踩奶盖印/晴朗不留印、暖风闪避回能与道场零污染隔离）；全套 **42 文件 / 233 项用例**、`npm run typecheck` 与 `npm run build`（`meow-arena-precache-v0.54.0-540414b885`，预缓存 **50** 项约 **951 KB**）全部通过。
+- **隐私与资产检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十五第三项——新增无尽守护「巡礼周目词缀 / 高波次双 Boss 同屏试炼」开关，供满级构筑玩家挑战极限连击与评级。
+
 ## 2027-01-02 21:52（北京时间）· v0.53.0 「六主题全巡礼」与「双倍事件彩蛋」成就、14 件玩具箱与拍立得巡礼边框/贴纸（阶段十五启动）
 
 - **本次目标**：正式开启阶段十五第一项——上线 **「六界巡礼猫」与「双倍欧皇喵」两枚金色成就徽章（24 → 26 枚）**、**「六界巡礼罗盘」与「双倍幸运扭蛋」两件金色玩具箱纪念品（12 → 14 件）** 以及 **双猫巡礼拍立得相纸边框（`classic` / `tour_six` / `double_egg` / `tour_deluxe`）与六主题/双倍彩蛋像素贴纸系统**，全面接入 `800×960` 拍立得合照 PNG 导出与喵星玩具箱，全端版本号对齐 **`v0.53`** / **`v0.53.0`**。
