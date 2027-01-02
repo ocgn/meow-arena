@@ -35,7 +35,7 @@ function advance(state: GameState, seconds: number): void {
 
 describe('模式专属成就徽章与最近 5 局战绩回顾', () => {
   it('新增 4 枚阶段六成就在元数据和存档归一化中保持完整与兼容', () => {
-    expect(ACHIEVEMENT_ORDER).toHaveLength(19);
+    expect(ACHIEVEMENT_ORDER).toHaveLength(24);
     expect(ACHIEVEMENT_ORDER.slice(12)).toEqual([
       'sprint10_clear',
       'boss_rush_clear',
@@ -44,6 +44,11 @@ describe('模式专属成就徽章与最近 5 局战绩回顾', () => {
       'daily_dawn',
       'daily_streak_3',
       'daily_seed_hunter',
+      'combo_rank_s',
+      'combo_rank_ss',
+      'combo_legend',
+      'dash_cancel_master',
+      'onsen_pilgrim',
     ]);
     expect(ACHIEVEMENT_DEFS.sprint10_clear.iconIndex).toBe(12);
     expect(ACHIEVEMENT_DEFS.boss_rush_clear.iconIndex).toBe(13);
@@ -52,6 +57,11 @@ describe('模式专属成就徽章与最近 5 局战绩回顾', () => {
     expect(ACHIEVEMENT_DEFS.daily_dawn.iconIndex).toBe(16);
     expect(ACHIEVEMENT_DEFS.daily_streak_3.iconIndex).toBe(17);
     expect(ACHIEVEMENT_DEFS.daily_seed_hunter.iconIndex).toBe(18);
+    expect(ACHIEVEMENT_DEFS.combo_rank_s.iconIndex).toBe(19);
+    expect(ACHIEVEMENT_DEFS.combo_rank_ss.iconIndex).toBe(20);
+    expect(ACHIEVEMENT_DEFS.combo_legend.iconIndex).toBe(21);
+    expect(ACHIEVEMENT_DEFS.dash_cancel_master.iconIndex).toBe(22);
+    expect(ACHIEVEMENT_DEFS.onsen_pilgrim.iconIndex).toBe(23);
 
     const legacy = normalizeMetaProgress({ stats: { totalKills: 9 } as never });
     expect(legacy.stats.totalBalancedDuoRuns).toBe(0);

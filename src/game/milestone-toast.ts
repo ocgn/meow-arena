@@ -3,7 +3,7 @@
  *
  * 职责：
  * - 在成就实时解锁时按稀有度生成弹窗条目并去重入队
- * - 在 5 / 10 / 15 / 19 项累计解锁关键节点附带「成就里程碑」黄金祝贺层级
+ * - 在 5 / 10 / 15 / 20 / 24 项累计解锁关键节点附带「成就里程碑」黄金祝贺层级
  * - 统一管理滑入 → 停留 → 滑出时间轴、积压加速与手动点击提前关闭
  * - 提供「试播弹窗」入口数据，方便玩家在「喵星档案 → 成就」预览动画而不污染存档
  *
@@ -13,10 +13,15 @@
 import { ACHIEVEMENT_DEFS, ACHIEVEMENT_ORDER, countUnlockedAchievements } from './meta';
 import type { AchievementId, MetaProgressData } from './types';
 
-/** 成就里程碑关键节点（对应 19 枚成就总数） */
-export const ACHIEVEMENT_MILESTONES = [5, 10, 15, 19] as const;
+/** 成就里程碑关键节点（对应 24 枚成就总数） */
+export const ACHIEVEMENT_MILESTONES = [5, 10, 15, 20, 24] as const;
 
-export type MilestoneTierId = 'bronze_paw' | 'silver_frost' | 'gold_mane' | 'grand_slam';
+export type MilestoneTierId =
+  | 'bronze_paw'
+  | 'silver_frost'
+  | 'gold_mane'
+  | 'star_radiance'
+  | 'grand_slam';
 
 export interface MilestoneTierDef {
   id: MilestoneTierId;
@@ -29,7 +34,8 @@ export const MILESTONE_TIER_DEFS: readonly MilestoneTierDef[] = [
   { id: 'bronze_paw', count: 5, label: '铜爪里程碑', accentColor: '#E8A87C' },
   { id: 'silver_frost', count: 10, label: '银霜里程碑', accentColor: '#8FD4FF' },
   { id: 'gold_mane', count: 15, label: '金鬃里程碑', accentColor: '#FFE066' },
-  { id: 'grand_slam', count: 19, label: '喵星大满贯', accentColor: '#FF9CE3' },
+  { id: 'star_radiance', count: 20, label: '星辉里程碑', accentColor: '#8CF2FF' },
+  { id: 'grand_slam', count: 24, label: '喵星大满贯', accentColor: '#FF9CE3' },
 ] as const;
 
 /** 弹窗动画时长配置（秒） */
@@ -54,10 +60,10 @@ export interface MilestoneToastItem {
   iconIndex: number;
   accentColor: string;
   rarity: 'common' | 'rare' | 'gold';
-  /** 解锁后的累计成就数（X/19） */
+  /** 解锁后的累计成就数（X/24） */
   unlockedCount: number;
   totalCount: number;
-  /** 若恰好跨越 5/10/15/19 节点，携带对应里程碑信息 */
+  /** 若恰好跨越 5/10/15/20/24 节点，携带对应里程碑信息 */
   milestone: MilestoneTierDef | null;
   /** 是否为成就页「试播弹窗」预览（不影响真实统计与去重） */
   isPreview: boolean;
@@ -120,7 +126,7 @@ export function createMilestoneToastState(): MilestoneToastState {
 
 /**
  * 将新解锁的一批成就推入弹窗队列。
- * 严格按 seenIds 去重，并按解锁先后递增计算 unlockedCount 以准确命中 5/10/15/19 里程碑。
+ * 严格按 seenIds 去重，并按解锁先后递增计算 unlockedCount 以准确命中 5/10/15/20/24 里程碑。
  */
 export function enqueueAchievementMilestones(
   state: MilestoneToastState,

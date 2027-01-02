@@ -2,15 +2,15 @@
  * 《喵星竞技场（Meow Arena）》「喵星玩具箱」像素纪念品收集与陈列系统
  *
  * 严格保持纯数据与纯函数（无 DOM / Canvas 依赖），覆盖：
- * - 10 件高精细像素纪念品（随机事件 / 五位 Boss 击破 / 五冠荣耀 / 每日挑战解锁）；
+ * - 12 件高精细像素纪念品（随机事件 / 六位 Boss 击破 / 六冠荣耀 / 每日挑战 / 连击挑战解锁）；
  * - 最多 3 件同时「桌面陈列」（同步渲染于猫窝旁胡桃木陈列垫与拍立得合照悬浮架）；
- * - 与旧版 localStorage 存档完全向后兼容，老玩家既有 Boss 击破与每日通关记录自动补发。
+ * - 与旧版 localStorage 存档完全向后兼容，老玩家既有 Boss 击破、高连击与每日通关记录自动补发。
  */
 
 import { BOSS_CODEX_ORDER } from './codex';
 import type { EnemyKind, MetaProgressData } from './types';
 
-/** 10 件可收集「喵星玩具箱」像素纪念品标识 */
+/** 12 件可收集「喵星玩具箱」像素纪念品标识 */
 export type ToyboxItemId =
   | 'yarn_wand'
   | 'windup_fish'
@@ -21,10 +21,12 @@ export type ToyboxItemId =
   | 'catnip_jar'
   | 'dawn_music_box'
   | 'steam_pitcher'
-  | 'five_crown_cup';
+  | 'five_crown_cup'
+  | 'yuzu_onsen_bucket'
+  | 'legend_paw_bell';
 
 /** 纪念品来源分类 */
-export type ToyboxCategory = 'event' | 'boss' | 'daily';
+export type ToyboxCategory = 'event' | 'boss' | 'daily' | 'combo';
 
 /** 单件玩具箱纪念品静态定义（iconIndex 对应 toybox_sheet.png / toybox_mini_sheet.png 帧序） */
 export interface ToyboxDef {
@@ -42,7 +44,7 @@ export interface ToyboxDef {
 /** 桌面/拍立得同时陈列上限 */
 export const MAX_DISPLAYED_TOYBOX = 3;
 
-/** 纪念品展示顺序（5×2 木质展示柜） */
+/** 纪念品展示顺序（6×2 木质展示柜） */
 export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'yarn_wand',
   'windup_fish',
@@ -53,6 +55,8 @@ export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'catnip_jar',
   'dawn_music_box',
   'steam_pitcher',
+  'yuzu_onsen_bucket',
+  'legend_paw_bell',
   'five_crown_cup',
 ] as const;
 
@@ -158,21 +162,44 @@ export const TOYBOX_DEFS: Record<ToyboxItemId, ToyboxDef> = {
   },
   five_crown_cup: {
     id: 'five_crown_cup',
-    name: '五冠喵星杯',
+    name: '六冠喵星杯',
     category: 'boss',
     categoryLabel: '全冠荣耀',
     unlockText: '击败全部六位 Boss（集齐六冠）',
-    story: '嵌满 Boss 宝石的鎏金冠军杯，底座刻着「Haru & Chuyi 至尊」。',
+    story: '嵌满六冠光辉的鎏金冠军杯，底座刻着「Haru & Chuyi 至尊」。',
     iconIndex: 9,
     accentColor: '#FFE97D',
     rarity: 'gold',
   },
+  yuzu_onsen_bucket: {
+    id: 'yuzu_onsen_bucket',
+    name: '金柚温泉木桶',
+    category: 'boss',
+    categoryLabel: 'Boss 纪念',
+    unlockText: '击败 晴雪温泉机械狸猫 T-VI',
+    story: '散着清甜柚香的迷你桧木小桶，Haru 只肯把干爽前爪搭在沿边。',
+    iconIndex: 10,
+    accentColor: '#75D9E6',
+    rarity: 'gold',
+  },
+  legend_paw_bell: {
+    id: 'legend_paw_bell',
+    name: '传说节拍金铃',
+    category: 'combo',
+    categoryLabel: '连击挑战',
+    unlockText: '达成「SS/传说」评级或累计 10 次取消拍',
+    story: '随连击节拍叮当共振的星粉金铃，每次取消拍都仿佛在打响节拍。',
+    iconIndex: 11,
+    accentColor: '#FF94C6',
+    rarity: 'gold',
+  },
 };
 
-/** 玩具箱解锁判定快照（汇总元成长统计与每日挑战纪录） */
+/** 玩具箱解锁判定快照（汇总元成长统计、每日挑战与连击纪录） */
 export interface ToyboxProgressSnapshot {
   dailyClears: number;
   dailyBestStreak: number;
+  bestCombo?: number;
 }
 
 /** 判断指定纪念品 ID 是否合法 */
@@ -235,6 +262,15 @@ export function meetsToyboxCondition(
       return snapshot.dailyClears >= 2 || snapshot.dailyBestStreak >= 2;
     case 'steam_pitcher':
       return defeated('boss_espresso_titan');
+    case 'yuzu_onsen_bucket':
+      return defeated('boss_onsen_tanuki');
+    case 'legend_paw_bell':
+      return (
+        (snapshot.bestCombo ?? 0) >= 40 ||
+        (s.totalComboSSRanks ?? 0) >= 1 ||
+        (s.totalComboLegendRanks ?? 0) >= 1 ||
+        (s.totalDashCancels ?? 0) >= 10
+      );
     case 'five_crown_cup':
       return BOSS_CODEX_ORDER.every((kind) => defeated(kind));
   }

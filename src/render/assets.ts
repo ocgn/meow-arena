@@ -82,7 +82,7 @@ export const SPRITE_ASSET_MANIFEST: readonly SpriteAssetManifestEntry<keyof Spri
   { key: 'itemsSheet', file: 'items_sheet.png', label: '小鱼干与罐头补给', estimatedBytes: 514 },
   { key: 'upgradesSheet', file: 'upgrades_sheet.png', label: '强化词条图标集', estimatedBytes: 2266 },
   { key: 'duoEmblem', file: 'duo_emblem.png', label: '双猫合体连携徽章', estimatedBytes: 564 },
-  { key: 'achievementsSheet', file: 'achievements_sheet.png', label: '19 枚成就徽章图集', estimatedBytes: 3753 },
+  { key: 'achievementsSheet', file: 'achievements_sheet.png', label: '24 枚成就徽章图集', estimatedBytes: 4922 },
   { key: 'nestDecorSheet', file: 'nest_decor_sheet.png', label: '6 套双猫小窝装扮', estimatedBytes: 4029 },
   { key: 'touchIconsSheet', file: 'touch_icons_sheet.png', label: '移动端触控图标', estimatedBytes: 893 },
   { key: 'modeIconsSheet', file: 'mode_icons_sheet.png', label: '挑战模式徽章', estimatedBytes: 961 },
@@ -92,8 +92,8 @@ export const SPRITE_ASSET_MANIFEST: readonly SpriteAssetManifestEntry<keyof Spri
   { key: 'accessoriesPortraitSheet', file: 'accessories_portrait_sheet.png', label: '12 款正脸头像配饰', estimatedBytes: 5474 },
   { key: 'affixesSheet', file: 'affixes_sheet.png', label: 'Boss 挑战词缀徽章', estimatedBytes: 761 },
   { key: 'eventsSheet', file: 'events_sheet.png', label: '随机事件与空投伞', estimatedBytes: 1045 },
-  { key: 'toyboxSheet', file: 'toybox_sheet.png', label: '玩具箱 32×32 陈列图', estimatedBytes: 5190 },
-  { key: 'toyboxMiniSheet', file: 'toybox_mini_sheet.png', label: '玩具箱 16×16 实景图', estimatedBytes: 1856 },
+  { key: 'toyboxSheet', file: 'toybox_sheet.png', label: '玩具箱 32×32 陈列图', estimatedBytes: 6537 },
+  { key: 'toyboxMiniSheet', file: 'toybox_mini_sheet.png', label: '玩具箱 16×16 实景图', estimatedBytes: 2292 },
   { key: 'customBadgesSheet', file: 'custom_badges_sheet.png', label: '沙盒紫晶纪念角标', estimatedBytes: 1010 },
   { key: 'microIconsSheet', file: 'micro_icons_sheet.png', label: '限时微挑战图标', estimatedBytes: 637 },
 ] as const;
@@ -279,7 +279,7 @@ export function getMicroIconsSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/micro_icons_sheet.png`;
 }
 
-/** 获取「喵星玩具箱」像素纪念品陈列图 URL（320×32，10 枚 32×32） */
+/** 获取「喵星玩具箱」像素纪念品陈列图 URL（384×32，12 枚 32×32） */
 export function getToyboxSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/toybox_sheet.png`;
 }

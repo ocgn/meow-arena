@@ -114,15 +114,16 @@ describe('离线静态资源预加载进度纯逻辑', () => {
 });
 
 describe('游戏内成就里程碑弹窗队列与模拟联动', () => {
-  it('精准命中 5/10/15/19 里程碑节点并支持同批解锁反推与去重', () => {
-    expect(ACHIEVEMENT_MILESTONES).toEqual([5, 10, 15, 19]);
+  it('精准命中 5/10/15/20/24 里程碑节点并支持同批解锁反推与去重', () => {
+    expect(ACHIEVEMENT_MILESTONES).toEqual([5, 10, 15, 20, 24]);
     expect(getMilestoneForCount(4)).toBeNull();
     expect(getMilestoneForCount(5)?.label).toBe('铜爪里程碑');
     expect(getMilestoneForCount(10)?.label).toBe('银霜里程碑');
     expect(getMilestoneForCount(15)?.label).toBe('金鬃里程碑');
-    expect(getMilestoneForCount(19)?.label).toBe('喵星大满贯');
+    expect(getMilestoneForCount(20)?.label).toBe('星辉里程碑');
+    expect(getMilestoneForCount(24)?.label).toBe('喵星大满贯');
     expect(getNextMilestone(0)?.count).toBe(5);
-    expect(getNextMilestone(19)).toBeNull();
+    expect(getNextMilestone(24)).toBeNull();
 
     const ts = createMilestoneToastState();
     // 从 3 项一口气解锁 2 项至 5 项，第 2 项应准确触发铜爪里程碑

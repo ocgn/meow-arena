@@ -467,9 +467,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
   flex-wrap: wrap;
-  padding: 5px 8px;
+  padding: 4px 6px;
   background: rgba(24, 18, 16, 0.72);
   border: 2px solid #523d2f;
 }
@@ -482,21 +482,22 @@ body {
 
 .theme-pills {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 
 .theme-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
-  font-size: 11px;
+  gap: 3px;
+  padding: 3px 5px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #d8c8b4;
   background: #2f231e;
   border: 2px solid #5a4435;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .theme-pill:hover {
@@ -550,13 +551,14 @@ body {
 
 /* Boss 图鉴按钮与弹窗样式 */
 .codex-btn {
-  padding: 3px 9px;
-  font-size: 11px;
+  padding: 3px 7px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #ffe399;
   background: #3a2335;
   border: 2px solid #9d68b8;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .codex-btn:hover {
@@ -1061,13 +1063,14 @@ body {
 }
 
 .nest-btn {
-  padding: 3px 9px;
-  font-size: 11px;
+  padding: 3px 7px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #fff2d6;
   background: #5b2d47;
   border: 2px solid #e08ea6;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .nest-btn:hover {
@@ -1291,8 +1294,8 @@ body {
 
 .ach-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .ach-card {
@@ -1333,7 +1336,7 @@ body {
   width: 32px;
   height: 32px;
   background-repeat: no-repeat;
-  background-size: 608px 32px;
+  background-size: 768px 32px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -4246,7 +4249,7 @@ body[data-touch-active='true'] .dojo-bar {
   filter: brightness(1.15);
 }
 
-/* ---------- v0.41 喵星玩具箱 · 5×2 像素胡桃木展示柜 ---------- */
+/* ---------- v0.51 喵星玩具箱 · 6×2 像素胡桃木展示柜 ---------- */
 .toybox-banner {
   border-color: #8cf2ff;
   color: #d8fbff;
@@ -4334,7 +4337,7 @@ body[data-touch-active='true'] .dojo-bar {
   height: 32px;
   flex-shrink: 0;
   background-repeat: no-repeat;
-  background-size: 320px 32px;
+  background-size: 384px 32px;
   image-rendering: pixelated;
 }
 
@@ -4371,8 +4374,8 @@ body[data-touch-active='true'] .dojo-bar {
 
 .toybox-shelf-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .toybox-card {
@@ -4478,7 +4481,7 @@ body[data-touch-active='true'] .dojo-bar {
   width: 64px;
   height: 64px;
   background-repeat: no-repeat;
-  background-size: 640px 64px;
+  background-size: 768px 64px;
   image-rendering: pixelated;
 }
 
@@ -6504,6 +6507,7 @@ body[data-touch-active='true'] .dojo-bar {
 
 .ach-card {
   padding: 3px 5px;
+  min-width: 0;
 }
 
 .ach-custom-strip {

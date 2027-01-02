@@ -162,6 +162,65 @@ export const COMBO_RANK_DEFS: Record<Exclude<ComboRankId, 'none'>, ComboRankDef>
   },
 };
 
+/** 局内连击评级联动挑战里程碑顺序（每局各可领取 1 次突破奖励） */
+export type ComboChallengeMilestoneId = 'S' | 'SS' | 'legend';
+
+export const COMBO_CHALLENGE_MILESTONE_ORDER: readonly ComboChallengeMilestoneId[] = [
+  'S',
+  'SS',
+  'legend',
+] as const;
+
+/** 单个连击评级突破挑战奖励配置（纯数据单源真理） */
+export interface ComboChallengeRewardDef {
+  rank: ComboChallengeMilestoneId;
+  shortLabel: string;
+  title: string;
+  bonusScore: number;
+  bonusEnergy: number;
+  bonusSynergy: number;
+  bonusHeal: number;
+  bonusCans: number;
+  accentColor: string;
+}
+
+/** S / SS / 喵星传说 三档局内连击联动挑战即时奖励 */
+export const COMBO_CHALLENGE_REWARDS: Record<ComboChallengeMilestoneId, ComboChallengeRewardDef> = {
+  S: {
+    rank: 'S',
+    shortLabel: 'S',
+    title: 'S阶锋芒挑战',
+    bonusScore: 250,
+    bonusEnergy: 12,
+    bonusSynergy: 10,
+    bonusHeal: 0,
+    bonusCans: 4,
+    accentColor: '#FFE066',
+  },
+  SS: {
+    rank: 'SS',
+    shortLabel: 'SS',
+    title: 'SS无双挑战',
+    bonusScore: 500,
+    bonusEnergy: 18,
+    bonusSynergy: 16,
+    bonusHeal: 8,
+    bonusCans: 8,
+    accentColor: '#FF9A5C',
+  },
+  legend: {
+    rank: 'legend',
+    shortLabel: '传',
+    title: '喵星传说挑战',
+    bonusScore: 1000,
+    bonusEnergy: 30,
+    bonusSynergy: 24,
+    bonusHeal: 14,
+    bonusCans: 15,
+    accentColor: '#FF94C6',
+  },
+};
+
 /** 局内连击评级与冲刺取消拍运行时统计状态 */
 export interface ComboStyleState {
   /** 当前实时连击评级 */
@@ -176,6 +235,8 @@ export interface ComboStyleState {
   dashCancelCount: number;
   /** 本局累计成功打中「节拍追击」的命中次数 */
   dashCancelBoostHits: number;
+  /** 本局已领取突破奖励的连击挑战里程碑（防止断连重爬刷奖） */
+  claimedMilestones: ComboChallengeMilestoneId[];
 }
 
 /** 评级更新结果（供模拟层精准触发升阶音效与粒子） */
@@ -194,7 +255,28 @@ export function createInitialComboStyleState(): ComboStyleState {
     rankHighlightTimer: 0,
     dashCancelCount: 0,
     dashCancelBoostHits: 0,
+    claimedMilestones: [],
   };
+}
+
+/**
+ * 结算本局内跨过的 S / SS / 喵星传说连击挑战里程碑（幂等，每局每档仅发一次奖励）。
+ * 若连击一次性跳多档（例如追击额外连击跨阶），自动按顺序补发所有未领里程碑。
+ */
+export function claimComboMilestonesForRank(
+  style: ComboStyleState,
+  rank: ComboRankId,
+): ComboChallengeRewardDef[] {
+  const curIdx = getComboRankIndex(rank);
+  if (curIdx < getComboRankIndex('S')) return [];
+  const claimed: ComboChallengeRewardDef[] = [];
+  for (const mId of COMBO_CHALLENGE_MILESTONE_ORDER) {
+    if (curIdx < getComboRankIndex(mId)) continue;
+    if (style.claimedMilestones.includes(mId)) continue;
+    style.claimedMilestones.push(mId);
+    claimed.push(COMBO_CHALLENGE_REWARDS[mId]);
+  }
+  return claimed;
 }
 
 /** 获取评级序号（none = -1，C = 0，…，legend = 5） */

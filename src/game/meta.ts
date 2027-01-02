@@ -38,7 +38,7 @@ export const CAN_REWARDS = {
   waveClear: 5,
 } as const;
 
-/** 全 10 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 5） */
+/** 全 11 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 6） */
 export interface EnemyCodexDef {
   id: EnemyKind;
   name: string;
@@ -222,7 +222,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
   },
 };
 
-/** 成就徽章静态定义（19 枚，iconIndex 对应 achievements_sheet.png） */
+/** 成就徽章静态定义（24 枚，iconIndex 对应 achievements_sheet.png） */
 export interface AchievementDef {
   id: AchievementId;
   name: string;
@@ -253,6 +253,11 @@ export const ACHIEVEMENT_ORDER: readonly AchievementId[] = [
   'daily_dawn',
   'daily_streak_3',
   'daily_seed_hunter',
+  'combo_rank_s',
+  'combo_rank_ss',
+  'combo_legend',
+  'dash_cancel_master',
+  'onsen_pilgrim',
 ] as const;
 
 export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
@@ -425,6 +430,51 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
     rewardCans: 65,
     iconIndex: 18,
     accentColor: '#6CEEFF',
+    rarity: 'gold',
+  },
+  combo_rank_s: {
+    id: 'combo_rank_s',
+    name: '锋芒毕露',
+    desc: '累计 3 局达成 S 级连击挑战',
+    rewardCans: 25,
+    iconIndex: 19,
+    accentColor: '#FFE066',
+    rarity: 'rare',
+  },
+  combo_rank_ss: {
+    id: 'combo_rank_ss',
+    name: '双猫无双',
+    desc: '单局达成 SS 级（40 连击）挑战',
+    rewardCans: 35,
+    iconIndex: 20,
+    accentColor: '#FF9A5C',
+    rarity: 'rare',
+  },
+  combo_legend: {
+    id: 'combo_legend',
+    name: '喵星传说',
+    desc: '单局达成「喵星传说」（60 连击）',
+    rewardCans: 60,
+    iconIndex: 21,
+    accentColor: '#FF94C6',
+    rarity: 'gold',
+  },
+  dash_cancel_master: {
+    id: 'dash_cancel_master',
+    name: '取消拍大师',
+    desc: '累计触发 10 次冲刺取消拍',
+    rewardCans: 30,
+    iconIndex: 22,
+    accentColor: '#8CF2FF',
+    rarity: 'rare',
+  },
+  onsen_pilgrim: {
+    id: 'onsen_pilgrim',
+    name: '晴雪温泉巡礼',
+    desc: '抵达「晴雪露台温泉角」场景',
+    rewardCans: 40,
+    iconIndex: 23,
+    accentColor: '#62D4E6',
     rarity: 'gold',
   },
 };
@@ -847,8 +897,8 @@ export const TITLE_DEFS: Record<TitleId, TitleDef> = {
   },
   triple_crown: {
     id: 'triple_crown',
-    name: '五冠制霸者',
-    desc: '连破 MK-V / G-IX / K-9 / O-IV / E-X 五位强敌',
+    name: '六冠制霸者',
+    desc: '连破 MK-V / G-IX / K-9 / O-IV / E-X / T-VI 六位强敌',
     unlockText: '通关「Boss 连战」≥ 1 次',
     accentColor: '#FF9A76',
     rarity: 'gold',
@@ -880,8 +930,8 @@ export const TITLE_DEFS: Record<TitleId, TitleDef> = {
   meow_emperor: {
     id: 'meow_emperor',
     name: '喵星至高皇',
-    desc: '历战五冠或收齐全敌图鉴的至高荣耀',
-    unlockText: '累计胜场 ≥ 5 或全 10 种敌人图鉴集齐',
+    desc: '历战六冠或收齐全敌图鉴的至高荣耀',
+    unlockText: '累计胜场 ≥ 5 或全 11 种敌人图鉴集齐',
     accentColor: '#FFE066',
     rarity: 'gold',
   },
@@ -990,6 +1040,10 @@ export function createEmptyMetaProgress(): MetaProgressData {
       totalEventsCompleted: 0,
       totalPatrolClears: 0,
       totalCatnipEvents: 0,
+      totalDashCancels: 0,
+      totalComboSRanks: 0,
+      totalComboSSRanks: 0,
+      totalComboLegendRanks: 0,
     },
     enemyCodex,
     achievements,
@@ -1040,6 +1094,10 @@ export function normalizeMetaProgress(
       out.stats.totalEventsCompleted = nonNeg(s.totalEventsCompleted);
       out.stats.totalPatrolClears = nonNeg(s.totalPatrolClears);
       out.stats.totalCatnipEvents = nonNeg(s.totalCatnipEvents);
+      out.stats.totalDashCancels = nonNeg(s.totalDashCancels);
+      out.stats.totalComboSRanks = nonNeg(s.totalComboSRanks);
+      out.stats.totalComboSSRanks = nonNeg(s.totalComboSSRanks);
+      out.stats.totalComboLegendRanks = nonNeg(s.totalComboLegendRanks);
       if (Array.isArray(s.visitedThemes)) {
         const validThemes = new Set<ArenaThemeId>();
         for (const t of s.visitedThemes) {
@@ -1194,7 +1252,7 @@ export function isCatSkinUnlocked(meta: MetaProgressData, catId: CatId, skinId: 
   return meta.unlockedChuyiSkins.includes(skinId as ChuyiSkinId);
 }
 
-/** 评估全部 19 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
+/** 评估全部 24 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
 export function evaluateAchievements(
   meta: MetaProgressData,
   snapshot: {
@@ -1234,6 +1292,11 @@ export function evaluateAchievements(
     daily_dawn: (snapshot.dailyClears ?? 0) >= 1,
     daily_streak_3: (snapshot.dailyBestStreak ?? 0) >= 3,
     daily_seed_hunter: (snapshot.dailyUniqueBiases ?? 0) >= 3,
+    combo_rank_s: s.totalComboSRanks >= 3,
+    combo_rank_ss: s.totalComboSSRanks >= 1 || maxCombo >= 40,
+    combo_legend: s.totalComboLegendRanks >= 1 || maxCombo >= 60,
+    dash_cancel_master: s.totalDashCancels >= 10,
+    onsen_pilgrim: s.visitedThemes.includes('onsen'),
   };
 
   const newlyUnlocked: AchievementId[] = [];
@@ -1286,5 +1349,9 @@ export function getMetaSignature(meta: MetaProgressData): string {
     s.totalEventsCompleted,
     s.totalPatrolClears,
     s.totalCatnipEvents,
+    s.totalDashCancels,
+    s.totalComboSRanks,
+    s.totalComboSSRanks,
+    s.totalComboLegendRanks,
   ].join('|');
 }

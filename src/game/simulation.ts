@@ -257,6 +257,7 @@ import {
 } from './types';
 import {
   clearActiveComboRank,
+  claimComboMilestonesForRank,
   COMBO_EXPIRE_TIME,
   createInitialComboStyleState,
   DASH_CANCEL_AIR_COOLDOWN_REFUND,
@@ -664,7 +665,7 @@ function checkAndUnlockAchievements(state: GameState, showBanner = true): void {
       1.25,
     );
   }
-  // 将本批真实新解锁成就推送至右上角「成就里程碑弹窗」队列（含 5/10/15/19 里程碑祝贺）
+  // 将本批真实新解锁成就推送至右上角「成就里程碑弹窗」队列（含 5/10/15/20/24 里程碑祝贺）
   enqueueAchievementMilestones(
     state.milestoneToasts,
     newly,
@@ -689,6 +690,7 @@ function checkAndUnlockToybox(state: GameState, showBanner = true): ToyboxItemId
   const newly = evaluateToyboxUnlocks(state.meta, {
     dailyClears: state.dailyRecord.totalDailyClears,
     dailyBestStreak: state.dailyRecord.bestStreak,
+    bestCombo: Math.max(state.maxCombo, state.highScore.bestCombo),
   });
   if (newly.length === 0) return [];
 
@@ -727,6 +729,7 @@ export function syncToyboxFromProgress(state: GameState): ToyboxItemId[] {
     {
       dailyClears: state.dailyRecord.totalDailyClears,
       dailyBestStreak: state.dailyRecord.bestStreak,
+      bestCombo: Math.max(state.maxCombo, state.highScore.bestCombo),
     },
     true,
   );
@@ -2616,7 +2619,70 @@ function bumpCombo(state: GameState, amount = 1): void {
       }
     }
   }
-  if (state.combo >= 25 && !state.meta.achievements.combo_25) {
+  // 局内「连击评级联动挑战」：每局首次达成 S / SS / 喵星传说发放一次性突破奖励（沙盒仅保留视觉/分/回复乐趣，严禁发罐/记生涯统计）
+  const newlyClaimedMilestones = claimComboMilestonesForRank(state.comboStyle, rankRes.nextRank);
+  if (newlyClaimedMilestones.length > 0) {
+    const p = state.player;
+    for (const reward of newlyClaimedMilestones) {
+      state.score += reward.bonusScore;
+      addEnergy(state, p.activeCat, reward.bonusEnergy);
+      addSynergy(state, reward.bonusSynergy);
+      if (state.coop.active && state.p2 && !p.roster.chuyi.fainted) {
+        addEnergy(state, 'chuyi', Math.round(reward.bonusEnergy * 0.7));
+      }
+      if (reward.bonusHeal > 0) {
+        for (const cid of ['haru', 'chuyi'] as const) {
+          const v = p.roster[cid];
+          if (!v.fainted) {
+            v.hp = Math.min(v.maxHp, v.hp + reward.bonusHeal);
+          }
+        }
+      }
+      if (!isSandboxRun(state)) {
+        if (reward.rank === 'S') state.meta.stats.totalComboSRanks += 1;
+        else if (reward.rank === 'SS') state.meta.stats.totalComboSSRanks += 1;
+        else if (reward.rank === 'legend') state.meta.stats.totalComboLegendRanks += 1;
+        awardMetaCans(state, reward.bonusCans);
+      }
+      emitAudio(state, reward.rank === 'legend' ? 'synergy_lucky' : 'combo_rank_up', reward.rank === 'legend' ? 1.1 : 1.0);
+      addFloatingText(
+        state,
+        isSandboxRun(state)
+          ? `${reward.title}! +${reward.bonusScore}分`
+          : `${reward.title}! +${reward.bonusScore}分 +${reward.bonusCans}罐`,
+        p.x,
+        Math.max(54, p.y - 48),
+        reward.accentColor,
+        reward.rank === 'legend' ? 1.2 : 1.05,
+        1.15,
+      );
+      if (reward.rank === 'legend' && state.phase === 'playing') {
+        state.bannerText = `喵星传说达成! +${reward.bonusScore}分`;
+        state.bannerTimer = 1.8;
+      }
+      const starCount = reward.rank === 'legend' ? 10 : reward.rank === 'SS' ? 6 : 4;
+      for (let i = 0; i < starCount; i++) {
+        const ang = (Math.PI * 2 * i) / starCount;
+        state.particles.push({
+          kind: 'lucky_star',
+          x: p.x + Math.cos(ang) * 10,
+          y: p.y - 16 + Math.sin(ang) * 8,
+          vx: Math.cos(ang) * (28 + (i % 2) * 18),
+          vy: Math.sin(ang) * 24 - 18,
+          size: reward.rank === 'legend' ? 8 : 6,
+          color: reward.accentColor,
+          colorAlt: '#FFFFFF',
+          angle: ang,
+          life: 0.48,
+          maxLife: 0.48,
+        });
+      }
+    }
+    if (!isSandboxRun(state)) {
+      checkAndUnlockAchievements(state, true);
+      checkAndUnlockToybox(state, true);
+    }
+  } else if (state.combo >= 25 && !state.meta.achievements.combo_25) {
     checkAndUnlockAchievements(state, true);
   }
 }
@@ -6163,6 +6229,13 @@ function updatePlayer(
       p.dashCancelTimer = DASH_CANCEL_WINDOW;
       p.dashCancelChain += 1;
       state.comboStyle.dashCancelCount += 1;
+      if (!isSandboxRun(state)) {
+        state.meta.stats.totalDashCancels += 1;
+        if (state.meta.stats.totalDashCancels >= 10) {
+          checkAndUnlockAchievements(state, true);
+          checkAndUnlockToybox(state, true);
+        }
+      }
       addEnergy(state, p.activeCat, 4);
       addSynergy(state, 3);
       if (state.training.active) {
@@ -9382,7 +9455,7 @@ function updateWaves(state: GameState, dt: number): void {
           : isCustom
             ? '挑战房通关! 准备凯旋!'
             : state.mode === 'boss_rush'
-              ? '五冠制霸! 准备凯旋!'
+              ? '六冠制霸! 准备凯旋!'
               : state.mode === 'daily'
                 ? '每日通关! 准备凯旋!'
                 : '十波通关! 准备凯旋!';

@@ -78,7 +78,7 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     const meta = createEmptyMetaProgress();
     expect(countDefeatedEnemies(meta)).toBe(0);
     expect(countUnlockedAchievements(meta)).toBe(0);
-    expect(ACHIEVEMENT_ORDER.length).toBe(19);
+    expect(ACHIEVEMENT_ORDER.length).toBe(24);
     expect(ENEMY_CODEX_ORDER.length).toBe(11);
 
     // 录入全部 11 种敌人并累加统计
@@ -99,20 +99,24 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     meta.stats.totalDuoUlts = 1;
     meta.stats.totalBalancedDuoRuns = 1;
     meta.stats.totalFlawlessClears = 1;
-    meta.stats.visitedThemes.push('balcony', 'study');
+    meta.stats.totalDashCancels = 10;
+    meta.stats.totalComboSRanks = 3;
+    meta.stats.totalComboSSRanks = 1;
+    meta.stats.totalComboLegendRanks = 1;
+    meta.stats.visitedThemes.push('balcony', 'study', 'onsen');
 
     const unlocked = evaluateAchievements(meta, {
       wave: 12,
-      maxCombo: 30,
+      maxCombo: 60,
       bestWave: 12,
-      bestCombo: 30,
+      bestCombo: 60,
       sprint10Clears: 1,
       bossRushClears: 1,
       dailyClears: 3,
       dailyBestStreak: 3,
       dailyUniqueBiases: 3,
     });
-    expect(unlocked.length).toBe(19);
+    expect(unlocked.length).toBe(24);
     const expectedCans = ACHIEVEMENT_ORDER.reduce((sum, id) => sum + ACHIEVEMENT_DEFS[id].rewardCans, 0);
     expect(meta.cans).toBe(expectedCans);
     expect(meta.totalCansEarned).toBe(expectedCans);

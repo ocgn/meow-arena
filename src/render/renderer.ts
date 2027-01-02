@@ -8,6 +8,8 @@
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
 import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import {
+  COMBO_CHALLENGE_MILESTONE_ORDER,
+  COMBO_CHALLENGE_REWARDS,
   COMBO_EXPIRE_TIME,
   COMBO_RANK_POP_DURATION,
   DASH_CANCEL_WINDOW,
@@ -459,7 +461,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.50',
+      versionLabel: 'v0.51',
     });
   }
 
@@ -471,7 +473,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.50',
+      versionLabel: 'v0.51',
       filterMode,
     });
   }
@@ -482,7 +484,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.50',
+      versionLabel: 'v0.51',
     });
   }
 
@@ -4574,8 +4576,18 @@ export class GameRenderer {
       // 右侧上行：连击数
       const hitPulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE875' : '#FFFFFF';
       drawOutlinedText(ctx, `${state.combo} HIT`, x + w - 4, y + 4, hitPulse, 8, 'right');
-      // 右侧中行：中文评级短称号
+      // 右侧中行：中文评级短称号 + 连击挑战三节点点阵（S / SS / 传）
       drawOutlinedText(ctx, def.title, x + w - 4, y + 14, def.textColor, 6, 'right');
+      const dotStartX = x + 3 + blockW + 3;
+      const dotY = y + 16;
+      COMBO_CHALLENGE_MILESTONE_ORDER.forEach((mId, mIdx) => {
+        const claimed = style.claimedMilestones.includes(mId);
+        const col = COMBO_CHALLENGE_REWARDS[mId].accentColor;
+        ctx.fillStyle = '#0E0B10';
+        ctx.fillRect(dotStartX + mIdx * 6 - 1, dotY - 1, 5, 5);
+        ctx.fillStyle = claimed ? col : '#3B3038';
+        ctx.fillRect(dotStartX + mIdx * 6, dotY, 3, 3);
+      });
 
       // 底部双细条：上 1px 升阶进度（满阶亮粉金），下 2px 连击衰减倒计时
       const barX = x + 3 + blockW + 2;

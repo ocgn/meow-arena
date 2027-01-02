@@ -4757,8 +4757,8 @@ def build_upgrades_sheet() -> Image.Image:
 
 
 def build_achievements_sheet() -> Image.Image:
-    """生成 19 枚 16×16 成就徽章精细像素图标（304×16，统一选择性深色轮廓与 4 层明暗）。"""
-    sheet = Image.new("RGBA", (304, 16), (0, 0, 0, 0))
+    """生成 24 枚 16×16 成就徽章精细像素图标（384×16，统一选择性深色轮廓与 4 层明暗）。"""
+    sheet = Image.new("RGBA", (384, 16), (0, 0, 0, 0))
 
     # 0: first_paw 初展猫爪（圆润银白肉垫猫爪）
     ic0 = PixelCanvas(16, 16)
@@ -5171,10 +5171,142 @@ def build_achievements_sheet() -> Image.Image:
     ic18.set(11, 7, hex_rgba("#29B2CC"))
     ic18.apply_outline(hex_rgba("#122621"))
 
+    # 19: combo_rank_s 锋芒毕露（深琥珀六角盾徽 + 清晰分离的耀金 S 字 + 左上冰青星点）
+    ic19 = PixelCanvas(16, 16)
+    ic19.fill_poly(
+        [(7.5, 1.8), (13.2, 4.2), (12.6, 10.6), (7.5, 13.7), (2.4, 10.6), (1.8, 4.2)],
+        lambda x, y: hex_rgba("#593212") if y < 6 else (hex_rgba("#3D200C") if y < 10 else hex_rgba("#241208")),
+    )
+    # 盾内沿金边（留出内部暗底衬托耀金 S）
+    for px_s, py_s in [
+        (7, 2), (8, 2), (4, 3), (5, 3), (6, 3), (9, 3), (10, 3), (11, 3),
+        (2, 4), (3, 4), (12, 4), (13, 4),
+        (2, 5), (2, 6), (2, 7), (2, 8), (2, 9),
+        (13, 5), (13, 6), (13, 7), (13, 8), (13, 9),
+        (3, 10), (12, 10), (4, 11), (11, 11), (5, 12), (10, 12), (6, 13), (9, 13), (7, 13), (8, 13),
+    ]:
+        ic19.set(px_s, py_s, hex_rgba("#E0A030") if py_s > 6 else hex_rgba("#FFE580"))
+    # 立体耀金 S 字母（居中 5×7，清晰四周暗底分离）
+    s_glyph = [
+        (6, 5), (7, 5), (8, 5), (9, 5),
+        (5, 6), (6, 6),
+        (6, 7), (7, 7), (8, 7), (9, 7),
+        (9, 8), (10, 8),
+        (9, 9), (10, 9),
+        (5, 10), (6, 10), (7, 10), (8, 10), (9, 10),
+    ]
+    for sx, sy in s_glyph:
+        col = "#FFFFFF" if (sy == 5 and sx <= 8) else ("#FFF5A8" if sy <= 6 else ("#FFD84A" if sy <= 8 else "#EB9D24"))
+        ic19.set(sx, sy, hex_rgba(col))
+    ic19.set(9, 6, hex_rgba("#FFD84A"))
+    ic19.set(5, 9, hex_rgba("#EB9D24"))
+    ic19.set(4, 4, hex_rgba("#9CF5FF"))
+    ic19.apply_outline(hex_rgba("#21100A"))
+
+    # 20: combo_rank_ss 双猫无双（深绯绛圆盾 + 冰银×琥珀双 S 完整居中不压边）
+    ic20 = PixelCanvas(16, 16)
+    ic20.fill_ellipse(7.5, 7.5, 5.9, 5.9, lambda x, y, nx, ny: (
+        hex_rgba("#F29248") if nx * nx + ny * ny > 0.76 and ny < 0
+        else (hex_rgba("#B03428") if nx * nx + ny * ny > 0.76 else (hex_rgba("#4A141C") if ny < 0 else hex_rgba("#2B0A12")))
+    ))
+    # 左 S（x=4..6, y=5..10，3×6 紧凑锋锐）— 冰银蓝呼应 Haru
+    for sx, sy in [
+        (5, 5), (6, 5),
+        (4, 6),
+        (5, 7),
+        (6, 8), (6, 9),
+        (4, 9), (5, 10), (6, 10),
+    ]:
+        ic20.set(sx, sy, hex_rgba("#FFFFFF") if sy <= 5 else (hex_rgba("#9CF2FF") if sy <= 7 else hex_rgba("#4AB8DB")))
+    # 右 S（x=9..11, y=5..10，3×6 紧凑锋锐）— 暖琥珀金呼应 Chuyi
+    for sx, sy in [
+        (10, 5), (11, 5),
+        (9, 6),
+        (10, 7),
+        (11, 8), (11, 9),
+        (9, 9), (10, 10), (11, 10),
+    ]:
+        ic20.set(sx, sy, hex_rgba("#FFFAD0") if sy <= 5 else (hex_rgba("#FFD85C") if sy <= 7 else hex_rgba("#F2882E")))
+    # 上下对称小星点装饰
+    ic20.set(7, 3, hex_rgba("#FFF5B8")); ic20.set(8, 3, hex_rgba("#9CF5FF"))
+    ic20.set(7, 12, hex_rgba("#FFE066")); ic20.set(8, 12, hex_rgba("#FF9B70"))
+    ic20.apply_outline(hex_rgba("#210A10"))
+
+    # 21: combo_legend 喵星传说（深曜紫晶星圆底 + 尖锐五尖鎏金皇冠 + 粉金×电青星辉）
+    ic21 = PixelCanvas(16, 16)
+    ic21.fill_ellipse(7.5, 8.0, 5.9, 5.6, lambda x, y, nx, ny: (
+        hex_rgba("#FF94C6") if nx * nx + ny * ny > 0.72 and nx < 0
+        else (hex_rgba("#7CEEFF") if nx * nx + ny * ny > 0.72 else (hex_rgba("#3D1B4D") if ny < 0 else hex_rgba("#1E0D2E")))
+    ))
+    crown_pts = [
+        (4, 9), (5, 9), (6, 9), (7, 9), (8, 9), (9, 9), (10, 9), (11, 9),
+        (4, 8), (5, 8), (6, 8), (7, 8), (8, 8), (9, 8), (10, 8), (11, 8),
+        (4, 6), (4, 7), (5, 7),
+        (7, 4), (8, 4), (7, 5), (8, 5), (6, 6), (7, 6), (8, 6), (9, 6), (6, 7), (7, 7), (8, 7), (9, 7),
+        (10, 7), (11, 6), (11, 7),
+    ]
+    for cx, cy in crown_pts:
+        col = "#FFFFFF" if cy <= 4 else ("#FFF5B8" if cy <= 5 else ("#FFD84A" if cy <= 7 else ("#E5A024" if cy == 8 else "#A86914")))
+        ic21.set(cx, cy, hex_rgba(col))
+    ic21.set(5, 8, hex_rgba("#7CEEFF"))
+    ic21.set(7, 7, hex_rgba("#FF6BA8")); ic21.set(8, 7, hex_rgba("#FF9AD0"))
+    ic21.set(10, 8, hex_rgba("#7CEEFF"))
+    ic21.set(7, 11, hex_rgba("#FFF5B8")); ic21.set(8, 11, hex_rgba("#FFF5B8"))
+    ic21.set(5, 11, hex_rgba("#FF94C6")); ic21.set(10, 11, hex_rgba("#7CEEFF"))
+    ic21.apply_outline(hex_rgba("#1A0B24"))
+
+    # 22: dash_cancel_master 取消拍大师（深青曜石底 + 干净暖金半月节拍环 + 连贯冰银猫爪粉肉垫）
+    ic22 = PixelCanvas(16, 16)
+    ic22.fill_rect(2, 2, 12, 12, hex_rgba("#163140"))
+    ic22.fill_rect(3, 3, 10, 10, hex_rgba("#0E1D28"))
+    # 左下→右上斜向残影带
+    for rx, ry, col in [
+        (3, 11, "#2A6B85"), (4, 10, "#3589A8"), (4, 11, "#2A6B85"),
+        (3, 8, "#2A6B85"), (4, 7, "#4FB2CC"),
+    ]:
+        ic22.set(rx, ry, hex_rgba(col))
+    # 清晰平滑的暖金斜弧节拍环（外侧独立不撞趾）
+    for rx, ry in [(6, 12), (7, 12), (8, 12), (9, 11), (10, 10), (11, 9), (12, 8), (12, 6), (11, 5), (10, 4)]:
+        ic22.set(rx, ry, hex_rgba("#FFE066") if ry <= 8 else hex_rgba("#E09A2B"))
+    # 完整连贯的银白猫爪（居中偏左，四趾贴合掌心 + 粉肉垫）
+    ic22.fill_ellipse(7.5, 8.8, 2.4, 1.9, lambda x, y, nx, ny: hex_rgba("#FFFFFF") if ny < -0.1 else hex_rgba("#AEEBFF"))
+    for tx, ty in [(5, 7), (6, 6), (8, 6), (9, 7)]:
+        ic22.set(tx, ty, hex_rgba("#FFFFFF"))
+        ic22.set(tx, ty + 1, hex_rgba("#C8F4FF"))
+    ic22.set(7, 9, hex_rgba("#FF8EB2")); ic22.set(8, 9, hex_rgba("#FFC2D6"))
+    ic22.set(11, 3, hex_rgba("#FFF5B8"))
+    ic22.apply_outline(hex_rgba("#0C1821"))
+
+    # 23: onsen_pilgrim 晴雪温泉巡礼者（深松青圆徽 + 清晰雪冠山峰 + 碧青波弧泉池与圆润金柚）
+    ic23 = PixelCanvas(16, 16)
+    ic23.fill_ellipse(7.5, 7.5, 5.9, 5.9, lambda x, y, nx, ny: (
+        hex_rgba("#E8D6B4") if nx * nx + ny * ny > 0.78 and ny < 0
+        else (hex_rgba("#9E7749") if nx * nx + ny * ny > 0.78
+              else (hex_rgba("#4C93C4") if ny < -0.05 else hex_rgba("#247A8F")))
+    ))
+    # 远景雪冠晴山（y=4..7，带暗石蓝山麓阴影增加立体对比）
+    for my, x0, x1 in [(4, 7, 8), (5, 6, 9), (6, 5, 10), (7, 4, 11)]:
+        for mx in range(x0, x1 + 1):
+            is_snow = my <= 5 or (my == 6 and mx in (6, 7, 8, 9))
+            ic23.set(mx, my, hex_rgba("#FFFFFF" if (my == 4 or mx in (7, 8)) else "#D6EEFC") if is_snow else hex_rgba("#385673"))
+    # 下半碧青露天汤池与柔白涟漪
+    for wy in range(8, 12):
+        for wx in range(4, 12):
+            if (wx - 7.5) ** 2 + (wy - 7.5) ** 2 <= 21.5:
+                ic23.set(wx, wy, hex_rgba("#62D4E6") if wy == 8 else (hex_rgba("#3CA8BF") if wy <= 10 else hex_rgba("#236E85")))
+    ic23.set(5, 9, hex_rgba("#E0FCFF")); ic23.set(6, 9, hex_rgba("#E0FCFF"))
+    ic23.set(7, 11, hex_rgba("#C2F5FF"))
+    # 偏右漂浮圆润金柚（2×2 高光层次）与 1px 嫩绿蒂叶
+    ic23.fill_rect(9, 8, 2, 2, hex_rgba("#FFE054"))
+    ic23.set(9, 8, hex_rgba("#FFFAD0"))
+    ic23.set(10, 9, hex_rgba("#D98E1A"))
+    ic23.set(10, 7, hex_rgba("#76D162"))
+    ic23.apply_outline(hex_rgba("#1A2630"))
+
     icons = [
         ic0, ic1, ic2, ic3, ic4, ic5, ic6, ic7,
         ic8, ic9, ic10, ic11, ic12, ic13, ic14, ic15,
-        ic16, ic17, ic18,
+        ic16, ic17, ic18, ic19, ic20, ic21, ic22, ic23,
     ]
     for idx, ic in enumerate(icons):
         sheet.alpha_composite(ic.img, (idx * 16, 0))
@@ -7742,7 +7874,7 @@ def _fill_ellipse(
 
 def build_toybox_sheet() -> Image.Image:
     """
-    可收集「喵星玩具箱」像素纪念品陈列图（320×32，10 枚 32×32 透明底精细像素模型）：
+    可收集「喵星玩具箱」像素纪念品陈列图（384×32，12 枚 32×32 透明底精细像素模型）：
     0: yarn_wand（毛线逗猫棒）— 随机事件通用解锁
     1: windup_fish（发条小鱼）— 突袭巡逻队截击成功解锁
     2: turbo_wheel（暴走防撞轮）— 击破 MK-V 扫地机解锁
@@ -7752,9 +7884,11 @@ def build_toybox_sheet() -> Image.Image:
     6: catnip_jar（黄金猫薄荷罐）— 黄金猫薄荷狂欢 / 每日挑战解锁
     7: dawn_music_box（破晓八音盒）— 每日挑战连签/累计 2 次解锁
     8: steam_pitcher（蒸汽拉花小铜壶）— 击破 E-X 蒸汽浓缩咖啡泰坦解锁
-    9: five_crown_cup（五冠喵星杯）— 击败全部五位 Boss 集齐五冠解锁
+    9: five_crown_cup（六冠喵星杯）— 击败全部六位 Boss 集齐六冠解锁
+    10: yuzu_onsen_bucket（金柚温泉木桶）— 击破 T-VI 晴雪温泉机械狸猫解锁
+    11: legend_paw_bell（传说节拍金铃）— 达成 SS/传说评级或累计 10 次取消拍解锁
     """
-    sheet = Image.new("RGBA", (320, 32), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (384, 32), (0, 0, 0, 0))
 
     # --- 0: yarn_wand（毛线逗猫棒）---
     cv0 = PixelCanvas(32, 32)
@@ -8348,15 +8482,177 @@ def build_toybox_sheet() -> Image.Image:
         cv9.set(sx, sy, col)
     sheet.alpha_composite(cv9.img, (288, 0))
 
+    # --- 10: yuzu_onsen_bucket（金柚温泉木桶 · T-VI 温泉机械狸猫纪念品）---
+    cv10 = PixelCanvas(32, 32)
+    wd_hi = hex_rgba("#D8A66E")
+    wd_lt = hex_rgba("#BC864D")
+    wd_md = hex_rgba("#946235")
+    wd_sh = hex_rgba("#6E4523")
+    wd_dk = hex_rgba("#4A2C16")
+    br_hi = hex_rgba("#F5D88A")
+    br_md = hex_rgba("#C48E38")
+    br_dk = hex_rgba("#7A5218")
+    # 桶体（y=13..27，双古铜箍带清晰错落于 y=18..19 与 y=24..25）
+    for y in range(13, 28):
+        t = (y - 13) / 14.0
+        half = 9.4 - t * 1.6
+        x0 = round(15.5 - half)
+        x1 = round(15.5 + half)
+        is_hoop = y in (18, 19, 24, 25)
+        for x in range(x0, x1 + 1):
+            u = (x - x0) / max(1, x1 - x0)
+            if is_hoop:
+                if y in (18, 24) and 0.14 <= u <= 0.42:
+                    col = br_hi
+                elif u > 0.78:
+                    col = br_dk
+                else:
+                    col = br_md if (y in (18, 24) or u < 0.6) else br_dk
+                # 对称古铜铆钉
+                if x in (11, 15, 20) and y in (18, 24):
+                    col = hex_rgba("#FFF5C2")
+            else:
+                seam = (x - 8) % 4 == 0 and u > 0.08 and u < 0.92
+                if seam:
+                    col = wd_dk if u > 0.6 else wd_sh
+                elif u < 0.18:
+                    col = wd_hi
+                elif u < 0.46:
+                    col = wd_lt if (x + y) % 3 != 0 else wd_hi
+                elif u < 0.76:
+                    col = wd_md if (x + y) % 2 == 0 else wd_lt
+                else:
+                    col = wd_sh if u < 0.9 else wd_dk
+            cv10.set(x, y, col)
+    # 桶口桧木沿边与内盛碧青温泉汤面（椭圆 3D 透视）
+    _fill_ellipse(
+        cv10, 15.5, 13.0, 9.6, 4.1,
+        lambda x, y, nx, ny: wd_hi if ny < -0.25 else (wd_lt if ny < 0.4 else wd_md),
+    )
+    _fill_ellipse(
+        cv10, 15.5, 13.0, 7.8, 3.0,
+        lambda x, y, nx, ny: (
+            hex_rgba("#7CE8F5") if ny < -0.25 else (hex_rgba("#46BDD0") if ny < 0.35 else hex_rgba("#248399"))
+        ),
+    )
+    # 汤面柔白弧形涟漪
+    for rx, ry in [(10, 13), (11, 14), (19, 12), (20, 13), (21, 14)]:
+        cv10.set(rx, ry, hex_rgba("#D8FCFF"))
+    # 漂浮亮金圆柚（中心偏左）与嫩绿双叶
+    _fill_ellipse(
+        cv10, 14.0, 11.2, 3.4, 3.0,
+        lambda x, y, nx, ny: (
+            hex_rgba("#FFFAD0") if (nx < -0.2 and ny < -0.2)
+            else (hex_rgba("#FFE054") if ny < 0.2 else (hex_rgba("#E8A420") if nx < 0.45 else hex_rgba("#B57010")))
+        ),
+    )
+    cv10.set(14, 8, hex_rgba("#7A4E16"))
+    cv10.set(15, 7, hex_rgba("#8AE670")); cv10.set(16, 7, hex_rgba("#52AD46"))
+    cv10.set(13, 7, hex_rgba("#8AE670")); cv10.set(12, 8, hex_rgba("#3E8A35"))
+    # 右缘折叠搭挂的粉条纹温泉小手巾（左侧与下沿加暖褐折缝使其与木桶层次分离）
+    _fill_rect(cv10, 20, 12, 5, 7, hex_rgba("#FFF8F0"))
+    _fill_rect(cv10, 20, 14, 5, 1, hex_rgba("#FF94A8"))
+    _fill_rect(cv10, 20, 17, 5, 1, hex_rgba("#FF94A8"))
+    _fill_rect(cv10, 24, 12, 1, 7, hex_rgba("#E0D2C4"))
+    _fill_rect(cv10, 20, 18, 5, 1, hex_rgba("#C8B2A2"))
+    _fill_rect(cv10, 19, 13, 1, 6, hex_rgba("#59371E"))
+    _fill_rect(cv10, 20, 19, 5, 1, hex_rgba("#59371E"))
+    # 底部薄雪圆垫（凸显晴雪温泉主题）
+    for sx in range(8, 24):
+        cv10.set(sx, 28, hex_rgba("#D6EEFC") if (sx % 3 == 0) else hex_rgba("#FFFFFF"))
+    # 选择性深桧木棕外轮廓
+    _auto_outline(cv10, hex_rgba("#2B1A10"))
+    # 轮廓外柔雾白汽（三缕无描边半透明温汽）
+    sv_hi = (255, 255, 255, 232)
+    sv_md = (224, 248, 255, 195)
+    sv_lt = (205, 238, 252, 140)
+    for sx, sy, col in [
+        (8, 8, sv_hi), (9, 7, sv_hi), (8, 6, sv_md), (9, 5, sv_lt),
+        (16, 5, sv_hi), (17, 4, sv_md), (16, 3, sv_lt),
+        (22, 8, sv_md), (23, 7, sv_hi), (22, 6, sv_md), (23, 5, sv_lt),
+    ]:
+        cv10.set(sx, sy, col)
+    sheet.alpha_composite(cv10.img, (320, 0))
+
+    # --- 11: legend_paw_bell（传说节拍金铃 · SS/传说评级或 10 次取消拍纪念品）---
+    cv11 = PixelCanvas(32, 32)
+    g_pk = hex_rgba("#FFFCD6")
+    g_hi = hex_rgba("#FFE266")
+    g_md = hex_rgba("#E8A42E")
+    g_sh = hex_rgba("#B06E18")
+    g_dk = hex_rgba("#70400E")
+    # 顶部对称皇家靛蓝蝴蝶结（严格以 15.5 为轴镜像对称）
+    for bx_off, by_top, by_bot in [(2, 7, 9), (3, 6, 10), (4, 6, 10), (5, 5, 10), (6, 6, 9)]:
+        for py in range(by_top, by_bot + 1):
+            col = hex_rgba("#829BFF") if py == by_top else (hex_rgba("#5A75D6") if py <= 8 else hex_rgba("#324591"))
+            cv11.set(15 - bx_off, py, col)
+            cv11.set(16 + bx_off, py, col)
+    # 中心樱粉丝绒结芯
+    _fill_rect(cv11, 14, 6, 4, 4, hex_rgba("#FF7AA8"))
+    _fill_rect(cv11, 14, 6, 2, 2, hex_rgba("#FFD6E6"))
+    _fill_rect(cv11, 14, 9, 4, 1, hex_rgba("#C44472"))
+    # 圆润宽腰鎏金巨铃铛体（y=10..24）
+    for y in range(10, 25):
+        if y <= 14:
+            t = (y - 10) / 4.0
+            half = 4.6 + t * 2.2
+        elif y <= 21:
+            t = (y - 14) / 7.0
+            half = 6.8 + t * 1.4
+        else:
+            t = (y - 21) / 3.0
+            half = 8.2 + t * 1.8
+        x0 = round(15.5 - half)
+        x1 = round(15.5 + half)
+        for x in range(x0, x1 + 1):
+            u = (x - x0) / max(1, x1 - x0)
+            if y == 22 or y == 23:
+                col = g_pk if u < 0.34 else (g_hi if u < 0.65 else (g_md if u < 0.85 else g_dk))
+            elif y == 24:
+                col = g_md if u < 0.5 else g_dk
+            elif 0.14 <= u <= 0.30 and y < 22:
+                col = g_pk
+            elif u < 0.48:
+                col = g_hi if (x + y) % 3 != 0 else g_pk
+            elif u < 0.74:
+                col = g_md if (x + y) % 2 == 0 else g_hi
+            elif u < 0.88:
+                col = g_sh
+            else:
+                col = g_dk
+            cv11.set(x, y, col)
+    # 铃铛底部金属圆舌珠
+    _fill_ellipse(cv11, 15.5, 25.6, 2.3, 2.1, lambda x, y, nx, ny: hex_rgba("#FFF5B8") if ny < -0.1 else hex_rgba("#B06E18"))
+    # 铃腹中央玫瑰粉喵爪印音孔徽记（深琥珀凹边清晰醒目）
+    p_rim = hex_rgba("#7A3912")
+    p_fill = hex_rgba("#FF82B0")
+    p_hi = hex_rgba("#FFD6E6")
+    for px, py in [(14, 19), (15, 19), (16, 19), (17, 19), (13, 17), (13, 18), (18, 17), (18, 18), (15, 14), (16, 14)]:
+        cv11.set(px, py, p_rim)
+    for px, py in [(14, 18), (15, 18), (16, 18), (17, 18), (15, 17), (16, 17)]:
+        cv11.set(px, py, p_hi if (px == 15 and py == 17) else p_fill)
+    cv11.set(14, 16, p_fill); cv11.set(15, 15, p_hi); cv11.set(16, 15, p_fill); cv11.set(17, 16, p_fill)
+    # 选择性深琥珀棕外轮廓
+    _auto_outline(cv11, hex_rgba("#2B160C"))
+    # 轮廓外对称冰青×樱粉律动节拍波弧与微星
+    for ax, ay, col in [
+        (4, 16, (124, 238, 255, 225)), (3, 18, (124, 238, 255, 200)), (4, 20, (124, 238, 255, 225)),
+        (27, 16, (255, 148, 198, 225)), (28, 18, (255, 148, 198, 200)), (27, 20, (255, 148, 198, 225)),
+        (5, 7, (255, 250, 208, 235)), (4, 7, (124, 238, 255, 180)), (6, 7, (124, 238, 255, 180)), (5, 6, (124, 238, 255, 180)), (5, 8, (124, 238, 255, 180)),
+        (26, 7, (255, 250, 208, 235)), (25, 7, (255, 148, 198, 180)), (27, 7, (255, 148, 198, 180)), (26, 6, (255, 148, 198, 180)), (26, 8, (255, 148, 198, 180)),
+    ]:
+        cv11.set(ax, ay, col)
+    sheet.alpha_composite(cv11.img, (352, 0))
+
     return sheet
 
 
 def build_toybox_mini_sheet() -> Image.Image:
     """
-    竞技场实景陈列垫用「喵星玩具箱」迷你像素精灵表（160×16，10 枚 16×16 透明底）：
+    竞技场实景陈列垫用「喵星玩具箱」迷你像素精灵表（192×16，12 枚 16×16 透明底）：
     原生 1× 摆放于猫窝旁胡桃木陈列垫上，保证 480×270 下 100% 锐利零缩放模糊。
     """
-    sheet = Image.new("RGBA", (160, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (192, 16), (0, 0, 0, 0))
 
     # 0: yarn_wand
     cv0 = PixelCanvas(16, 16)
@@ -8532,6 +8828,50 @@ def build_toybox_mini_sheet() -> Image.Image:
     _fill_rect(cv9, 6, 12, 4, 1, hex_rgba("#FFE066"))
     _auto_outline(cv9, hex_rgba("#29160A"))
     sheet.alpha_composite(cv9.img, (144, 0))
+
+    # 10: yuzu_onsen_bucket（金柚温泉木桶）
+    cv10 = PixelCanvas(16, 16)
+    _fill_rect(cv10, 3, 7, 10, 6, hex_rgba("#B57E46"))
+    _fill_rect(cv10, 3, 7, 3, 6, hex_rgba("#D8A66E"))
+    _fill_rect(cv10, 11, 7, 2, 6, hex_rgba("#6E4523"))
+    _fill_rect(cv10, 3, 8, 10, 1, hex_rgba("#E0A842"))
+    _fill_rect(cv10, 3, 11, 10, 1, hex_rgba("#B57E28"))
+    cv10.set(5, 8, hex_rgba("#FFF5C2")); cv10.set(10, 8, hex_rgba("#FFF5C2"))
+    # 碧青汤面 + 金柚与小手巾
+    _fill_rect(cv10, 4, 6, 8, 2, hex_rgba("#52CEDE"))
+    cv10.fill_rect(6, 4, 3, 3, hex_rgba("#FFE054"))
+    cv10.set(6, 4, hex_rgba("#FFFAD0")); cv10.set(8, 6, hex_rgba("#D68E1C"))
+    cv10.set(8, 3, hex_rgba("#76D162"))
+    _fill_rect(cv10, 11, 6, 2, 4, hex_rgba("#FFF8F0"))
+    cv10.set(11, 7, hex_rgba("#FF94A8")); cv10.set(12, 7, hex_rgba("#FF94A8"))
+    _auto_outline(cv10, hex_rgba("#2B1A10"))
+    # 轮廓外柔雾白汽
+    cv10.set(4, 3, (255, 255, 255, 220))
+    cv10.set(10, 2, (224, 248, 255, 195))
+    sheet.alpha_composite(cv10.img, (160, 0))
+
+    # 11: legend_paw_bell（传说节拍金铃 · 优雅收腰钟形与宽翼蝴蝶结）
+    cv11 = PixelCanvas(16, 16)
+    # 左右宽翼靛蓝蝴蝶结
+    _fill_rect(cv11, 4, 2, 3, 3, hex_rgba("#5A75D6"))
+    _fill_rect(cv11, 9, 2, 3, 3, hex_rgba("#5A75D6"))
+    cv11.set(4, 2, hex_rgba("#829BFF")); cv11.set(11, 2, hex_rgba("#829BFF"))
+    _fill_rect(cv11, 7, 2, 2, 3, hex_rgba("#FF7AA8"))
+    cv11.set(7, 2, hex_rgba("#FFD6E6"))
+    # 收腰钟形鎏金铃铛体
+    _fill_rect(cv11, 5, 5, 6, 1, hex_rgba("#FFE266"))
+    _fill_rect(cv11, 4, 6, 8, 3, hex_rgba("#E8A42E"))
+    _fill_rect(cv11, 3, 9, 10, 2, hex_rgba("#FFE266"))
+    _fill_rect(cv11, 2, 11, 12, 1, hex_rgba("#FFE266"))
+    _fill_rect(cv11, 5, 5, 1, 6, hex_rgba("#FFFCD6"))
+    _fill_rect(cv11, 10, 6, 2, 3, hex_rgba("#A86614"))
+    _fill_rect(cv11, 11, 9, 2, 2, hex_rgba("#A86614"))
+    cv11.set(7, 8, hex_rgba("#FF82B0")); cv11.set(8, 8, hex_rgba("#FFD6E6"))
+    cv11.set(7, 12, hex_rgba("#FFF5B8")); cv11.set(8, 12, hex_rgba("#B06E18"))
+    _auto_outline(cv11, hex_rgba("#2B160C"))
+    cv11.set(1, 7, (124, 238, 255, 225))
+    cv11.set(14, 7, (255, 148, 198, 225))
+    sheet.alpha_composite(cv11.img, (176, 0))
 
     return sheet
 

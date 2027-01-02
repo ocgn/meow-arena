@@ -39,8 +39,8 @@ import {
 import { createEmptyInput } from '../src/game/simulation';
 
 describe('喵星玩具箱纯逻辑与存档兼容', () => {
-  it('10 件纪念品定义完整且旧档/脏数据安全归一化', () => {
-    expect(TOYBOX_ORDER).toHaveLength(10);
+  it('12 件纪念品定义完整且旧档/脏数据安全归一化', () => {
+    expect(TOYBOX_ORDER).toHaveLength(12);
     const seenIdx = new Set<number>();
     for (const id of TOYBOX_ORDER) {
       const def = TOYBOX_DEFS[id];
@@ -51,6 +51,8 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
     }
     expect(TOYBOX_DEFS.steam_pitcher.iconIndex).toBe(8);
     expect(TOYBOX_DEFS.five_crown_cup.iconIndex).toBe(9);
+    expect(TOYBOX_DEFS.yuzu_onsen_bucket.iconIndex).toBe(10);
+    expect(TOYBOX_DEFS.legend_paw_bell.iconIndex).toBe(11);
 
     expect(normalizeToyboxList(['five_crown_cup', 'star_feather', 'invalid', 'yarn_wand', 'star_feather'])).toEqual([
       'yarn_wand',
@@ -133,11 +135,17 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
       'tesla_bell',
       'bone_whistle',
       'star_feather',
+      'yuzu_onsen_bucket',
       'five_crown_cup',
     ]);
-    expect(countUnlockedToybox(soloMeta)).toBe(6);
+    expect(countUnlockedToybox(soloMeta)).toBe(7);
 
-    // 自动陈列最高稀有度时，五冠喵星杯优先置顶第 1 槽
+    // 高连击/取消拍达成解锁「传说节拍金铃」
+    const comboUnlock = evaluateToyboxUnlocks(soloMeta, { dailyClears: 0, dailyBestStreak: 0, bestCombo: 40 });
+    expect(comboUnlock).toEqual(['legend_paw_bell']);
+    expect(countUnlockedToybox(soloMeta)).toBe(8);
+
+    // 自动陈列最高稀有度时，六冠喵星杯优先置顶第 1 槽
     expect(pickAutoDisplayToybox(soloMeta.unlockedToybox)).toEqual([
       'five_crown_cup',
       'tesla_bell',
@@ -155,6 +163,7 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
     const legacyState = createGameState(undefined, 777, undefined, legacyFiveMeta);
     const backfilled = syncToyboxFromProgress(legacyState);
     expect(backfilled).toContain('steam_pitcher');
+    expect(backfilled).toContain('yuzu_onsen_bucket');
     expect(backfilled).toContain('five_crown_cup');
     expect(legacyState.newToyboxUnlocks).toEqual([]);
   });

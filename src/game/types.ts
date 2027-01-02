@@ -196,7 +196,7 @@ export interface EnemyCodexEntry {
   firstWave: number;
 }
 
-/** 19 枚成就徽章标识 */
+/** 24 枚成就徽章标识 */
 export type AchievementId =
   | 'first_paw'
   | 'wave_3_guard'
@@ -216,7 +216,12 @@ export type AchievementId =
   | 'flawless_clear'
   | 'daily_dawn'
   | 'daily_streak_3'
-  | 'daily_seed_hunter';
+  | 'daily_seed_hunter'
+  | 'combo_rank_s'
+  | 'combo_rank_ss'
+  | 'combo_legend'
+  | 'dash_cancel_master'
+  | 'onsen_pilgrim';
 
 /** Haru 可解锁配色皮肤标识 */
 export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow' | 'latte_cream';
@@ -297,6 +302,14 @@ export interface LifetimeStats {
   totalPatrolClears: number;
   /** 累计完成「黄金猫薄荷狂欢」次数（解锁「黄金猫薄荷罐」） */
   totalCatnipEvents: number;
+  /** 累计触发「冲刺取消拍」次数（解锁「取消拍大师」与「传说节拍金铃」） */
+  totalDashCancels: number;
+  /** 累计单局达成 S 级连击挑战里程碑次数（解锁「锋芒毕露」） */
+  totalComboSRanks: number;
+  /** 累计单局达成 SS 级连击挑战里程碑次数（解锁「双猫无双」） */
+  totalComboSSRanks: number;
+  /** 累计单局达成「喵星传说」连击挑战里程碑次数（解锁「喵星传说」） */
+  totalComboLegendRanks: number;
 }
 
 /** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤、小窝装扮与玩具箱纪念品） */

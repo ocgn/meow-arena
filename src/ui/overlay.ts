@@ -94,6 +94,7 @@ import {
   type TitleProgressSnapshot,
 } from '../game/meta';
 import {
+  BOSS_RUSH_ORDER,
   buildBattleReport,
   countHistoryByFilter,
   createBattleHistoryEntry,
@@ -3169,7 +3170,7 @@ export class UiOverlay {
     return `<div class="enemy-grid">${cards}</div>`;
   }
 
-  /** 渲染「成就徽章（19 枚）」标签内容（4×5 满版陈列，第 20 格嵌入每日连签进度卡） */
+  /** 渲染「成就徽章（24 枚）」标签内容（5×5 满版陈列，第 25 格嵌入每日连签进度卡） */
   private renderAchievementsTab(state: GameState): string {
     const s = state.meta.stats;
     const dr = state.dailyRecord;
@@ -3255,6 +3256,7 @@ export class UiOverlay {
         <span>每日通关 <strong>${dr.totalDailyClears}</strong></span>
         <span>最高连签 <strong>${dr.bestStreak}天</strong></span>
         <span>无伤通关 <strong>${s.totalFlawlessClears}</strong></span>
+        <span>取消拍 <strong>${s.totalDashCancels}</strong></span>
         <span>累计罐头 <strong>${state.meta.totalCansEarned}</strong></span>
       </div>
       <div class="ach-milestone-strip" aria-label="成就里程碑进度">
@@ -3697,7 +3699,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「喵星玩具箱」5×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
+  /** 渲染「喵星玩具箱」6×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
   private renderToyboxTab(state: GameState): string {
     const toyUrl = getToyboxSheetUrl();
     const unlockedSet = new Set<ToyboxItemId>(state.meta.unlockedToybox);
@@ -4151,7 +4153,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.50</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.51</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -4241,7 +4243,7 @@ export class UiOverlay {
       const nextWaveDesc = isRushDouble
         ? `先选 1 项，之后再选 1 项迎接第 ${state.wave + 1} 场 Boss`
         : state.mode === 'boss_rush'
-          ? `点击卡片或按数字键 1 / 2 / 3 迎接第 ${state.wave + 1}/3 场 Boss`
+          ? `点击卡片或按数字键 1 / 2 / 3 迎接第 ${state.wave + 1}/${BOSS_RUSH_ORDER.length} 场 Boss`
           : `点击卡片或按数字键 1 / 2 / 3 立即前往第 ${state.wave + 1} 波`;
       this.phaseSlot.innerHTML = `
         <div class="panel upgrade-panel">

@@ -2,6 +2,25 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 19:51（北京时间）· v0.51.0 局内「连击评级联动挑战」、24 枚成就徽章与 12 件玩具箱（阶段十四第三项）
+
+- **本次目标**：推进阶段十四第三项——上线 **局内「连击评级联动挑战」（S / SS / 喵星传说一次性突破赏金）**、扩展成就荣誉墙至 **24 枚（`5×5` 满版对称 + `5/10/15/20/24` 里程碑阶梯）**、扩展「喵星玩具箱」至 **12 件（`6×2` 满版对称胡桃木展示柜）**，并顺手对齐称号墙「六冠制霸者 / 全 11 种敌人」文案与标题页单行场景栏，全端版本号对齐 **`v0.51`** / **`v0.51.0`**。
+- **精细像素资产扩容与两轮放大目检（[`scripts/generate_sprites.py`](scripts/generate_sprites.py)）**：
+  - `achievements_sheet.png`：`304×16` → **`384×16`**（**`4922`** 字节，24 枚 `16×16`）：新增 `19` 锋芒毕露（深琥珀金边盾 + 耀金 `S`）、`20` 双猫无双（深绯圆盾 + 冰银×琥珀对称双 `S`）、`21` 喵星传说（粉金×电青分色圆环 + 尖顶鎏金王冠）、`22` 取消拍大师（深青曜石底 + 暖金半月节拍环 + 冰银猫爪粉肉垫）、`23` 晴雪温泉巡礼（松青古铜圆徽 + 覆雪远山 + 碧青波纹汤池与圆润金柚）；
+  - `toybox_sheet.png`：`320×32` → **`384×32`**（**`6537`** 字节，12 件 `32×32`）；`toybox_mini_sheet.png`：`160×16` → **`192×16`**（**`2292`** 字节，12 件 `16×16`）：新增 `10` **`yuzu_onsen_bucket`（金柚温泉木桶）** 与 `11` **`legend_paw_bell`（传说节拍金铃）**；
+  - 经两轮 `12×`/`8×` 透明棋盘底目检精雕：修复 `yuzu_onsen_bucket` 上层古铜箍带位置与折叠粉条纹手巾暗褐折缝、镜像重构 `legend_paw_bell` 皇家靛蓝蝴蝶结与优雅收腰钟形迷你版，并锐化 `combo_rank_s`/`ss` 字形留白与 `dash_cancel_master` 连贯猫爪；精灵总数维持精确 **`40`** 项、`icons` 维持精确 **`5`** 项。
+- **连击评级联动挑战、生涯统计与 UI 满版升级**：
+  - [`src/game/combo-style.ts`](src/game/combo-style.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：新增 `COMBO_CHALLENGE_MILESTONE_ORDER`、`COMBO_CHALLENGE_REWARDS`、`claimComboMilestonesForRank` 及 `ComboStyleState.claimedMilestones`（每局各档仅领一次防断连刷奖）：**`S`**（`+250` 分 / `+12` 能 / `+10` 协同 / `+4` 罐）、**`SS`**（`+500` 分 / `+8` 血 / `+18` 能 / `+16` 协同 / `+8` 罐）、**`喵星传说`**（`+1000` 分 / `+14` 血 / `+30` 能 / `+24` 协同 / `+15` 罐 + 礼花音效与顶部横幅），严格遵循 `isSandboxRun` 沙盒零存档/零发罐隔离；
+  - [`src/game/types.ts`](src/game/types.ts)、[`src/game/meta.ts`](src/game/meta.ts)、[`src/game/toybox.ts`](src/game/toybox.ts) 与 [`src/game/milestone-toast.ts`](src/game/milestone-toast.ts)：`LifetimeStats` 新增 `totalDashCancels` / `totalComboSRanks` / `totalComboSSRanks` / `totalComboLegendRanks` 并兼容老存档归一化；`ACHIEVEMENT_MILESTONES` 升至 **`[5, 10, 15, 20, 24]`**（新增 `20` 星辉里程碑）；玩具箱扩至 12 件并保留 `five_crown_cup` ID 兼容老档（展示名升级为 **「六冠喵星杯」**），新增 **`combo`** 分类；
+  - [`src/render/renderer.ts`](src/render/renderer.ts)：`drawComboStyleBadge` 中行左嵌 **`S / SS / 传`** 三颗 `3×3` 实时挑战点阵，突破后即刻点亮；
+  - [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css)：成就页升级 **`5×5` 满版 25 格**（`background-size: 768px 32px`，`.stats-strip` 新增 `取消拍`），玩具箱升级 **`6×2` 满版 12 格**（`384px 32px` / `768px 64px`）；顺手修复 **`triple_crown`「六冠制霸者」**、**`meow_emperor`「全 11 种敌人图鉴集齐」**、`simulation.ts` **「六冠制霸! 准备凯旋!」** 与 `overlay.ts` Boss 连战提示动态分母 `BOSS_RUSH_ORDER.length`；紧凑收紧 `.theme-select-bar` 让 **6 场景胶囊 + 罐头 + 档案图鉴 + 小窝换装单行齐平**；
+  - [`src/render/assets.ts`](src/render/assets.ts) 同步三张图集精确字节数，全端版本号对齐 **`v0.51`** / **`v0.51.0`**（`docs/sw.js` 自动刷新为 **`meow-arena-precache-v0.51.0-9b938ba493`**，预缓存 **50** 项约 **915 KB**）。
+- **实机无头浏览器目检（`1280×720`）**：
+  - Headless Chrome CDP 全面核验并截图确认：**标题页**（`v0.51`，`panelH: 533 === 533`，**`themeRows: 1`、`pillRows: 1` 零换行**）、**成就页 `5×5` 满版全解锁态**（`24/24` + 每日守护档案卡、9 页签单行、`5/10/15/20/24` 里程碑条零溢出）、**玩具箱 `6×2` 满版全解锁态**（`12/12`、`金柚温泉木桶 / 传说节拍金铃 / 六冠喵星杯` 陈列及实景木垫同步呈现）与 **配饰称号页**（`六冠制霸者 / 全 11 种敌人图鉴集齐`），控制台 **0 报错**。
+- **测试覆盖与校验**：扩展 [`tests/combo-style.test.ts`](tests/combo-style.test.ts)、[`tests/meta.test.ts`](tests/meta.test.ts)、[`tests/achievements-and-history.test.ts`](tests/achievements-and-history.test.ts)、[`tests/preload-and-milestone.test.ts`](tests/preload-and-milestone.test.ts) 与 [`tests/toybox.test.ts`](tests/toybox.test.ts)；全套 **41 文件 / 221 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十四第四项（收官项）——新增无尽守护「六主题全巡礼」动态天气切换与波次节点随机双倍事件彩蛋，并规划阶段十五路线图。
+
 ## 2027-01-02 18:56（北京时间）· v0.50.0 「桧木暖汤窝」与双猫「柚子头饰 / 温泉浴衣领」限定配饰
 
 - **本次目标**：推进阶段十四第二项——扩展「晴雪温泉」专属小窝装扮 **「桧木暖汤窝（`onsen_nook`）」** 与两款温泉限定像素配饰 **「柚子头饰（`yuzu_hat`）」** / **「温泉浴衣领（`onsen_yukata`）」**，全链路同步战斗精灵、64×64 头像叠层、`800×960` 拍立得合照及 `6×1` / `6×2` 满版档案网格，全端版本号对齐 **`v0.50`** / **`v0.50.0`**。
