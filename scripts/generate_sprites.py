@@ -6655,17 +6655,19 @@ def _fill_ellipse(
 
 def build_toybox_sheet() -> Image.Image:
     """
-    可收集「喵星玩具箱」像素纪念品陈列图（256×32，8 枚 32×32 透明底精细像素模型）：
+    可收集「喵星玩具箱」像素纪念品陈列图（320×32，10 枚 32×32 透明底精细像素模型）：
     0: yarn_wand（毛线逗猫棒）— 随机事件通用解锁
     1: windup_fish（发条小鱼）— 突袭巡逻队截击成功解锁
     2: turbo_wheel（暴走防撞轮）— 击破 MK-V 扫地机解锁
     3: tesla_bell（雷霆电弧铃）— 击破 G-IX 魔像解锁
-    4: bone_whistle（铁骨口哨）— 击破 K-9 机械狗王解锁
+    4: bone_whistle（犬王指挥哨）— 击破 K-9 机械狗王解锁
     5: star_feather（星辉羽毛）— 击破 O-IV 星辉夜鹰解锁
     6: catnip_jar（黄金猫薄荷罐）— 黄金猫薄荷狂欢 / 每日挑战解锁
-    7: dawn_music_box（破晓星辰八音盒）— 每日挑战连签/累计 2 次解锁
+    7: dawn_music_box（破晓八音盒）— 每日挑战连签/累计 2 次解锁
+    8: steam_pitcher（蒸汽拉花小铜壶）— 击破 E-X 蒸汽浓缩咖啡泰坦解锁
+    9: five_crown_cup（五冠喵星杯）— 击败全部五位 Boss 集齐五冠解锁
     """
-    sheet = Image.new("RGBA", (256, 32), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (320, 32), (0, 0, 0, 0))
 
     # --- 0: yarn_wand（毛线逗猫棒）---
     cv0 = PixelCanvas(32, 32)
@@ -7037,15 +7039,237 @@ def build_toybox_sheet() -> Image.Image:
     _auto_outline(cv7, hex_rgba("#24110D"))
     sheet.alpha_composite(cv7.img, (224, 0))
 
+    # --- 8: steam_pitcher（蒸汽拉花小铜壶 · E-X 专属纪念）---
+    cv8 = PixelCanvas(32, 32)
+    cp_hi = hex_rgba("#FFF4BA")
+    cp_lt = hex_rgba("#F2B86B")
+    cp_md = hex_rgba("#D48B3B")
+    cp_sh = hex_rgba("#A66224")
+    cp_dk = hex_rgba("#6E3B16")
+    foam_hi = hex_rgba("#FFFDF6")
+    foam_md = hex_rgba("#EFE4D2")
+    # 镂空 C 形深铜耳柄（右侧优雅弧线，保留显式透明内孔）
+    for hy in range(13, 25):
+        if hy in (13, 14):
+            _fill_rect(cv8, 22, hy, 5, 1, cp_lt if hy == 13 else cp_sh)
+        elif hy in (23, 24):
+            _fill_rect(cv8, 22, hy, 5, 1, cp_md if hy == 23 else cp_dk)
+        elif hy == 15:
+            cv8.set(26, hy, cp_lt); cv8.set(27, hy, cp_md)
+        elif hy == 22:
+            cv8.set(26, hy, cp_sh); cv8.set(27, hy, cp_dk)
+        else:
+            cv8.set(26, hy, cp_md if hy < 19 else cp_sh)
+            cv8.set(27, hy, cp_hi if hy < 17 else cp_dk)
+    # 左侧尖长鹰嘴倾倒口（上扬利落斜嘴）
+    spout_rows = [
+        (11, 6, 4),
+        (12, 6, 5),
+        (13, 7, 5),
+        (14, 8, 5),
+        (15, 9, 4),
+        (16, 9, 4),
+    ]
+    for sy, sx, sw in spout_rows:
+        for dx in range(sw):
+            px = sx + dx
+            col = cp_hi if dx == 0 else (cp_lt if dx == 1 else cp_md)
+            cv8.set(px, sy, col)
+    # 壶嘴边缘微溢的乳白拿铁奶泡
+    cv8.set(5, 11, foam_hi)
+    cv8.set(6, 10, foam_hi)
+    cv8.set(7, 10, foam_md)
+    # 壶口奶泡顶部椭圆
+    _fill_ellipse(
+        cv8, 16.0, 11.4, 5.2, 1.8,
+        lambda x, y, nx, ny: foam_hi if ny < 0.1 else foam_md,
+    )
+    # 锥形鼓腹黄铜壶身（6 层金属明暗 + 轻微抖动过渡）
+    for y in range(12, 28):
+        if y == 12:
+            x0, x1 = 10, 22
+        elif y == 13:
+            x0, x1 = 11, 21
+        elif y <= 23:
+            t = (y - 13) / 10.0
+            x0 = round(11 - t * 2.2)
+            x1 = round(21 + t * 2.2)
+        elif y <= 25:
+            x0, x1 = 9, 23
+        elif y == 26:
+            x0, x1 = 8, 24
+        else:
+            x0, x1 = 9, 23
+        span = max(1, x1 - x0)
+        for x in range(x0, x1 + 1):
+            u = (x - x0) / span
+            if y == 12:
+                col = cp_hi if u < 0.45 else (cp_lt if u < 0.78 else cp_sh)
+            elif y == 13:
+                col = cp_sh if u > 0.7 else cp_dk
+            elif y == 26:
+                col = cp_hi if u < 0.35 else (cp_lt if u < 0.65 else cp_dk)
+            elif y == 27:
+                col = cp_sh if u < 0.5 else cp_dk
+            else:
+                if 0.14 <= u <= 0.27:
+                    col = cp_hi if (y < 23 or (x + y) % 2 == 0) else cp_lt
+                elif u < 0.14:
+                    col = cp_lt if y < 22 else cp_md
+                elif u < 0.50:
+                    col = cp_lt if ((x + y) % 3 == 0 and y < 21) else cp_md
+                elif u < 0.76:
+                    col = cp_md if (x + y) % 2 == 0 else cp_sh
+                else:
+                    col = cp_sh if (u < 0.88 and (x + y) % 2 == 0) else cp_dk
+            cv8.set(x, y, col)
+    # 壶腰深焙浓缩咖啡豆浮雕徽记（略右移避开左侧主高光条）
+    _fill_ellipse(
+        cv8, 17.0, 20.5, 2.6, 3.2,
+        lambda x, y, nx, ny: hex_rgba("#8A4C28") if nx < -0.15 else hex_rgba("#5A2C15"),
+    )
+    cv8.set(17, 18, hex_rgba("#2B1309"))
+    cv8.set(16, 19, hex_rgba("#2B1309"))
+    cv8.set(17, 20, hex_rgba("#2B1309"))
+    cv8.set(18, 21, hex_rgba("#2B1309"))
+    cv8.set(17, 22, hex_rgba("#2B1309"))
+    cv8.set(16, 20, hex_rgba("#B06A3E"))
+    # 选择性深浓缩棕外轮廓
+    _auto_outline(cv8, hex_rgba("#26130C"))
+    # 柔雾白奶蒸汽云（严格绘制在轮廓线外侧，三缕干净上浮，零孤立杂点）
+    st_hi = (255, 253, 246, 238)
+    st_md = (240, 231, 216, 205)
+    st_lt = (224, 212, 194, 155)
+    for sx, sy, col in [
+        (5, 8, st_hi), (6, 7, st_hi), (5, 6, st_md), (6, 5, st_md), (7, 4, st_lt),
+        (13, 8, st_hi), (14, 7, st_hi), (13, 6, st_hi), (14, 5, st_md), (15, 4, st_md), (14, 3, st_lt),
+        (18, 7, st_md), (19, 6, st_hi), (18, 5, st_md), (19, 4, st_lt),
+    ]:
+        cv8.set(sx, sy, col)
+    sheet.alpha_composite(cv8.img, (256, 0))
+
+    # --- 9: five_crown_cup（五冠喵星杯 · 五位 Boss 全制霸荣耀）---
+    cv9 = PixelCanvas(32, 32)
+    gd_pk = hex_rgba("#FFFAD0")
+    gd_hi = hex_rgba("#FFE066")
+    gd_md = hex_rgba("#E5A830")
+    gd_sh = hex_rgba("#B0731A")
+    gd_dk = hex_rgba("#724510")
+    wd_hi = hex_rgba("#6E4836")
+    wd_md = hex_rgba("#3D251E")
+    wd_dk = hex_rgba("#231514")
+    # 顶部悬浮迷你五尖王者冠（嵌 5 颗 Boss 主题宝石）
+    for cx in range(9, 23):
+        cv9.set(cx, 7, gd_md)
+        cv9.set(cx, 8, gd_sh if cx > 17 else gd_hi)
+    for px_c, py_c in [
+        (9, 5), (9, 6), (10, 6),
+        (12, 4), (12, 5), (12, 6), (13, 6),
+        (15, 3), (16, 3), (15, 4), (16, 4), (14, 5), (15, 5), (16, 5), (17, 5), (15, 6), (16, 6),
+        (19, 4), (19, 5), (19, 6), (18, 6),
+        (22, 5), (22, 6), (21, 6),
+    ]:
+        cv9.set(px_c, py_c, gd_pk if py_c <= 4 else gd_hi)
+    # 五色 Boss 宝石：MK-V 烈橙 / G-IX 靛青 / E-X 琥珀白金 / K-9 绯红 / O-IV 星青
+    cv9.set(10, 7, hex_rgba("#FF8B2E")); cv9.set(10, 6, hex_rgba("#FFD69E"))
+    cv9.set(13, 7, hex_rgba("#6CE5FF"))
+    cv9.set(15, 5, hex_rgba("#FFF5B8")); cv9.set(16, 5, hex_rgba("#FFE066"))
+    cv9.set(15, 7, hex_rgba("#E8A85C")); cv9.set(16, 7, hex_rgba("#FFF29A"))
+    cv9.set(18, 7, hex_rgba("#FF6B4A"))
+    cv9.set(21, 7, hex_rgba("#8CF2FF"))
+    # 左右优雅双曲耳柄（显式镂空透明内孔）
+    for dx_sign in (-1, 1):
+        base_x = 15 if dx_sign < 0 else 16
+        pts_outer = [
+            (8, 12), (9, 12), (10, 12), (11, 12), (12, 12),
+            (11, 13), (12, 14), (12, 15), (12, 16), (11, 17), (10, 18), (9, 18), (8, 18), (7, 17),
+        ]
+        for off, py in pts_outer:
+            px = base_x + dx_sign * off
+            if dx_sign < 0:
+                col = gd_pk if (py <= 13 and off >= 10) else (gd_hi if off >= 11 else gd_md)
+            else:
+                col = gd_hi if py <= 13 else (gd_md if off <= 11 else gd_sh)
+            cv9.set(px, py, col)
+    # 奖杯宽肚金杯（y=10..20）
+    for y in range(10, 21):
+        if y == 10:
+            x0, x1 = 8, 23
+        elif y == 11:
+            x0, x1 = 9, 22
+        else:
+            t = (y - 11) / 9.0
+            half = 7.4 - t * t * 4.4
+            x0 = round(15.5 - half)
+            x1 = round(15.5 + half)
+        span = max(1, x1 - x0)
+        for x in range(x0, x1 + 1):
+            u = (x - x0) / span
+            if y == 10:
+                col = gd_pk if u < 0.45 else (gd_hi if u < 0.78 else gd_md)
+            elif y == 11:
+                col = gd_sh if (u > 0.12 and u < 0.88) else gd_hi
+            elif y == 20:
+                col = gd_md if u < 0.5 else gd_dk
+            else:
+                if 0.16 <= u <= 0.30:
+                    col = gd_pk if y < 18 else gd_hi
+                elif u < 0.16:
+                    col = gd_hi
+                elif u < 0.58:
+                    col = gd_hi if (x + y) % 3 == 0 and y < 17 else gd_md
+                elif u < 0.80:
+                    col = gd_md if (x + y) % 2 == 0 else gd_sh
+                else:
+                    col = gd_dk
+            cv9.set(x, y, col)
+    # 杯腹中央精致喵爪印浮雕徽章（深琥珀暗凹边 + 樱粉肉垫清晰醒目）
+    paw_rim = hex_rgba("#9C531E")
+    paw_c = hex_rgba("#FF9BB4")
+    paw_hi = hex_rgba("#FFD9E4")
+    for px, py in [(14, 18), (15, 18), (16, 18), (17, 18)]:
+        cv9.set(px, py, paw_rim)
+    cv9.set(13, 16, paw_rim); cv9.set(18, 16, paw_rim)
+    cv9.set(13, 17, paw_rim); cv9.set(18, 17, paw_rim)
+    for px, py in [(15, 16), (16, 16), (14, 17), (15, 17), (16, 17), (17, 17)]:
+        cv9.set(px, py, paw_hi if (py == 16 and px == 15) else paw_c)
+    cv9.set(14, 15, paw_c); cv9.set(15, 14, paw_hi); cv9.set(16, 14, paw_c); cv9.set(17, 15, paw_c)
+    cv9.set(15, 13, paw_rim); cv9.set(16, 13, paw_rim)
+    # 修长鎏金杯茎与节环
+    _fill_rect(cv9, 14, 21, 4, 3, gd_md)
+    _fill_rect(cv9, 14, 21, 2, 3, gd_hi)
+    _fill_rect(cv9, 17, 21, 1, 3, gd_dk)
+    _fill_rect(cv9, 12, 22, 8, 1, gd_hi)
+    _fill_rect(cv9, 13, 23, 6, 1, gd_sh)
+    # 深胡桃黑曜石双层阶梯底座 + 黄铜铭牌
+    _fill_rect(cv9, 10, 24, 12, 1, wd_hi)
+    _fill_rect(cv9, 8, 25, 16, 4, wd_md)
+    _fill_rect(cv9, 8, 25, 16, 1, wd_hi)
+    _fill_rect(cv9, 8, 28, 16, 1, wd_dk)
+    _fill_rect(cv9, 12, 26, 8, 2, gd_md)
+    _fill_rect(cv9, 12, 26, 6, 1, gd_pk)
+    _fill_rect(cv9, 19, 27, 1, 1, gd_dk)
+    # 选择性深琥珀棕轮廓
+    _auto_outline(cv9, hex_rgba("#29160A"))
+    # 轮廓外对称悬浮白金/星青微星芒
+    for sx, sy, col in [
+        (4, 6, (255, 250, 208, 240)), (3, 6, (255, 224, 102, 200)), (5, 6, (255, 224, 102, 200)),
+        (4, 5, (255, 224, 102, 200)), (4, 7, (255, 224, 102, 200)),
+        (27, 6, (255, 250, 208, 240)), (26, 6, (140, 242, 255, 200)), (28, 6, (140, 242, 255, 200)),
+        (27, 5, (140, 242, 255, 200)), (27, 7, (140, 242, 255, 200)),
+    ]:
+        cv9.set(sx, sy, col)
+    sheet.alpha_composite(cv9.img, (288, 0))
+
     return sheet
 
 
 def build_toybox_mini_sheet() -> Image.Image:
     """
-    竞技场实景陈列垫用「喵星玩具箱」迷你像素精灵表（128×16，8 枚 16×16 透明底）：
+    竞技场实景陈列垫用「喵星玩具箱」迷你像素精灵表（160×16，10 枚 16×16 透明底）：
     原生 1× 摆放于猫窝旁胡桃木陈列垫上，保证 480×270 下 100% 锐利零缩放模糊。
     """
-    sheet = Image.new("RGBA", (128, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (160, 16), (0, 0, 0, 0))
 
     # 0: yarn_wand
     cv0 = PixelCanvas(16, 16)
@@ -7168,6 +7392,59 @@ def build_toybox_mini_sheet() -> Image.Image:
     cv7.set(12, 2, hex_rgba("#FFFDE0")); cv7.set(13, 3, hex_rgba("#FFE57F")); cv7.set(12, 3, hex_rgba("#FFE57F")); cv7.set(12, 4, hex_rgba("#FFE57F")); cv7.set(11, 5, hex_rgba("#FFE57F"))
     _auto_outline(cv7, hex_rgba("#24110D"))
     sheet.alpha_composite(cv7.img, (112, 0))
+
+    # 8: steam_pitcher（蒸汽拉花小铜壶）
+    cv8 = PixelCanvas(16, 16)
+    # 左上鹰嘴与奶泡点
+    cv8.set(2, 6, hex_rgba("#FFFDF6")); cv8.set(3, 6, hex_rgba("#FFF4BA"))
+    cv8.set(3, 7, hex_rgba("#F2B86B"))
+    # 锥形铜壶身（x=4..9，留出右侧 x=10 透明孔位形成清晰镂空 C 形耳柄）
+    _fill_rect(cv8, 5, 5, 4, 1, hex_rgba("#FFFDF6"))
+    _fill_rect(cv8, 4, 6, 6, 7, hex_rgba("#D48B3B"))
+    _fill_rect(cv8, 5, 6, 1, 6, hex_rgba("#FFF4BA"))
+    _fill_rect(cv8, 8, 7, 1, 5, hex_rgba("#A66224"))
+    _fill_rect(cv8, 9, 7, 1, 5, hex_rgba("#6E3B16"))
+    _fill_rect(cv8, 4, 12, 6, 1, hex_rgba("#F2B86B"))
+    cv8.set(7, 9, hex_rgba("#4A2411")); cv8.set(7, 10, hex_rgba("#4A2411"))
+    # 镂空右侧 C 形小耳柄（x=11 显式留空！）
+    _fill_rect(cv8, 10, 6, 3, 1, hex_rgba("#F2B86B"))
+    _fill_rect(cv8, 10, 11, 3, 1, hex_rgba("#A66224"))
+    _fill_rect(cv8, 12, 7, 1, 4, hex_rgba("#D48B3B"))
+    cv8.set(12, 7, hex_rgba("#FFF4BA"))
+    cv8.set(12, 10, hex_rgba("#6E3B16"))
+    _auto_outline(cv8, hex_rgba("#26130C"))
+    # 轮廓外柔白微蒸汽
+    cv8.set(2, 4, (255, 253, 246, 228))
+    cv8.set(3, 3, (240, 231, 216, 195))
+    cv8.set(7, 3, (255, 253, 246, 228))
+    cv8.set(8, 2, (240, 231, 216, 185))
+    sheet.alpha_composite(cv8.img, (128, 0))
+
+    # 9: five_crown_cup（五冠喵星杯）
+    cv9 = PixelCanvas(16, 16)
+    # 迷你五尖冠 + 五颗 Boss 主题彩宝石像素
+    _fill_rect(cv9, 4, 3, 8, 2, hex_rgba("#FFE066"))
+    cv9.set(4, 2, hex_rgba("#FFFAD0")); cv9.set(7, 2, hex_rgba("#FFFAD0")); cv9.set(8, 2, hex_rgba("#FFFAD0")); cv9.set(11, 2, hex_rgba("#FFFAD0"))
+    cv9.set(4, 4, hex_rgba("#FF8B2E"))
+    cv9.set(6, 4, hex_rgba("#6CE5FF"))
+    cv9.set(7, 3, hex_rgba("#FFF5B8")); cv9.set(8, 4, hex_rgba("#E8A85C"))
+    cv9.set(9, 4, hex_rgba("#FF6B4A"))
+    cv9.set(11, 4, hex_rgba("#8CF2FF"))
+    # 对称双曲耳柄 + 金杯肚
+    cv9.set(2, 6, hex_rgba("#FFFAD0")); cv9.set(2, 7, hex_rgba("#FFE066")); cv9.set(3, 8, hex_rgba("#B0731A"))
+    cv9.set(13, 6, hex_rgba("#FFFAD0")); cv9.set(13, 7, hex_rgba("#FFE066")); cv9.set(12, 8, hex_rgba("#B0731A"))
+    _fill_rect(cv9, 4, 5, 8, 5, hex_rgba("#E5A830"))
+    _fill_rect(cv9, 5, 5, 1, 4, hex_rgba("#FFFAD0"))
+    _fill_rect(cv9, 4, 5, 4, 1, hex_rgba("#FFE066"))
+    _fill_rect(cv9, 10, 6, 2, 4, hex_rgba("#724510"))
+    _fill_rect(cv9, 5, 9, 6, 1, hex_rgba("#B0731A"))
+    cv9.set(7, 7, hex_rgba("#FF9BB4")); cv9.set(8, 7, hex_rgba("#FFD9E4"))
+    # 杯茎 + 深胡桃底座与黄铜铭牌
+    _fill_rect(cv9, 7, 10, 2, 2, hex_rgba("#FFE066"))
+    _fill_rect(cv9, 4, 12, 8, 2, hex_rgba("#3D251E"))
+    _fill_rect(cv9, 6, 12, 4, 1, hex_rgba("#FFE066"))
+    _auto_outline(cv9, hex_rgba("#29160A"))
+    sheet.alpha_composite(cv9.img, (144, 0))
 
     return sheet
 

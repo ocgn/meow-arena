@@ -2,14 +2,15 @@
  * 《喵星竞技场（Meow Arena）》「喵星玩具箱」像素纪念品收集与陈列系统
  *
  * 严格保持纯数据与纯函数（无 DOM / Canvas 依赖），覆盖：
- * - 8 件高精细像素纪念品（随机事件 / 四位 Boss 击破 / 每日挑战解锁）；
+ * - 10 件高精细像素纪念品（随机事件 / 五位 Boss 击破 / 五冠荣耀 / 每日挑战解锁）；
  * - 最多 3 件同时「桌面陈列」（同步渲染于猫窝旁胡桃木陈列垫与拍立得合照悬浮架）；
  * - 与旧版 localStorage 存档完全向后兼容，老玩家既有 Boss 击破与每日通关记录自动补发。
  */
 
+import { BOSS_CODEX_ORDER } from './codex';
 import type { EnemyKind, MetaProgressData } from './types';
 
-/** 8 件可收集「喵星玩具箱」像素纪念品标识 */
+/** 10 件可收集「喵星玩具箱」像素纪念品标识 */
 export type ToyboxItemId =
   | 'yarn_wand'
   | 'windup_fish'
@@ -18,7 +19,9 @@ export type ToyboxItemId =
   | 'bone_whistle'
   | 'star_feather'
   | 'catnip_jar'
-  | 'dawn_music_box';
+  | 'dawn_music_box'
+  | 'steam_pitcher'
+  | 'five_crown_cup';
 
 /** 纪念品来源分类 */
 export type ToyboxCategory = 'event' | 'boss' | 'daily';
@@ -39,7 +42,7 @@ export interface ToyboxDef {
 /** 桌面/拍立得同时陈列上限 */
 export const MAX_DISPLAYED_TOYBOX = 3;
 
-/** 纪念品展示顺序（4×2 木质展示柜） */
+/** 纪念品展示顺序（5×2 木质展示柜） */
 export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'yarn_wand',
   'windup_fish',
@@ -49,6 +52,8 @@ export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'star_feather',
   'catnip_jar',
   'dawn_music_box',
+  'steam_pitcher',
+  'five_crown_cup',
 ] as const;
 
 export const TOYBOX_DEFS: Record<ToyboxItemId, ToyboxDef> = {
@@ -58,7 +63,7 @@ export const TOYBOX_DEFS: Record<ToyboxItemId, ToyboxDef> = {
     category: 'event',
     categoryLabel: '随机事件',
     unlockText: '完成任意 1 次竞技场随机事件',
-    story: 'Chuyi 最爱追着三色羽球满客厅起飞，Haru 则严肃地只抬前爪点一下。',
+    story: 'Chuyi 追着羽球满客厅起飞，Haru 严肃地只抬前爪点一下。',
     iconIndex: 0,
     accentColor: '#FF9BB0',
     rarity: 'common',
@@ -140,6 +145,28 @@ export const TOYBOX_DEFS: Record<ToyboxItemId, ToyboxDef> = {
     accentColor: '#FFE57F',
     rarity: 'gold',
   },
+  steam_pitcher: {
+    id: 'steam_pitcher',
+    name: '蒸汽拉花小铜壶',
+    category: 'boss',
+    categoryLabel: 'Boss 纪念',
+    unlockText: '击败 蒸汽浓缩咖啡泰坦 E-X',
+    story: '黄铜壶嘴还带着温热拿铁香，Chuyi 总想把奶泡舔成一朵小狮鬃。',
+    iconIndex: 8,
+    accentColor: '#F2B86B',
+    rarity: 'gold',
+  },
+  five_crown_cup: {
+    id: 'five_crown_cup',
+    name: '五冠喵星杯',
+    category: 'boss',
+    categoryLabel: '五冠荣耀',
+    unlockText: '击败全部五位 Boss（集齐五冠）',
+    story: '嵌满五色 Boss 宝石的鎏金冠军杯，底座刻着「Haru & Chuyi 至尊」。',
+    iconIndex: 9,
+    accentColor: '#FFE97D',
+    rarity: 'gold',
+  },
 };
 
 /** 玩具箱解锁判定快照（汇总元成长统计与每日挑战纪录） */
@@ -206,6 +233,10 @@ export function meetsToyboxCondition(
       return (s.totalCatnipEvents ?? 0) >= 1 || snapshot.dailyClears >= 1;
     case 'dawn_music_box':
       return snapshot.dailyClears >= 2 || snapshot.dailyBestStreak >= 2;
+    case 'steam_pitcher':
+      return defeated('boss_espresso_titan');
+    case 'five_crown_cup':
+      return BOSS_CODEX_ORDER.every((kind) => defeated(kind));
   }
 }
 
@@ -258,9 +289,10 @@ export function toggleToyboxDisplayList(
   return { next, action: 'added' };
 }
 
-/** 自动挑选最多 3 件稀有度最高的已解锁纪念品陈列上桌 */
+/** 自动挑选最多 3 件稀有度最高的已解锁纪念品陈列上桌（五冠至尊杯优先置顶） */
 export function pickAutoDisplayToybox(unlocked: readonly ToyboxItemId[]): ToyboxItemId[] {
   const rank = (id: ToyboxItemId) => {
+    if (id === 'five_crown_cup') return 4;
     const r = TOYBOX_DEFS[id].rarity;
     return r === 'gold' ? 3 : r === 'rare' ? 2 : 1;
   };

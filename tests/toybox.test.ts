@@ -39,8 +39,8 @@ import {
 import { createEmptyInput } from '../src/game/simulation';
 
 describe('喵星玩具箱纯逻辑与存档兼容', () => {
-  it('8 件纪念品定义完整且旧档/脏数据安全归一化', () => {
-    expect(TOYBOX_ORDER).toHaveLength(8);
+  it('10 件纪念品定义完整且旧档/脏数据安全归一化', () => {
+    expect(TOYBOX_ORDER).toHaveLength(10);
     const seenIdx = new Set<number>();
     for (const id of TOYBOX_ORDER) {
       const def = TOYBOX_DEFS[id];
@@ -49,10 +49,13 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
       expect(seenIdx.has(def.iconIndex)).toBe(false);
       seenIdx.add(def.iconIndex);
     }
+    expect(TOYBOX_DEFS.steam_pitcher.iconIndex).toBe(8);
+    expect(TOYBOX_DEFS.five_crown_cup.iconIndex).toBe(9);
 
-    expect(normalizeToyboxList(['star_feather', 'invalid', 'yarn_wand', 'star_feather'])).toEqual([
+    expect(normalizeToyboxList(['five_crown_cup', 'star_feather', 'invalid', 'yarn_wand', 'star_feather'])).toEqual([
       'yarn_wand',
       'star_feather',
+      'five_crown_cup',
     ]);
     expect(
       normalizeDisplayedToybox(
@@ -109,6 +112,49 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
 
     // 二次调用幂等不重复写入
     expect(evaluateToyboxUnlocks(meta, { dailyClears: 2, dailyBestStreak: 2 })).toEqual([]);
+  });
+
+  it('单独击破 E-X 仅解锁蒸汽拉花小铜壶，五位全破解锁五冠喵星杯并自动陈列置顶', () => {
+    const soloMeta = createEmptyMetaProgress();
+    soloMeta.enemyCodex.boss_espresso_titan.defeated = true;
+    const soloUnlocked = evaluateToyboxUnlocks(soloMeta, { dailyClears: 0, dailyBestStreak: 0 });
+    expect(soloUnlocked).toEqual(['steam_pitcher']);
+    expect(soloMeta.unlockedToybox).not.toContain('five_crown_cup');
+
+    // 集齐其余 4 位 Boss 后同时解锁其余纪念品与压轴五冠喵星杯
+    soloMeta.enemyCodex.boss_robovac.defeated = true;
+    soloMeta.enemyCodex.boss_vacuum_golem.defeated = true;
+    soloMeta.enemyCodex.boss_mecha_hound.defeated = true;
+    soloMeta.enemyCodex.boss_nighthawk_drone.defeated = true;
+    const restUnlocked = evaluateToyboxUnlocks(soloMeta, { dailyClears: 0, dailyBestStreak: 0 });
+    expect(restUnlocked).toEqual([
+      'turbo_wheel',
+      'tesla_bell',
+      'bone_whistle',
+      'star_feather',
+      'five_crown_cup',
+    ]);
+    expect(countUnlockedToybox(soloMeta)).toBe(6);
+
+    // 自动陈列最高稀有度时，五冠喵星杯优先置顶第 1 槽
+    expect(pickAutoDisplayToybox(soloMeta.unlockedToybox)).toEqual([
+      'five_crown_cup',
+      'tesla_bell',
+      'bone_whistle',
+    ]);
+
+    // 老存档静默补发五冠进度不写入 newToyboxUnlocks
+    const legacyFiveMeta = createEmptyMetaProgress();
+    legacyFiveMeta.enemyCodex.boss_robovac.defeated = true;
+    legacyFiveMeta.enemyCodex.boss_vacuum_golem.defeated = true;
+    legacyFiveMeta.enemyCodex.boss_mecha_hound.defeated = true;
+    legacyFiveMeta.enemyCodex.boss_nighthawk_drone.defeated = true;
+    legacyFiveMeta.enemyCodex.boss_espresso_titan.defeated = true;
+    const legacyState = createGameState(undefined, 777, undefined, legacyFiveMeta);
+    const backfilled = syncToyboxFromProgress(legacyState);
+    expect(backfilled).toContain('steam_pitcher');
+    expect(backfilled).toContain('five_crown_cup');
+    expect(legacyState.newToyboxUnlocks).toEqual([]);
   });
 });
 

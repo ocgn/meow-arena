@@ -2832,7 +2832,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「喵星玩具箱」4×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
+  /** 渲染「喵星玩具箱」5×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
   private renderToyboxTab(state: GameState): string {
     const toyUrl = getToyboxSheetUrl();
     const unlockedSet = new Set<ToyboxItemId>(state.meta.unlockedToybox);
@@ -3251,7 +3251,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.40</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.41</div>
               <button
                 type="button"
                 class="title-rank-pill"
