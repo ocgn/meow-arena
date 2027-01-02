@@ -723,6 +723,41 @@ export function drawParticle(ctx: CanvasRenderingContext2D, pt: Particle): void 
     ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x - 1, y - 1, 2, 2);
+  } else if (pt.kind === 'dash_cancel_ring') {
+    // 冲刺取消拍：倾斜双层像素节拍扩散环 + 4 枚高速旋绕菱形星点
+    const progress = 1 - ratio;
+    const rx = Math.max(8, Math.round(pt.size * (0.42 + progress * 0.72)));
+    const ry = Math.round(rx * 0.56);
+    ctx.strokeStyle = '#18141C';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = pt.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = pt.angle + progress * 1.4 + (i * Math.PI) / 2;
+      const sx = Math.round(x + Math.cos(a) * rx);
+      const sy = Math.round(y + Math.sin(a) * ry);
+      ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : (pt.colorAlt ?? pt.color);
+      ctx.fillRect(sx - 1, sy - 1, 3, 3);
+    }
+  } else if (pt.kind === 'combo_beat_star') {
+    // 连击升阶 / 取消拍追击锐利四角像素菱星
+    const arm = Math.max(2, Math.round(pt.size * 0.55 * (0.45 + ratio * 0.55)));
+    ctx.fillStyle = '#18121B';
+    ctx.fillRect(x - arm - 1, y - 1, arm * 2 + 3, 3);
+    ctx.fillRect(x - 1, y - arm - 1, 3, arm * 2 + 3);
+    ctx.fillStyle = pt.colorAlt ?? pt.color;
+    ctx.fillRect(x - arm, y, arm * 2 + 1, 1);
+    ctx.fillRect(x, y - arm, 1, arm * 2 + 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, y, 1, 1);
   } else {
     // 方形像素粒子（毛絮/火星/木屑/尘埃）
     const s = Math.max(1, Math.round(pt.size * (0.5 + ratio * 0.5)));

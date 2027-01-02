@@ -259,6 +259,7 @@ export type TitleId =
   | 'flawless_legend'
   | 'meow_emperor';
 
+import type { ComboStyleState } from './combo-style';
 import type { CustomRoomState } from './custom-room';
 import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
 import type { MilestoneToastState } from './milestone-toast';
@@ -495,6 +496,12 @@ export interface PlayerState {
   comboWindowTimer: number;
   /** 攻击缓冲（手感优化） */
   attackBuffered: boolean;
+  /** 冲刺取消后开启的「节拍追击」增益窗口（秒） */
+  dashCancelTimer: number;
+  /** 当前这段连招是否由「冲刺取消拍」追击强化触发 */
+  attackCancelBoost: boolean;
+  /** 连续无缝冲刺取消计数（断连或窗口过期归零） */
+  dashCancelChain: number;
   /** 闪避计时器 */
   dodgeTimer: number;
   dodgeCooldown: number;
@@ -763,7 +770,9 @@ export type ParticleKind =
   | 'tandem_burst'
   | 'frost_matrix'
   | 'comet_drop'
-  | 'roar_tide';
+  | 'roar_tide'
+  | 'dash_cancel_ring'
+  | 'combo_beat_star';
 
 export interface Particle {
   kind: ParticleKind;
@@ -873,7 +882,9 @@ export type AudioEventType =
   | 'skit_blip_haru'
   | 'skit_blip_chuyi'
   | 'duo_comet_matrix'
-  | 'duo_roar_tide';
+  | 'duo_roar_tide'
+  | 'dash_cancel'
+  | 'combo_rank_up';
 
 export interface AudioEvent {
   type: AudioEventType;
@@ -1184,6 +1195,8 @@ export interface GameState {
   combo: number;
   comboTimer: number;
   maxCombo: number;
+  /** 连击评级（C→B→A→S→SS→喵星传说）与冲刺取消拍统计态 */
+  comboStyle: ComboStyleState;
   /** 战斗打击感反馈 */
   hitstopTimer: number;
   /** 完美闪避子弹时间剩余秒数 */

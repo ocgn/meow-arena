@@ -274,7 +274,7 @@ export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.46' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.47' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;

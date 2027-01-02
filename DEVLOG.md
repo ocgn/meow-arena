@@ -2,6 +2,27 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 16:07（北京时间）· v0.47.0 进阶连招「冲刺取消拍」与局内连击评级（C→B→A→S→SS→喵星传说）实时浮动徽记
+
+- **本次目标**：推进阶段十三第三项——上线 **进阶连招机制「冲刺取消拍（含 Haru 凌空取消 / Chuyi 疾影取消）」** 与 **局内连击评级（`C → B → A → S → SS → 喵星传说`）实时浮动像素徽记**，配合专属像素粒子、芯片风节拍音效及结算战报摘要，全端版本号对齐 **`v0.47`** / **`v0.47.0`**。
+- **核心纯逻辑模块（[`src/game/combo-style.ts`](src/game/combo-style.ts)）**：
+  - 零 DOM / Canvas 依赖，集中定义六档评级阶梯与单源常量：`COMBO_EXPIRE_TIME = 3.2s`、`C(3) → B(8) → A(15) → S(25) → SS(40) → 喵星传说(60)`（击杀分数倍率温和递增 `×1.00`→`×1.45`、双猫协同获取递增 `×1.00`→`×1.30`）；
+  - 定义冲刺取消拍核心参数：`DASH_CANCEL_WINDOW = 0.62s`、`DASH_CANCEL_FOLLOW_WINDOW = 0.78s`、常规取消返还 **`25%`** / 凌空取消返还 **`32%`** 闪避冷却、节拍追击 **`+22%` 伤害 / `+35%` 切入突进 / `+1` 额外连击**（`0.9×` 攻速微提）；
+  - 提供 `resolveComboRank`、`getComboRankProgress`、`updateComboStyleRank`、`clearActiveComboRank`（保留 `peakRank`）、`tickComboStyleTimers`、`getDashCancelLabel` 与 `formatComboRankBanner`。
+- **模拟层与双人/道场隔离（[`src/game/types.ts`](src/game/types.ts)、[`src/game/simulation.ts`](src/game/simulation.ts)）**：
+  - 为 `PlayerState` 新增独立 `dashCancelTimer` / `attackCancelBoost` / `dashCancelChain`（双人同屏合作模式 P1/P2 互不干扰），为 `GameState` 新增 `comboStyle`，并在开新局、训练道场与重置、自定义房、微挑战与返回标题处完整初始化/清理；
+  - 命中后摇期间按下闪避触发 **「冲刺取消拍」**（Haru 三段双黑后爪蹬踢或蓄力重击触发 **`凌空取消!`** / Chuyi 触发 **`疾影取消!`** / **`星跃取消!`**），保留并延长连招段位接续（`1→闪→2→闪→3` 无缝衔接），返还冷却并赠送少量能量 `+4` / 协同 `+3`；
+  - 取消拍窗口内再次出招即消耗窗口打出 **「节拍连击!」** 强化追击（Haru/Chuyi 均享受伤害、突进与额外连击/能量收益）；连击跨阶触发递增音量升阶音色，达到 `S / SS / 喵星传说` 迸发四角像素菱星庆祝与跳字，受击或衰减过期后保留 `peakRank` 供结算回顾。
+- **像素特效、音效与街机 HUD（[`src/audio/sfx.ts`](src/audio/sfx.ts)、[`src/render/particles.ts`](src/render/particles.ts)、[`src/render/renderer.ts`](src/render/renderer.ts)）**：
+  - 新增芯片风音效 **`dash_cancel`**（干脆上挑切音）与 **`combo_rank_up`**（三连上行泛音）；新增 **`dash_cancel_ring`**（倾斜双层扩散环 + 4 枚旋绕菱星）与 **`combo_beat_star`**（四角像素菱星）特效；
+  - 在 `drawHud` 与 `drawCoopHud` 上线 **`drawComboStyleBadge`**：右侧整数坐标对齐复古斜角徽记（展示评级色块、`N HIT`、中文短称号、顶部升阶细条与底部衰减倒计时条），`喵星传说` 专属迷你像素皇冠与角落微星，自动避让 Boss 血条与词缀徽章（有 Boss 词缀时平滑下移），兼容 `reduceFlash`；取消拍窗口期间在徽记下方与猫咪脚下同步呈现实景节拍提示条与椭圆环。
+- **界面与全端版本同步**：
+  - 更新 [`src/ui/overlay.ts`](src/ui/overlay.ts)：结算战报「最高连击」旁显示本局 `peakRank` 彩色徽标，指标条增加 `取消拍` 次数统计；「招式百科」顶部速览条补充 **`后摇闪避=取消拍`** 提示；
+  - `package.json`、`index.html`、`src/ui/overlay.ts`、`src/render/renderer.ts`、`src/render/compare-chart.ts`、`src/render/polaroid-card.ts`、`src/render/share-card.ts` 与 `README.md` 统一对齐至 **`v0.47`** / **`v0.47.0`**（`docs/sw.js` 自动刷新为 **`meow-arena-precache-v0.47.0-f65657b8e1`**，预缓存 **48** 项约 **875 KB**）。
+- **测试覆盖与校验**：新增 [`tests/combo-style.test.ts`](tests/combo-style.test.ts)（4 项测试，覆盖六档阈值/单调倍率/进度与峰值保留、命中后摇取消与 `+22%` 追击额外连击、Haru 三段蹬踢 `凌空取消!` 与 `32%` 冷却返还、跨过 60 阶升至 `喵星传说` 及断连保留、道场重置与双人 P2 独立取消窗）；全套 **40 文件 / 212 项用例**、`npm run typecheck`、`npm run build` 全部通过（注：本次测试编写中通过先等待 `hitstopTimer` 结束并保持远处靶怪避免自动清波暂停衰减计时，精准确认了模拟层时间轴行为）。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件（`PHOTO_COUNT=0`），`public/assets/sprites/` 精确维持 38 项、`public/assets/icons/` 精确维持 5 项。
+- **下一轮建议**：推进阶段十三第四项——新增第 6 套竞技场主题「晴雪露台温泉角」与对应冬季限定可互动像素道具与芯片风 BGM。
+
 ## 2027-01-02 15:01（北京时间）· v0.46.0 「双猫羁绊剧情图鉴」页签（19 段全收录 + 实时剧场重温与连播）
 
 - **本次目标**：推进阶段十三第二项——在「喵星档案」新增第 9 枚单行页签 **「剧情 (X/19)」**，完整收录全部 **19 部** 双猫对话气泡小剧场（**开场 9 / Boss 击败 5 / 凯旋 5**），提供带打字机与芯片风语音滴答音的「双猫羁绊剧场舞台」、分类筛选、未收录悬念保护与「连播已收录」体验，全端版本号对齐 **`v0.46`**。

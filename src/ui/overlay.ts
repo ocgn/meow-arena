@@ -59,6 +59,7 @@ import {
   SKIT_CODEX_ORDER,
   type SkitCodexFilter,
 } from '../game/skit-codex';
+import { getComboRankDef } from '../game/combo-style';
 import {
   BOSS_CODEX_DEFS,
   BOSS_CODEX_ORDER,
@@ -1875,7 +1876,7 @@ export class UiOverlay {
           const pwaBadge = formatPwaStatusBadge(this.pwaStatus);
           const pwaHint = getPwaStatusHint(this.pwaStatus);
           const pwaMeta = this.pwaStatus.cachedAssetCount > 0
-            ? `v${this.pwaStatus.cacheVersion || '0.46.0'} · ${this.pwaStatus.cachedAssetCount}项`
+            ? `v${this.pwaStatus.cacheVersion || '0.47.0'} · ${this.pwaStatus.cachedAssetCount}项`
             : '离线直玩 · PWA';
           return `
             <div class="pwa-settings-bar">
@@ -3107,7 +3108,7 @@ export class UiOverlay {
             <span>Chuyi · 金鬃迅影</span>
           </button>
         </div>
-        <div class="moves-quick-stats">${catCfg.subtitle} · ${formatCatQuickStats(this.movesCat)}</div>
+        <div class="moves-quick-stats">${catCfg.subtitle} · ${formatCatQuickStats(this.movesCat)} · 后摇闪避=取消拍</div>
       </div>
 
       <div class="moves-main-grid">
@@ -4164,7 +4165,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.46</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.47</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -4516,7 +4517,10 @@ export class UiOverlay {
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>
             <div class="summary-item"><span>战斗用时</span><strong>${report.formattedDuration}</strong></div>
-            <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}</strong></div>
+            <div class="summary-item"><span>最高连击</span><strong>${state.maxCombo}${(() => {
+              const rDef = getComboRankDef(state.comboStyle.peakRank);
+              return rDef ? ` <em style="font-style:normal;font-size:0.78em;color:${rDef.textColor}">${rDef.shortBadge}</em>` : '';
+            })()}</strong></div>
           </div>
           <div class="report-share-card">
             <div class="report-cat-side left">
@@ -4545,6 +4549,7 @@ export class UiOverlay {
             <span>击退 <strong>${state.kills}</strong></span>
             <span>完美闪避率 <strong>${report.perfectDodges}/${report.dodgeAttempts} (${report.perfectDodgeRatePct}%)</strong></span>
             <span>暴击 <strong>${report.crits}</strong></span>
+            <span>取消拍 <strong>${state.comboStyle.dashCancelCount}</strong></span>
             <span>最高单击 <strong>${report.maxSingleHit}</strong></span>
             <span>护盾挡伤 <strong>${report.shieldBlocks}</strong></span>
             <span>承伤 <strong>${report.damageTaken}</strong></span>

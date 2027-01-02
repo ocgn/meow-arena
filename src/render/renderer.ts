@@ -7,6 +7,13 @@
 
 import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/arena';
 import { BOSS_AFFIX_DEFS } from '../game/affixes';
+import {
+  COMBO_EXPIRE_TIME,
+  COMBO_RANK_POP_DURATION,
+  DASH_CANCEL_WINDOW,
+  getComboRankDef,
+  getComboRankProgress,
+} from '../game/combo-style';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { ARENA_EVENT_DEFS, isGoldenCatnipActive } from '../game/events';
 import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel, type HistoryFilterMode } from '../game/modes';
@@ -434,7 +441,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.46',
+      versionLabel: 'v0.47',
     });
   }
 
@@ -446,7 +453,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.46',
+      versionLabel: 'v0.47',
       filterMode,
     });
   }
@@ -457,7 +464,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.46',
+      versionLabel: 'v0.47',
     });
   }
 
@@ -1273,6 +1280,20 @@ export class GameRenderer {
             // 静电蓬毛护盾环绕光点（直观显示当前护盾层数）
             if (!isCoopDowned && p.shieldCharges > 0) {
               this.drawShieldOrbit(p.x, p.y - 12 - jumpOffset, p.shieldCharges, state.time);
+            }
+
+            // 「冲刺取消拍」脚下像素节拍环（无需移开视线即可把握黄金追击拍点）
+            if (!isCoopDowned && p.dashCancelTimer > 0) {
+              const beatRatio = Math.max(0, Math.min(1, p.dashCancelTimer / DASH_CANCEL_WINDOW));
+              const beatRx = Math.round(11 + beatRatio * 6);
+              const beatRy = Math.round(beatRx * 0.5);
+              ctx.save();
+              ctx.strokeStyle = p.activeCat === 'haru' ? '#8CF2FF' : '#FFE875';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.ellipse(Math.round(p.x), Math.round(p.y + 2), beatRx, beatRy, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
             }
           },
         });
@@ -4108,6 +4129,14 @@ export class GameRenderer {
       this.drawBossAffixBadges(state, bx + bw + 4, by + 5);
     }
 
+    // 右侧浮动连击评级徽记（C→B→A→S→SS→喵星传说）与取消拍提示
+    this.drawComboStyleBadge(
+      state,
+      474,
+      activeBoss && state.activeAffixes.length > 0 ? 70 : 48,
+      true,
+    );
+
     // 中央瞬时横幅
     if (state.bannerTimer > 0 && state.bannerText) {
       const alpha = Math.min(1, state.bannerTimer * 2.5);
@@ -4145,6 +4174,157 @@ export class GameRenderer {
       ctx.fillRect(x - 1, startY - 1, 14, 14);
       ctx.drawImage(this.assets.affixesSheet, def.iconIndex * 16, 0, 16, 16, x, startY, 12, 12);
       x += 15;
+    }
+  }
+
+  /**
+   * 绘制右侧精细像素浮动连击评级徽记（C → B → A → S → SS → 喵星传说）
+   * 与「冲刺取消拍」实时黄金追击微条，严格使用整数坐标保证零糊边、零重叠。
+   */
+  private drawComboStyleBadge(
+    state: GameState,
+    rightX: number,
+    topY: number,
+    isCoop: boolean,
+  ): void {
+    const ctx = this.ctx;
+    const reduceFlash = this.accessibility.reduceFlash;
+    const style = state.comboStyle;
+    const def = getComboRankDef(style.rank);
+    const activeCancelActor =
+      isCoop && state.p2 && state.p2.dashCancelTimer > state.player.dashCancelTimer
+        ? state.p2
+        : state.player;
+    const cancelTimer = activeCancelActor.dashCancelTimer;
+
+    let nextY = topY;
+
+    if (def && state.combo >= 3) {
+      const w = 88;
+      const h = 30;
+      const popRatio =
+        style.rankPopTimer > 0 ? Math.min(1, style.rankPopTimer / COMBO_RANK_POP_DURATION) : 0;
+      const liftY = reduceFlash ? 0 : Math.round(popRatio * -2);
+      const x = Math.round(rightX - w);
+      const y = Math.round(topY + liftY);
+      const isHighTier = style.rank === 'S' || style.rank === 'SS' || style.rank === 'legend';
+      const isLegend = style.rank === 'legend';
+      const blink = reduceFlash ? false : Math.floor(state.time * (isLegend ? 12 : 8)) % 2 === 0;
+      const borderCol =
+        popRatio > 0.5 && !reduceFlash
+          ? '#FFFFFF'
+          : isHighTier && blink
+            ? def.altBorderColor
+            : def.borderColor;
+
+      ctx.save();
+      // 外层深色投影底框增强可读性
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.72)';
+      ctx.fillRect(x + 1, y + 1, w, h);
+      // 徽记主体
+      ctx.fillStyle = def.bgColor;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      // 顶部 1px 高光细线
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(x + 2, y + 2, w - 4, 1);
+
+      // 左侧评级色块（28×26）
+      const blockW = 28;
+      ctx.fillStyle = isLegend && blink ? '#3E1C4A' : 'rgba(0, 0, 0, 0.42)';
+      ctx.fillRect(x + 2, y + 2, blockW, h - 4);
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(x + 2 + blockW, y + 2, 1, h - 4);
+
+      // 大号评级符号（传说为两字 compact 8px，其余为醒目 10–11px）
+      const badgeSize = isLegend ? 8 : style.rank === 'SS' ? 10 : 11;
+      drawOutlinedText(
+        ctx,
+        def.shortBadge,
+        x + 2 + blockW / 2,
+        y + (isLegend ? 10 : 8),
+        popRatio > 0.45 && !reduceFlash ? '#FFFFFF' : def.textColor,
+        badgeSize,
+        'center',
+      );
+
+      // 喵星传说专属迷你像素皇冠与角落微星
+      if (isLegend) {
+        const cx = x + 13;
+        const cy = y - 4;
+        ctx.fillStyle = '#1B101E';
+        ctx.fillRect(cx - 1, cy - 1, 9, 6);
+        ctx.fillStyle = blink ? '#FFF5B8' : '#FFD85C';
+        ctx.fillRect(cx, cy + 1, 7, 3);
+        ctx.fillRect(cx, cy, 1, 1);
+        ctx.fillRect(cx + 3, cy - 1, 1, 2);
+        ctx.fillRect(cx + 6, cy, 1, 1);
+        ctx.fillStyle = '#FF6BA8';
+        ctx.fillRect(cx + 3, cy + 2, 1, 1);
+        if (!reduceFlash) {
+          ctx.fillStyle = blink ? '#7CEEFF' : '#FFF5B8';
+          ctx.fillRect(x - 3, y + 4, 2, 2);
+          ctx.fillRect(x + w + 1, y + 18, 2, 2);
+        }
+      }
+
+      // 右侧上行：连击数
+      const hitPulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE875' : '#FFFFFF';
+      drawOutlinedText(ctx, `${state.combo} HIT`, x + w - 4, y + 4, hitPulse, 8, 'right');
+      // 右侧中行：中文评级短称号
+      drawOutlinedText(ctx, def.title, x + w - 4, y + 14, def.textColor, 6, 'right');
+
+      // 底部双细条：上 1px 升阶进度（满阶亮粉金），下 2px 连击衰减倒计时
+      const barX = x + 3 + blockW + 2;
+      const barW = w - blockW - 9;
+      const prog = getComboRankProgress(state.combo).progress;
+      ctx.fillStyle = '#100C12';
+      ctx.fillRect(barX, y + 23, barW, 4);
+      ctx.fillStyle = isLegend ? '#FFF5B8' : 'rgba(255,255,255,0.45)';
+      ctx.fillRect(barX, y + 23, Math.round(barW * prog), 1);
+      const decayPct = Math.max(0, Math.min(1, state.comboTimer / COMBO_EXPIRE_TIME));
+      ctx.fillStyle = def.barColor;
+      ctx.fillRect(barX, y + 25, Math.round(barW * decayPct), 2);
+      ctx.restore();
+
+      nextY = topY + h + 3;
+    } else if (state.combo === 2 && !isCoop) {
+      const pulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
+      drawOutlinedText(ctx, `${state.combo} HIT!`, rightX - 6, topY + 1, pulse, 10, 'right');
+      nextY = topY + 15;
+    }
+
+    // 冲刺取消拍黄金追击提示条（紧跟连击徽记下方，提醒随时打出 +22% 节拍追击）
+    if (cancelTimer > 0) {
+      const cw = 64;
+      const ch = 12;
+      const cx = Math.round(rightX - cw);
+      const cy = Math.round(nextY);
+      const pct = Math.max(0, Math.min(1, cancelTimer / DASH_CANCEL_WINDOW));
+      const cCol = activeCancelActor.activeCat === 'haru' ? '#8CF2FF' : '#FFE875';
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 20, 28, 0.92)';
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.strokeStyle = cCol;
+      ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+      drawOutlinedText(
+        ctx,
+        activeCancelActor.dashCancelChain > 1
+          ? `取消拍×${activeCancelActor.dashCancelChain}`
+          : '取消拍!',
+        cx + cw / 2,
+        cy + 1,
+        cCol,
+        6,
+        'center',
+      );
+      ctx.fillStyle = '#0B0E14';
+      ctx.fillRect(cx + 2, cy + 9, cw - 4, 2);
+      ctx.fillStyle = cCol;
+      ctx.fillRect(cx + 2, cy + 9, Math.round((cw - 4) * pct), 2);
+      ctx.restore();
     }
   }
 
@@ -4494,10 +4674,13 @@ export class GameRenderer {
       drawOutlinedText(ctx, `BEST  ${Math.max(state.highScore.bestScore, state.score).toString().padStart(6, '0')}`, 466, 21, '#B8C1CC', 7, 'right');
     }
 
-    if (state.combo >= 2) {
-      const pulse = reduceFlash || Math.sin(state.time * 16) > 0 ? '#FFE066' : '#FAF5EC';
-      drawOutlinedText(ctx, `${state.combo} HIT!`, 466, 43, pulse, 10, 'right');
-    }
+    // 右侧浮动连击评级徽记（C→B→A→S→SS→喵星传说）与冲刺取消拍状态
+    this.drawComboStyleBadge(
+      state,
+      472,
+      activeBoss && state.activeAffixes.length > 0 ? 64 : 42,
+      false,
+    );
 
     // --- 招式训练道场：顶部墙面 5 项招式检核清单条（位于地板上方 y=46..59，零遮挡战斗区） ---
     if (isTraining) {

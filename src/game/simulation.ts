@@ -255,6 +255,25 @@ import {
   type UpgradeId,
 } from './types';
 import {
+  clearActiveComboRank,
+  COMBO_EXPIRE_TIME,
+  createInitialComboStyleState,
+  DASH_CANCEL_AIR_COOLDOWN_REFUND,
+  DASH_CANCEL_BONUS_COMBO,
+  DASH_CANCEL_COOLDOWN_REFUND,
+  DASH_CANCEL_DAMAGE_MULT,
+  DASH_CANCEL_DURATION_MULT,
+  DASH_CANCEL_FOLLOW_WINDOW,
+  DASH_CANCEL_LUNGE_MULT,
+  DASH_CANCEL_WINDOW,
+  formatComboRankBanner,
+  getComboRankDef,
+  getComboRankIndex,
+  getDashCancelLabel,
+  tickComboStyleTimers,
+  updateComboStyleRank,
+} from './combo-style';
+import {
   buildCustomBossQueue,
   createEmptyCustomRoomState,
   type CustomRoomBadgesData,
@@ -363,6 +382,9 @@ function createInitialPlayer(startCat: CatId): PlayerState {
     attackHitDone: false,
     comboWindowTimer: 0,
     attackBuffered: false,
+    dashCancelTimer: 0,
+    attackCancelBoost: false,
+    dashCancelChain: 0,
     dodgeTimer: 0,
     dodgeCooldown: 0,
     dodgeDirX: 1,
@@ -516,6 +538,7 @@ export function createGameState(
     combo: 0,
     comboTimer: 0,
     maxCombo: 0,
+    comboStyle: createInitialComboStyleState(),
     hitstopTimer: 0,
     bulletTimeTimer: 0,
     shakeTimer: 0,
@@ -1380,6 +1403,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.hitstopTimer = 0;
   state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
@@ -1543,6 +1567,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.hitstopTimer = 0;
   state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
@@ -1645,6 +1670,7 @@ export function resetTrainingDojo(state: GameState): void {
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.player.x = 240;
   state.player.y = 162;
   state.player.vx = 0;
@@ -2063,6 +2089,7 @@ export function startCustomRoom(
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.hitstopTimer = 0;
   state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
@@ -2223,6 +2250,7 @@ export function startMicroChallenge(
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.hitstopTimer = 0;
   state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
@@ -2269,6 +2297,10 @@ export function returnToTitle(state: GameState): void {
   state.bannerTimer = 0;
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.maxCombo = 0;
+  state.comboStyle = createInitialComboStyleState();
   state.hitstopTimer = 0;
   state.bulletTimeTimer = 0;
   state.shakeTimer = 0;
@@ -2538,12 +2570,50 @@ export function cycleCompanionCommand(state: GameState): import('./types').Compa
   return setCompanionCommand(state, next, true);
 }
 
-/** 递增连击并刷新计时器 */
+/** 递增连击并刷新计时器与连击评级（C→B→A→S→SS→喵星传说） */
 function bumpCombo(state: GameState, amount = 1): void {
   state.combo += amount;
-  state.comboTimer = 3.2;
+  state.comboTimer = COMBO_EXPIRE_TIME;
   if (state.combo > state.maxCombo) {
     state.maxCombo = state.combo;
+  }
+  const rankRes = updateComboStyleRank(state.comboStyle, state.combo);
+  if (rankRes.rankedUp) {
+    const def = getComboRankDef(rankRes.nextRank);
+    const idx = getComboRankIndex(rankRes.nextRank);
+    if (def) {
+      // 升阶时播放递增清脆音色，高阶（S/SS/喵星传说）补出像素星芒庆祝与短促跳字
+      emitAudio(state, 'combo_rank_up', Math.min(1.12, 0.72 + idx * 0.08));
+      if (idx >= getComboRankIndex('S')) {
+        const p = state.player;
+        const count = rankRes.nextRank === 'legend' ? 8 : 4;
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count;
+          state.particles.push({
+            kind: 'combo_beat_star',
+            x: p.x + Math.cos(ang) * 14,
+            y: p.y - 16 + Math.sin(ang) * 10,
+            vx: Math.cos(ang) * 42,
+            vy: Math.sin(ang) * 28 - 14,
+            size: rankRes.nextRank === 'legend' ? 9 : 7,
+            color: def.textColor,
+            colorAlt: def.borderColor,
+            angle: ang,
+            life: 0.36,
+            maxLife: 0.36,
+          });
+        }
+        addFloatingText(
+          state,
+          formatComboRankBanner(rankRes.nextRank),
+          p.x,
+          Math.max(54, p.y - 36),
+          def.textColor,
+          rankRes.nextRank === 'legend' ? 1.25 : 1.12,
+          0.95,
+        );
+      }
+    }
   }
   if (state.combo >= 25 && !state.meta.achievements.combo_25) {
     checkAndUnlockAchievements(state, true);
@@ -2563,7 +2633,7 @@ function addEnergy(state: GameState, catId: CatId, baseAmount: number): void {
   vital.energy = clamp(vital.energy + baseAmount * mult, 0, vital.maxEnergy);
 }
 
-/** 增长双猫合体协同值（受猫薄荷、「双猫默契羁绊」与实时默契层数加成） */
+/** 增长双猫合体协同值（受猫薄荷、「双猫默契羁绊」、实时默契层数与连击评级加成） */
 function addSynergy(state: GameState, baseAmount: number): void {
   if (state.duoUlt.active) return;
   const p = state.player;
@@ -2571,8 +2641,9 @@ function addSynergy(state: GameState, baseAmount: number): void {
   const syncMult = isTandemSynergyActive(state)
     ? computeCompanionSyncMods(state.companion.syncStacks).synergyGainMult
     : 1;
+  const styleMult = getComboRankDef(state.comboStyle.rank)?.synergyGainMult ?? 1;
   const anyCatnip = p.catnipTimer > 0 || (state.coop.active && (state.p2?.catnipTimer ?? 0) > 0);
-  const mult = (anyCatnip ? 1.25 : 1) * mods.synergyGainMult * syncMult;
+  const mult = (anyCatnip ? 1.25 : 1) * mods.synergyGainMult * syncMult * styleMult;
   p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
@@ -2982,10 +3053,11 @@ function handleEnemyDefeated(
     awardMetaCans(state, CAN_REWARDS.eliteKill + (mods.hasCanJackpot ? 1 : 0));
   }
   const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
+  const styleScoreMult = getComboRankDef(state.comboStyle.rank)?.scoreMult ?? 1;
   const affixMods = computeBossAffixMods(state.activeAffixes);
   const eventScoreMult = getArenaEventScoreMult(state.arenaEvent);
   const gained = Math.round(
-    enemy.scoreValue * comboBonus * (enemy.isBoss ? affixMods.scoreMult : 1) * eventScoreMult,
+    enemy.scoreValue * comboBonus * styleScoreMult * (enemy.isBoss ? affixMods.scoreMult : 1) * eventScoreMult,
   );
   state.score += gained;
   if (enemy.isBoss) {
@@ -3797,15 +3869,22 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   return enemy;
 }
 
-/** 发起指定角色三段连招的下一段 */
+/** 发起指定角色三段连招的下一段（支持消耗「冲刺取消拍」窗口触发强化节拍追击） */
 function beginComboAttack(state: GameState, actor: PlayerState = state.player): void {
   const p = actor;
   const cfg = CAT_CONFIGS[p.activeCat];
+  const isCancelBeat = p.dashCancelTimer > 0;
+  if (isCancelBeat) {
+    p.dashCancelTimer = 0;
+  }
   const nextStep: 1 | 2 | 3 =
     p.comboWindowTimer > 0 && p.comboStep > 0 && p.comboStep < 3
       ? ((p.comboStep + 1) as 1 | 2 | 3)
       : 1;
-  const haste = (p.catnipTimer > 0 ? 0.78 : 1.0) * computeUpgradeMods(state.upgrades).attackDurationMult;
+  const haste =
+    (p.catnipTimer > 0 ? 0.78 : 1.0) *
+    computeUpgradeMods(state.upgrades).attackDurationMult *
+    (isCancelBeat ? DASH_CANCEL_DURATION_MULT : 1.0);
 
   p.comboStep = nextStep;
   p.attackDuration = cfg.comboDuration[nextStep - 1] * haste;
@@ -3813,13 +3892,30 @@ function beginComboAttack(state: GameState, actor: PlayerState = state.player): 
   p.attackHitDone = false;
   p.comboWindowTimer = 0.56;
   p.attackBuffered = false;
+  p.attackCancelBoost = isCancelBeat;
   p.anim = 'attack';
   p.animTime = 0;
 
-  // 轻微突进惯性，近战打击感更干脆
-  const lunge = p.activeCat === 'haru' ? (nextStep === 3 ? 130 : 62) : nextStep === 3 ? 52 : 34;
+  // 轻微突进惯性，冲刺取消拍追击额外增强切入速度与闪星反馈
+  const baseLunge = p.activeCat === 'haru' ? (nextStep === 3 ? 130 : 62) : nextStep === 3 ? 52 : 34;
+  const lunge = baseLunge * (isCancelBeat ? DASH_CANCEL_LUNGE_MULT : 1);
   p.vx += Math.cos(p.aimAngle) * lunge;
   p.vy += Math.sin(p.aimAngle) * lunge;
+  if (isCancelBeat) {
+    state.particles.push({
+      kind: 'combo_beat_star',
+      x: p.x + Math.cos(p.aimAngle) * 10,
+      y: p.y - 10 + Math.sin(p.aimAngle) * 6,
+      vx: Math.cos(p.aimAngle) * 28,
+      vy: Math.sin(p.aimAngle) * 18,
+      size: 9,
+      color: p.activeCat === 'haru' ? '#8CF2FF' : '#FFE875',
+      colorAlt: '#FFFFFF',
+      angle: p.aimAngle,
+      life: 0.24,
+      maxLife: 0.24,
+    });
+  }
 }
 
 /** 触发当前段位的近战爪痕或法战毛球弹 */
@@ -3827,13 +3923,18 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
   const p = actor;
   const cfg = CAT_CONFIGS[p.activeCat];
   const stepIdx = Math.max(0, p.comboStep - 1) as 0 | 1 | 2;
-  const baseDmg = cfg.comboDamage[stepIdx] * (p.catnipTimer > 0 ? 1.25 : 1);
+  const cancelBoost = p.attackCancelBoost;
+  p.attackCancelBoost = false;
+  const baseDmg =
+    cfg.comboDamage[stepIdx] *
+    (p.catnipTimer > 0 ? 1.25 : 1) *
+    (cancelBoost ? DASH_CANCEL_DAMAGE_MULT : 1);
   const range = cfg.comboRange[stepIdx];
   const angle = p.aimAngle;
 
   if (p.activeCat === 'haru') {
     const isKick = p.comboStep === 3;
-    emitAudio(state, isKick ? 'kick_haru' : 'slash_haru', 1);
+    emitAudio(state, isKick ? 'kick_haru' : 'slash_haru', cancelBoost ? 1.08 : 1);
 
     // 爪痕/黑爪踢击特效
     if (isKick) {
@@ -3907,17 +4008,37 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
       spread,
       baseDmg,
       isKick,
-      isKick ? '重踢' : undefined,
+      isKick ? (cancelBoost ? '取消重踢' : '重踢') : cancelBoost ? '节拍爪' : undefined,
       isKick ? 'combo3' : undefined,
       p.activeCat,
     );
     if (hitDummy) {
       state.hitstopTimer = Math.max(state.hitstopTimer, isKick ? 0.06 : 0.028);
     }
+    if (cancelBoost && (hitAny || hitDummy)) {
+      state.comboStyle.dashCancelBoostHits += 1;
+      bumpCombo(state, DASH_CANCEL_BONUS_COMBO);
+      addEnergy(state, 'haru', 3);
+      addSynergy(state, 2.5);
+      state.particles.push({
+        kind: 'dash_cancel_ring',
+        x: p.x + Math.cos(angle) * 20,
+        y: p.y - 6 + Math.sin(angle) * 12,
+        vx: 0,
+        vy: 0,
+        size: 24,
+        color: '#8CF2FF',
+        colorAlt: '#FFFFFF',
+        angle,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      addFloatingText(state, '节拍连击!', p.x, Math.max(54, p.y - 30), '#8CF2FF', 1.05, 0.72);
+    }
   } else {
     // Chuyi：短距金爪挥击 + 金色星火 / 甩尾毛球弹
     const isStarball = p.comboStep === 3;
-    emitAudio(state, isStarball ? 'star_chuyi' : 'slash_chuyi', 1);
+    emitAudio(state, isStarball ? 'star_chuyi' : 'slash_chuyi', cancelBoost ? 1.08 : 1);
 
     state.particles.push({
       kind: 'slash',
@@ -3934,6 +4055,7 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
     });
 
     // 近身防贴脸挥爪
+    let hitMelee = false;
     for (const enemy of state.enemies) {
       if (isCircleInArc(p.x, p.y, angle, range, 1.0, enemy.x, enemy.y, enemy.radius)) {
         damageEnemy(
@@ -3948,9 +4070,10 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
           true,
           'chuyi',
         );
+        hitMelee = true;
       }
     }
-    hitTrainingDummiesInArc(
+    const hitDummyMelee = hitTrainingDummiesInArc(
       state,
       p.x,
       p.y,
@@ -3959,7 +4082,7 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
       1.0,
       baseDmg * 0.55,
       false,
-      isStarball ? '星爪' : undefined,
+      isStarball ? (cancelBoost ? '取消星爪' : '星爪') : cancelBoost ? '节拍爪' : undefined,
       isStarball ? 'combo3' : undefined,
       'chuyi',
     );
@@ -3972,6 +4095,29 @@ function executeAttackHit(state: GameState, actor: PlayerState = state.player): 
     } else {
       spawnProjectile(state, 'chuyi', 'starball', angle, 200, baseDmg, 145, 0.95, 3, 9, { x: p.x, y: p.y });
       addShake(state, 2.2, 0.1);
+    }
+
+    if (cancelBoost) {
+      state.comboStyle.dashCancelBoostHits += 1;
+      if (hitMelee || hitDummyMelee) {
+        bumpCombo(state, DASH_CANCEL_BONUS_COMBO);
+      }
+      addEnergy(state, 'chuyi', 3);
+      addSynergy(state, 2.5);
+      state.particles.push({
+        kind: 'dash_cancel_ring',
+        x: p.x + Math.cos(angle) * 14,
+        y: p.y - 6 + Math.sin(angle) * 10,
+        vx: 0,
+        vy: 0,
+        size: 22,
+        color: '#FFE875',
+        colorAlt: '#FFFFFF',
+        angle,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      addFloatingText(state, '节拍连击!', p.x, Math.max(54, p.y - 30), '#FFE875', 1.05, 0.72);
     }
   }
 }
@@ -5225,9 +5371,13 @@ function damagePlayer(
   resetChargeState(p);
   p.chargeAttackTimer = 0;
 
-  // 清零当前连击，保持紧张感
+  // 清零当前连击与实时评级（保留本局最高评级 peakRank 供回顾）
   state.combo = 0;
   state.comboTimer = 0;
+  clearActiveComboRank(state.comboStyle);
+  p.attackCancelBoost = false;
+  p.dashCancelTimer = 0;
+  p.dashCancelChain = 0;
 
   const ang = Math.atan2(p.y - fromY, p.x - fromX);
   const kb = 140 * (1 - cfg.knockbackResist);
@@ -5768,6 +5918,7 @@ function updatePlayer(
   p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
   p.swapCooldown = Math.max(0, p.swapCooldown - dt);
   p.comboWindowTimer = Math.max(0, p.comboWindowTimer - dt);
+  p.dashCancelTimer = Math.max(0, p.dashCancelTimer - dt);
   p.catnipTimer = Math.max(0, p.catnipTimer - dt);
   p.counterChargeTimer = Math.max(0, p.counterChargeTimer - dt);
 
@@ -5787,6 +5938,10 @@ function updatePlayer(
 
   if (p.comboWindowTimer <= 0 && p.attackTimer <= 0) {
     p.comboStep = 0;
+    p.attackCancelBoost = false;
+  }
+  if (p.dashCancelTimer <= 0 && p.comboWindowTimer <= 0 && p.attackTimer <= 0 && p.chargeAttackTimer <= 0) {
+    p.dashCancelChain = 0;
   }
 
   // 更新瞄准方向（鼠标优先，无鼠标时跟随移动向量）
@@ -5876,14 +6031,22 @@ function updatePlayer(
     return;
   }
 
-  // 闪避输入（Space / 右键）
+  // 闪避输入（Space / 右键）：命中后摇期间按下可触发「冲刺取消拍」保留段位并返还冷却
   if (input.dodgePressed && p.dodgeTimer <= 0 && p.dodgeCooldown <= 0) {
+    const isAttackCancel =
+      (p.attackTimer > 0 && p.attackHitDone) || (p.chargeAttackTimer > 0 && p.chargeAttackHitDone);
+    const isLeapCancel =
+      (p.chargeAttackTimer > 0 && p.chargeAttackHitDone) ||
+      (p.activeCat === 'haru' && p.comboStep === 3 && p.attackTimer > 0 && p.attackHitDone);
     const dx = moveLen > 0.05 ? mx : Math.cos(p.aimAngle);
     const dy = moveLen > 0.05 ? my : Math.sin(p.aimAngle);
+    const baseCd = cfg.dodgeCooldown * mods.dodgeCooldownMult;
     p.dodgeDirX = dx;
     p.dodgeDirY = dy;
     p.dodgeTimer = cfg.dodgeDuration;
-    p.dodgeCooldown = cfg.dodgeCooldown * mods.dodgeCooldownMult;
+    p.dodgeCooldown = isAttackCancel
+      ? baseCd * (1 - (isLeapCancel ? DASH_CANCEL_AIR_COOLDOWN_REFUND : DASH_CANCEL_COOLDOWN_REFUND))
+      : baseCd;
     p.dodgeHitIds = [];
     p.perfectDodgeUsed = false;
     if (!state.training.active) {
@@ -5891,11 +6054,67 @@ function updatePlayer(
     }
     p.invulnTimer = Math.max(p.invulnTimer, cfg.dodgeIFrames + mods.dodgeIFrameBonus);
     p.attackTimer = 0;
+    p.attackCancelBoost = false;
     resetChargeState(p);
     p.chargeAttackTimer = 0;
     p.anim = 'dodge';
     p.animTime = 0;
-    emitAudio(state, 'dodge', 0.9);
+    if (isAttackCancel) {
+      // 冲刺取消拍：延长段位接续窗口，开启强化节拍追击并奖励少量能量/协同
+      p.comboWindowTimer = Math.max(p.comboWindowTimer, DASH_CANCEL_FOLLOW_WINDOW);
+      p.dashCancelTimer = DASH_CANCEL_WINDOW;
+      p.dashCancelChain += 1;
+      state.comboStyle.dashCancelCount += 1;
+      addEnergy(state, p.activeCat, 4);
+      addSynergy(state, 3);
+      if (state.training.active) {
+        state.training.lastActionTag = isLeapCancel ? '凌空取消' : '取消拍';
+      }
+      emitAudio(state, 'dash_cancel', isLeapCancel ? 1.08 : 0.96);
+      const cancelCol = isLeapCancel ? '#FFF5B8' : p.activeCat === 'haru' ? '#8CF2FF' : '#FFE07A';
+      state.particles.push({
+        kind: 'dash_cancel_ring',
+        x: p.x,
+        y: p.y - 4,
+        vx: 0,
+        vy: 0,
+        size: isLeapCancel ? 32 : 26,
+        color: cancelCol,
+        colorAlt: p.activeCat === 'haru' ? '#DCE8F7' : '#FFAD6E',
+        angle: Math.atan2(dy, dx),
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      if (isLeapCancel) {
+        for (let i = 0; i < 2; i++) {
+          const sAng = Math.atan2(dy, dx) + (i === 0 ? 1.2 : -1.2);
+          state.particles.push({
+            kind: 'combo_beat_star',
+            x: p.x + Math.cos(sAng) * 8,
+            y: p.y - 10 + Math.sin(sAng) * 6,
+            vx: Math.cos(sAng) * 32,
+            vy: Math.sin(sAng) * 20 - 10,
+            size: 8,
+            color: cancelCol,
+            colorAlt: '#FFFFFF',
+            angle: sAng,
+            life: 0.28,
+            maxLife: 0.28,
+          });
+        }
+      }
+      addFloatingText(
+        state,
+        getDashCancelLabel(p.activeCat, isLeapCancel),
+        p.x,
+        Math.max(54, p.y - 28),
+        cancelCol,
+        isLeapCancel ? 1.08 : 1.0,
+        0.72,
+      );
+    } else {
+      emitAudio(state, 'dodge', 0.9);
+    }
     spawnBurst(state, 'dust', p.x, p.y + 2, 5, '#E4D8C6', '#AFA494', 18, 52);
   }
 
@@ -9167,13 +9386,19 @@ export function tickGame(
   state.themeTransitionTimer = Math.max(0, state.themeTransitionTimer - dt);
   state.bannerTimer = Math.max(0, state.bannerTimer - dt);
   state.chainZapCooldown = Math.max(0, state.chainZapCooldown - dt);
+  tickComboStyleTimers(state.comboStyle, dt);
   stepSkit(state.skit, dt, (speaker) =>
     emitAudio(state, speaker === 'haru' ? 'skit_blip_haru' : 'skit_blip_chuyi', 0.9),
   );
 
   if (state.comboTimer > 0) {
     state.comboTimer -= dt;
-    if (state.comboTimer <= 0) state.combo = 0;
+    if (state.comboTimer <= 0) {
+      state.combo = 0;
+      clearActiveComboRank(state.comboStyle);
+      state.player.dashCancelChain = 0;
+      if (state.p2) state.p2.dashCancelChain = 0;
+    }
   }
 
   // 命中顿帧（仍缓慢更新震动/粒子让打击更有分量）

@@ -814,6 +814,17 @@ export class RetroAudio {
         this.tone('triangle', 587, 1174, 0.18, 0.065 * g, 0.11);
         this.tone('square', 784, 1568, 0.22, 0.055 * g, 0.19);
         break;
+      case 'dash_cancel':
+        // 冲刺取消拍：干脆利落的节拍切音 + 银青上挑滑音
+        this.tone('square', 660, 1180, 0.055, 0.055 * g);
+        this.tone('triangle', 988, 1568, 0.08, 0.06 * g, 0.025);
+        break;
+      case 'combo_rank_up':
+        // 连击评级升阶：清脆晶莹的街机三连上行泛音
+        this.tone('triangle', 587, 880, 0.06, 0.05 * g);
+        this.tone('square', 880, 1174, 0.075, 0.045 * g, 0.045);
+        this.tone('sine', 1174, 1760, 0.12, 0.055 * g, 0.09);
+        break;
     }
   }
 }
