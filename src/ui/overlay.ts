@@ -208,6 +208,10 @@ import {
   UPGRADE_DEFS,
   UPGRADE_LIST,
 } from '../game/upgrades';
+import {
+  formatEndlessTrialSummary,
+  getEndlessTrialSignature,
+} from '../game/endless-trial';
 import { getTrainingSignature } from '../game/training';
 import {
   countUnlockedToybox,
@@ -237,6 +241,8 @@ export interface OverlayCallbacks {
   onSelectTheme: (themeId: ArenaThemeId) => void;
   onSelectMode: (mode: GameMode) => void;
   onToggleAffix: (affixId: BossAffixId) => BossAffixId[];
+  onToggleEndlessTourLoop: () => boolean;
+  onToggleEndlessDualBoss: () => boolean;
   onStart: (catId: CatId) => void;
   onStartTraining: (catId: CatId) => void;
   onStartCustomRoom: (config: CustomRoomConfig, catId: CatId) => void;
@@ -754,6 +760,18 @@ export class UiOverlay {
       if (affixBtn) {
         const affixId = affixBtn.dataset.toggleAffix as BossAffixId;
         this.callbacks.onToggleAffix(affixId);
+        this.lastKey = '';
+        return;
+      }
+
+      const trialBtn = target.closest<HTMLElement>('[data-toggle-trial]');
+      if (trialBtn) {
+        const kind = trialBtn.dataset.toggleTrial;
+        if (kind === 'tour') {
+          this.callbacks.onToggleEndlessTourLoop();
+        } else if (kind === 'dual') {
+          this.callbacks.onToggleEndlessDualBoss();
+        }
         this.lastKey = '';
         return;
       }
@@ -3936,6 +3954,7 @@ export class UiOverlay {
             state.selectedStartMode,
             getBossAffixSignature(state.selectedAffixes),
             getBossAffixSignature(state.activeAffixes),
+            getEndlessTrialSignature(state.endlessTrial),
             state.mode,
             state.victory ? 1 : 0,
             state.pendingUpgradePicks,
@@ -4230,6 +4249,41 @@ export class UiOverlay {
           ? `已启 ${affixMods.count}/3 · 分 +${Math.round((affixMods.scoreMult - 1) * 100)}% · Boss +${affixMods.bossCanBonus}罐`
           : '默认标准 · 可叠选增罐加分';
 
+      const et = state.endlessTrial;
+      const endlessTrialNote =
+        et.tourLoopEnabled && et.dualBossEnabled
+          ? '周目I起轮换词缀 · W10+双Boss(×1.35)'
+          : et.tourLoopEnabled
+            ? 'W1起周目I(疾潮/铁甲/沸腾/鎏金) · W31升II'
+            : et.dualBossEnabled
+              ? 'W10+每5波双王同屏(72%血·×1.35分)'
+              : '满构筑可选 · 零污染独立存档';
+      const endlessTrialBar =
+        state.selectedStartMode === 'endless'
+          ? `
+            <div class="endless-trial-bar" role="group" aria-label="无尽守护高难试炼开关">
+              <span class="theme-bar-label">试炼</span>
+              <div class="trial-pills">
+                <button
+                  type="button"
+                  class="trial-pill trial-tour ${et.tourLoopEnabled ? 'selected' : ''}"
+                  data-toggle-trial="tour"
+                  aria-pressed="${et.tourLoopEnabled ? 'true' : 'false'}"
+                  title="开启后 W1 起激活周目 I，每完成 1 轮 6 主题(30波)升阶至最高周目 V；每 5 波轮换疾潮/铁甲/沸腾/鎏金词缀，享额外积分/罐头/连击维持"
+                >巡礼周目</button>
+                <button
+                  type="button"
+                  class="trial-pill trial-dual ${et.dualBossEnabled ? 'selected' : ''}"
+                  data-toggle-trial="dual"
+                  aria-pressed="${et.dualBossEnabled ? 'true' : 'false'}"
+                  title="开启后自 W10 起每 5 波 Boss 战同屏登场两位对角主题 Boss（各自 72% 血 / 88% 伤），先破其一触发孤王怒吼并清弹，整波享 ×1.35 积分"
+                >双Boss试炼</button>
+              </div>
+              <span class="trial-bonus-note ${et.tourLoopEnabled || et.dualBossEnabled ? 'active' : ''}">${endlessTrialNote}</span>
+            </div>
+          `
+          : '';
+
       const microSummary = getMicroProgressSummary(state.micro.records, state.dailyConfig.dateKey);
       const microIconsUrl = getMicroIconsSheetUrl();
       const microPillText = microSummary.bountyClearedToday
@@ -4240,7 +4294,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.54</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.55</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -4272,6 +4326,7 @@ export class UiOverlay {
             <div class="affix-pills">${affixPills}</div>
             <span class="affix-bonus-note ${affixMods.count > 0 ? 'active' : ''}">${affixBonusText}</span>
           </div>
+          ${endlessTrialBar}
           ${dailyInfoStrip}
           <div class="theme-select-bar" role="group" aria-label="选择开局场景与档案入口">
             <span class="theme-bar-label">场景</span>
@@ -4356,6 +4411,10 @@ export class UiOverlay {
       this.root.dataset.phase = 'paused';
       const inDojo = state.training.active;
       const inCustom = state.customRoom.active;
+      const pauseTrialText =
+        !inDojo && !inCustom && state.mode === 'endless'
+          ? formatEndlessTrialSummary(state.endlessTrial)
+          : '';
       this.phaseSlot.innerHTML = `
         <div class="panel modal-panel">
           <h2 class="modal-title">${inDojo ? '道场已暂停' : inCustom ? '挑战房已暂停' : '已暂停'}</h2>
@@ -4364,7 +4423,9 @@ export class UiOverlay {
               ? '招式演练不影响最高分、图鉴与成就存档'
               : inCustom
                 ? `沙盒短码：${state.customRoom.shareCode} · 零存档污染`
-                : '休息一下，给两只小猫顺顺毛吧'
+                : pauseTrialText
+                  ? `无尽守护 · ${pauseTrialText}`
+                  : '休息一下，给两只小猫顺顺毛吧'
           }</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-action="resume">${inDojo ? '继续练习' : '继续战斗'} [${formatKeyCode(this.accessibilitySettings.keyBindings.pause)}]</button>
@@ -4554,14 +4615,26 @@ export class UiOverlay {
         ? `<div class="unlock-banner daily-seed-banner">每日种子 <strong>${report.dailySeedCode}</strong> · ${report.dailyBiasName ?? ''} · 连签 <strong>${endEffStreak}</strong> 天（最高 ${state.dailyRecord.bestStreak}）· 偏置 ${state.dailyRecord.clearedBiases.length}/${DAILY_BIAS_PRESETS.length}</div>`
         : '';
       const endAffixes = report.affixes ?? [];
+      const endTrialSummary =
+        !inCustom && !inMicro && state.mode === 'endless'
+          ? formatEndlessTrialSummary(state.endlessTrial)
+          : '';
       const affixSummaryHtml =
-        endAffixes.length > 0
-          ? `<div class="report-affix-row">词缀：${endAffixes
-              .map((aid) => {
-                const ad = BOSS_AFFIX_DEFS[aid];
-                return `<span class="summary-syn-pill" style="border-color:${ad.accentColor};color:${ad.accentColor}">${ad.name}</span>`;
-              })
-              .join('')}</div>`
+        endAffixes.length > 0 || endTrialSummary
+          ? `<div class="report-affix-row">${
+              endAffixes.length > 0
+                ? `词缀：${endAffixes
+                    .map((aid) => {
+                      const ad = BOSS_AFFIX_DEFS[aid];
+                      return `<span class="summary-syn-pill" style="border-color:${ad.accentColor};color:${ad.accentColor}">${ad.name}</span>`;
+                    })
+                    .join('')}`
+                : ''
+            }${
+              endTrialSummary
+                ? `<span class="summary-syn-pill" style="border-color:#d99eff;color:#f0d8ff">${endTrialSummary}</span>`
+                : ''
+            }</div>`
           : '';
       const exportStatusHtml = this.exportNotice
         ? `<div class="export-status-pill kind-${this.exportNoticeKind || 'ok'}">${this.exportNotice}</div>`

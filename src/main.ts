@@ -14,6 +14,11 @@ import {
   normalizeBossAffixes,
 } from './game/affixes';
 import {
+  ENDLESS_TRIAL_STORAGE_KEY,
+  type EndlessTrialConfig,
+  normalizeEndlessTrialConfig,
+} from './game/endless-trial';
+import {
   BOSS_CODEX_ORDER,
   createEmptyBossCodex,
   normalizeBossCodex,
@@ -127,6 +132,7 @@ import {
   setCoopEnabled,
   setCustomRoomBadges,
   setDailyChallenge,
+  setEndlessTrialConfig,
   setMicroRecords,
   setSelectedAffixes,
   setSkitCodex,
@@ -142,6 +148,8 @@ import {
   toggleCatAccessory,
   toggleCompanionAi,
   toggleCoopMode,
+  toggleEndlessDualBoss,
+  toggleEndlessTourLoop,
   togglePause,
   toggleToyboxDisplay,
   toggleSelectedAffix,
@@ -450,6 +458,29 @@ function saveSelectedAffixes(affixes: readonly BossAffixId[]): void {
   }
 }
 
+/** 读取无尽守护试炼开关偏好（巡礼周目词缀 / 高波次双 Boss 同屏试炼） */
+function loadEndlessTrialConfig(): EndlessTrialConfig {
+  try {
+    const raw = window.localStorage.getItem(ENDLESS_TRIAL_STORAGE_KEY);
+    if (!raw) return { tourLoopAffix: false, dualBossTrial: false };
+    return normalizeEndlessTrialConfig(JSON.parse(raw));
+  } catch {
+    return { tourLoopAffix: false, dualBossTrial: false };
+  }
+}
+
+/** 写入无尽守护试炼开关偏好（独立键存储，零污染其他存档） */
+function saveEndlessTrialConfig(config: EndlessTrialConfig): void {
+  try {
+    window.localStorage.setItem(
+      ENDLESS_TRIAL_STORAGE_KEY,
+      JSON.stringify(normalizeEndlessTrialConfig(config)),
+    );
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 读取双猫羁绊剧情图鉴收录记录（独立键 meow-arena-skit-codex-v1） */
 function loadSkitCodex(): SkitCodexData {
   try {
@@ -692,6 +723,8 @@ async function bootstrap(): Promise<void> {
   }
   // 恢复进阶 Boss 挑战词缀偏好（默认全部关闭）
   setSelectedAffixes(state, loadSelectedAffixes());
+  // 恢复无尽守护试炼开关偏好（巡礼周目词缀 / 高波次双 Boss，默认全部关闭）
+  setEndlessTrialConfig(state, loadEndlessTrialConfig());
   // 恢复自定义挑战房草稿、好友短码收藏夹与纯外观纪念角标（均使用独立键，零常规存档污染）
   let initialCustomRoom = loadCustomRoomDraft();
   const initialCustomBookmarks = loadCustomRoomBookmarks();
@@ -769,6 +802,24 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         const next = toggleSelectedAffix(state, affixId);
         saveSelectedAffixes(next);
+        return next;
+      },
+      onToggleEndlessTourLoop: () => {
+        audio.unlock();
+        const next = toggleEndlessTourLoop(state);
+        saveEndlessTrialConfig({
+          tourLoopAffix: next,
+          dualBossTrial: state.endlessTrial.dualBossEnabled,
+        });
+        return next;
+      },
+      onToggleEndlessDualBoss: () => {
+        audio.unlock();
+        const next = toggleEndlessDualBoss(state);
+        saveEndlessTrialConfig({
+          tourLoopAffix: state.endlessTrial.tourLoopEnabled,
+          dualBossTrial: next,
+        });
         return next;
       },
       onStart: (catId: CatId) => {

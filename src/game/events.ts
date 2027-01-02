@@ -233,10 +233,12 @@ export function rollDoubleEventPair(
   wave: number,
   lastEventId: ArenaEventId | null,
   rand: () => number,
+  extraChance = 0,
 ): [ArenaEventId, ArenaEventId] | null {
   if (!isDoubleEventMilestoneWave(wave)) return null;
   const isBossWave = wave % 5 === 0;
-  const chance = isBossWave ? 0.5 : wave >= 26 ? 0.6 : 0.45;
+  const baseChance = isBossWave ? 0.5 : wave >= 26 ? 0.6 : 0.45;
+  const chance = Math.min(0.9, baseChance + Math.max(0, extraChance));
   if (rand() >= chance) return null;
   if (isBossWave) {
     return ['can_airdrop', 'golden_catnip'];

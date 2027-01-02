@@ -295,6 +295,7 @@ export type PolaroidFrameId = 'classic' | 'tour_six' | 'double_egg' | 'tour_delu
 
 import type { ComboStyleState } from './combo-style';
 import type { CustomRoomState } from './custom-room';
+import type { EndlessTrialState } from './endless-trial';
 import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
 import type { MilestoneToastState } from './milestone-toast';
 import type { ToyboxItemId } from './toybox';
@@ -1351,6 +1352,8 @@ export interface GameState {
   arenaEvent: ArenaEventState;
   /** 无尽守护动态天气与「六主题全巡礼」运行时状态 */
   weather: WeatherState;
+  /** 无尽守护「巡礼周目词缀 / 高波次双 Boss 同屏试炼」开关与局内运行态 */
+  endlessTrial: EndlessTrialState;
   /** 可选实时 DPS 小浮窗统计态（纯显示，不污染存档与随机流） */
   liveDps: LiveDpsState;
   /** 双猫像素对话气泡小剧场运行态（开场 / Boss 击败 / 凯旋，默认开启可跳过） */

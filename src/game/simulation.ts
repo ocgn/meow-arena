@@ -75,6 +75,18 @@ import {
   rollDoubleEventPair,
 } from './events';
 import {
+  applyDualBossToQueue,
+  computeEndlessTrialMods,
+  createInitialEndlessTrialState,
+  DUAL_BOSS_TRIAL_MODS,
+  type EndlessTrialConfig,
+  formatTourLoopRoman,
+  getDualBossSpawnPos,
+  normalizeEndlessTrialConfig,
+  syncEndlessTrialForWave,
+  TOUR_LOOP_AFFIX_DEFS,
+} from './endless-trial';
+import {
   computeDrizzleFrostParams,
   createInitialWeatherState,
   getWeatherMods,
@@ -606,6 +618,7 @@ export function createGameState(
     p2: null,
     arenaEvent: createInitialArenaEventState(),
     weather: createInitialWeatherState(),
+    endlessTrial: createInitialEndlessTrialState(),
     liveDps: createEmptyLiveDpsState(),
     skit: createInitialSkitState(true),
     skitCodex: createEmptySkitCodex(),
@@ -948,6 +961,43 @@ export function toggleSelectedAffix(state: GameState, affixId: BossAffixId): Bos
   state.selectedAffixes = toggleBossAffix(state.selectedAffixes, affixId);
   emitAudio(state, 'select', 0.8);
   return [...state.selectedAffixes];
+}
+
+/** 重置无尽守护试炼的局内运行态（保留玩家在标题页勾选的偏好开关） */
+function resetEndlessTrialRun(trial: GameState['endlessTrial']): void {
+  trial.activeTourLoop = false;
+  trial.activeDualBoss = false;
+  trial.loopLevel = 0;
+  trial.peakLoopLevel = 0;
+  trial.currentAffix = null;
+  trial.dualBossWaveActive = false;
+  trial.dualBossWavesCleared = 0;
+  trial.survivorEnraged = false;
+}
+
+/** 批量恢复持久化的无尽守护试炼偏好（不影响正在进行中的对局快照） */
+export function setEndlessTrialConfig(
+  state: GameState,
+  raw: Partial<EndlessTrialConfig>,
+): EndlessTrialConfig {
+  const norm = normalizeEndlessTrialConfig(raw);
+  state.endlessTrial.tourLoopEnabled = norm.tourLoopAffix;
+  state.endlessTrial.dualBossEnabled = norm.dualBossTrial;
+  return norm;
+}
+
+/** 切换无尽守护「巡礼周目词缀」偏好开关 */
+export function toggleEndlessTourLoop(state: GameState): boolean {
+  state.endlessTrial.tourLoopEnabled = !state.endlessTrial.tourLoopEnabled;
+  emitAudio(state, 'select', 0.82);
+  return state.endlessTrial.tourLoopEnabled;
+}
+
+/** 切换无尽守护「高波次双 Boss 同屏试炼」偏好开关 */
+export function toggleEndlessDualBoss(state: GameState): boolean {
+  state.endlessTrial.dualBossEnabled = !state.endlessTrial.dualBossEnabled;
+  emitAudio(state, 'select', 0.82);
+  return state.endlessTrial.dualBossEnabled;
 }
 
 /** 导出给测试或外部检查空档案的便捷重导出 */
@@ -1471,8 +1521,17 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.arenaEvent = createInitialArenaEventState();
   resetArenaEventForWave(state.arenaEvent, 1, mode);
   state.weather = createInitialWeatherState();
+  resetEndlessTrialRun(state.endlessTrial);
   if (mode === 'endless') {
     resetWeatherForEndless(state.weather, state.arenaTheme);
+    // 开局锁定本局无尽守护试炼开关快照（局内更改不影响当前局）
+    state.endlessTrial.activeTourLoop = state.endlessTrial.tourLoopEnabled;
+    state.endlessTrial.activeDualBoss = state.endlessTrial.dualBossEnabled;
+    syncEndlessTrialForWave(state.endlessTrial, 1);
+    if (state.endlessTrial.activeTourLoop && state.endlessTrial.currentAffix) {
+      const lDef = TOUR_LOOP_AFFIX_DEFS[state.endlessTrial.currentAffix];
+      state.bannerText = `WAVE 1 · 周目${formatTourLoopRoman(state.endlessTrial.loopLevel)} ${lDef.shortName}`;
+    }
   }
   // 开局播出一组轻量不阻塞战斗的双猫对话气泡小剧场（即使关闭弹窗也静默收录图鉴）
   skipSkitState(state.skit);
@@ -1669,6 +1728,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.liveDps = createEmptyLiveDpsState();
   state.arenaEvent = createInitialArenaEventState();
   state.weather = createInitialWeatherState();
+  resetEndlessTrialRun(state.endlessTrial);
   state.trainingDummies = createTrainingDummies(() => state.nextEntityId++);
   state.bannerText = isCoop ? '双人招式道场 · 自由合练' : '招式道场 · 自由演练';
   state.bannerTimer = 1.25;
@@ -2108,6 +2168,7 @@ export function startCustomRoom(
   state.waveTimer = 0.85;
   state.arenaEvent = createInitialArenaEventState();
   state.weather = createInitialWeatherState();
+  resetEndlessTrialRun(state.endlessTrial);
   resetArenaEventForWave(state.arenaEvent, 1, state.mode);
 
   if (config.bosses.length > 0) {
@@ -2281,6 +2342,7 @@ export function startMicroChallenge(
   state.waveTimer = 0.65;
   state.arenaEvent = createInitialArenaEventState();
   state.weather = createInitialWeatherState();
+  resetEndlessTrialRun(state.endlessTrial);
   resetArenaEventForWave(state.arenaEvent, 1, state.mode);
 
   if (kind === 'boss_echo' && echoBoss) {
@@ -2351,6 +2413,7 @@ export function returnToTitle(state: GameState): void {
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
   state.weather = createInitialWeatherState();
+  resetEndlessTrialRun(state.endlessTrial);
   state.combo = 0;
   state.comboTimer = 0;
   state.maxCombo = 0;
@@ -2627,7 +2690,7 @@ export function cycleCompanionCommand(state: GameState): import('./types').Compa
 /** 递增连击并刷新计时器与连击评级（C→B→A→S→SS→喵星传说） */
 function bumpCombo(state: GameState, amount = 1): void {
   state.combo += amount;
-  state.comboTimer = COMBO_EXPIRE_TIME;
+  state.comboTimer = COMBO_EXPIRE_TIME + computeEndlessTrialMods(state.endlessTrial).comboExpireBonusSec;
   if (state.combo > state.maxCombo) {
     state.maxCombo = state.combo;
   }
@@ -2765,7 +2828,8 @@ function addSynergy(state: GameState, baseAmount: number): void {
     mods.synergyGainMult *
     syncMult *
     styleMult *
-    getWeatherMods(state.weather).synergyGainMult;
+    getWeatherMods(state.weather).synergyGainMult *
+    computeEndlessTrialMods(state.endlessTrial).synergyGainMult;
   p.synergy = clamp(p.synergy + baseAmount * mult, 0, p.maxSynergy);
 }
 
@@ -3389,9 +3453,15 @@ function handleEnemyDefeated(
     state.meta.stats.totalKills += 1;
     recordEnemyDefeat(state.meta, enemy.kind, state.wave);
   }
+  const trialMods = computeEndlessTrialMods(state.endlessTrial);
+  const dualBossMult =
+    enemy.isBoss && state.endlessTrial.dualBossWaveActive ? DUAL_BOSS_TRIAL_MODS.scoreMult : 1;
   if (enemy.isElite && !enemy.isBoss && !inSandbox) {
     state.meta.stats.totalEliteKills += 1;
-    awardMetaCans(state, CAN_REWARDS.eliteKill + (mods.hasCanJackpot ? 1 : 0));
+    awardMetaCans(
+      state,
+      CAN_REWARDS.eliteKill + (mods.hasCanJackpot ? 1 : 0) + trialMods.extraCanBonus,
+    );
   }
   const comboBonus = Math.min(2.0, 1 + state.combo * 0.04);
   const styleScoreMult = getComboRankDef(state.comboStyle.rank)?.scoreMult ?? 1;
@@ -3404,13 +3474,18 @@ function handleEnemyDefeated(
       styleScoreMult *
       (enemy.isBoss ? affixMods.scoreMult : 1) *
       eventScoreMult *
-      weatherScoreMult,
+      weatherScoreMult *
+      trialMods.scoreMult *
+      dualBossMult,
   );
   state.score += gained;
   if (enemy.isBoss) {
     if (!inSandbox) {
       state.meta.stats.totalBossKills += 1;
-      awardMetaCans(state, CAN_REWARDS.bossKill + affixMods.bossCanBonus);
+      awardMetaCans(
+        state,
+        CAN_REWARDS.bossKill + affixMods.bossCanBonus + trialMods.extraCanBonus,
+      );
     }
     const isGolem = enemy.kind === 'boss_vacuum_golem';
     const isHound = enemy.kind === 'boss_mecha_hound';
@@ -3430,6 +3505,30 @@ function handleEnemyDefeated(
     addSynergy(state, 35);
     // 击破 Boss 清空场上残余敌方弹幕，营造震撼凯旋瞬间
     state.enemyOrbs = [];
+    // 双 Boss 同屏试炼：击破其中一只后触发另一只「孤王怒吼!」轻微提速并送出清弹反打窗
+    if (state.endlessTrial.dualBossWaveActive && !state.endlessTrial.survivorEnraged) {
+      const survivorBoss = state.enemies.find(
+        (other) => other.id !== enemy.id && other.isBoss && other.hp > 0,
+      );
+      if (survivorBoss) {
+        state.endlessTrial.survivorEnraged = true;
+        survivorBoss.speed = Math.round(survivorBoss.speed * DUAL_BOSS_TRIAL_MODS.survivorEnrageSpeedMult);
+        addFloatingText(state, '孤王怒吼!', survivorBoss.x, survivorBoss.y - 36, '#FF9E66', 1.12, 1.15);
+        state.particles.push({
+          kind: 'boss_ring',
+          x: survivorBoss.x,
+          y: survivorBoss.y,
+          vx: 0,
+          vy: 0,
+          size: 72,
+          color: '#FF9E66',
+          colorAlt: '#FFE58F',
+          angle: 0,
+          life: 0.45,
+          maxLife: 0.45,
+        });
+      }
+    }
     addFloatingText(
       state,
       'BOSS 击破!',
@@ -3533,7 +3632,7 @@ function handleEnemyDefeated(
     }
   } else {
     const baseDrop = enemy.kind === 'robovac' ? 0.75 : enemy.kind === 'yarn' ? 0.36 : 0.24;
-    const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus);
+    const dropChance = Math.min(0.98, baseDrop + mods.dropChanceBonus + trialMods.dropChanceBonus);
     if (nextRand(state) < dropChance) {
       const r = nextRand(state);
       if (enemy.kind === 'robovac' && r < 0.4) {
@@ -4085,9 +4184,22 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   let y = customPos?.y ?? 150;
   if (!customPos) {
     if (tpl.isBoss) {
-      // Boss 优先从场地中央偏远端气派入场
-      x = 240;
-      y = state.player.y < 158 ? ARENA_BOUNDS.bottom - 38 : ARENA_BOUNDS.top + 42;
+      if (state.endlessTrial.dualBossWaveActive) {
+        // 双 Boss 同屏试炼：按已存活 Boss 数对称错位入场，绝不重叠穿模
+        const existingBossCount = state.enemies.filter((e) => e.isBoss && e.hp > 0).length;
+        const pos = getDualBossSpawnPos(
+          existingBossCount,
+          state.player.y,
+          ARENA_BOUNDS.top,
+          ARENA_BOUNDS.bottom,
+        );
+        x = pos.x;
+        y = pos.y;
+      } else {
+        // Boss 优先从场地中央偏远端气派入场
+        x = 240;
+        y = state.player.y < 158 ? ARENA_BOUNDS.bottom - 38 : ARENA_BOUNDS.top + 42;
+      }
     } else {
       // 避开玩家附近，从左/右/下三侧边缘入场
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -4113,11 +4225,23 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   const isEspresso = kind === 'boss_espresso_titan';
   const isOnsen = kind === 'boss_onsen_tanuki';
   const affixMods = computeBossAffixMods(state.activeAffixes);
-  const maxHp =
+  const trialMods = computeEndlessTrialMods(state.endlessTrial);
+  const dualHpMult =
+    tpl.isBoss && state.endlessTrial.dualBossWaveActive ? DUAL_BOSS_TRIAL_MODS.hpRatio : 1;
+  const dualDmgMult =
+    tpl.isBoss && state.endlessTrial.dualBossWaveActive ? DUAL_BOSS_TRIAL_MODS.damageRatio : 1;
+  const baseHp =
     state.coop.active && !state.training.active
       ? Math.round(waveStats.maxHp * COOP_ENEMY_HP_MULT)
       : waveStats.maxHp;
-  const enemySpeed = tpl.isBoss ? waveStats.speed * affixMods.bossSpeedMult : waveStats.speed;
+  const maxHp = Math.max(1, Math.round(baseHp * trialMods.enemyHpMult * dualHpMult));
+  const enemySpeed =
+    (tpl.isBoss ? waveStats.speed * affixMods.bossSpeedMult : waveStats.speed) *
+    trialMods.enemySpeedMult;
+  const enemyDamage = Math.max(
+    1,
+    Math.round(waveStats.damage * trialMods.enemyDamageMult * dualDmgMult),
+  );
   const enemy: Enemy = {
     id: state.nextEntityId++,
     kind,
@@ -4129,7 +4253,7 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
     hp: maxHp,
     maxHp,
     speed: enemySpeed,
-    damage: waveStats.damage,
+    damage: enemyDamage,
     scoreValue: waveStats.scoreValue,
     facing: x > state.player.x ? -1 : 1,
     behavior: 'chase',
@@ -9063,11 +9187,12 @@ function updateProjectiles(state: GameState, dt: number): void {
 /** 更新敌方静电电球投射物（闪避无敌帧可安全穿过） */
 function updateEnemyOrbs(state: GameState, dt: number): void {
   const p = state.player;
+  const orbMoveDt = dt * computeEndlessTrialMods(state.endlessTrial).orbSpeedMult;
   const survivors = [];
   for (const orb of state.enemyOrbs) {
     orb.life -= dt;
-    orb.x += orb.vx * dt;
-    orb.y += orb.vy * dt;
+    orb.x += orb.vx * orbMoveDt;
+    orb.y += orb.vy * orbMoveDt;
 
     if (
       orb.life <= 0 ||
@@ -9637,15 +9762,60 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
     }
   }
 
+  // 无尽守护「巡礼周目词缀」阶梯晋升与换景词缀轮换
+  state.endlessTrial.dualBossWaveActive = false;
+  state.endlessTrial.survivorEnraged = false;
+  let loopBannerHint = '';
+  if (state.mode === 'endless' && !isSandboxRun(state) && state.endlessTrial.activeTourLoop) {
+    const loopRes = syncEndlessTrialForWave(state.endlessTrial, state.wave);
+    const curAffixId = state.endlessTrial.currentAffix;
+    if (curAffixId) {
+      const lDef = TOUR_LOOP_AFFIX_DEFS[curAffixId];
+      const roman = formatTourLoopRoman(state.endlessTrial.loopLevel);
+      if (loopRes.loopLevelUp) {
+        loopBannerHint = `巡礼周目 ${roman} · ${lDef.shortName}`;
+        addFloatingText(
+          state,
+          `巡礼周目 ${roman}! (${lDef.name})`,
+          state.player.x,
+          Math.max(56, state.player.y - 54),
+          lDef.accentColor,
+          1.12,
+          1.55,
+        );
+      } else if (loopRes.affixChanged && !tourCompletedNow) {
+        loopBannerHint = `周目${roman}·${lDef.shortName}`;
+        addFloatingText(
+          state,
+          `周目词缀 · ${lDef.name}`,
+          state.player.x,
+          Math.max(56, state.player.y - 50),
+          lDef.accentColor,
+          0.95,
+          1.35,
+        );
+      }
+    }
+  }
+
   const baseNextQueue =
     state.mode === 'boss_rush'
       ? buildBossRushQueue(state.wave)
       : state.mode === 'daily'
         ? buildDailyWaveQueue(state.wave, state.dailyConfig)
         : buildWaveQueue(state.wave);
+  // 无尽守护高波次「双 Boss 同屏试炼」（W10 起每 5 波插入对角主题搭档 Boss）
+  const dualResult = applyDualBossToQueue(
+    baseNextQueue,
+    state.wave,
+    state.mode === 'endless' && !isSandboxRun(state) && state.endlessTrial.activeDualBoss,
+  );
+  if (dualResult.activated) {
+    state.endlessTrial.dualBossWaveActive = true;
+  }
   const nextAffixMods = computeBossAffixMods(state.activeAffixes);
   state.pendingSpawns = applyDoubleEliteToQueue(
-    baseNextQueue,
+    dualResult.queue,
     state.wave,
     state.mode,
     nextAffixMods.hasDoubleElite,
@@ -9662,7 +9832,9 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
     : tourCompletedNow
       ? `六主题全巡礼达成! +${TOUR_COMPLETE_REWARDS.score}分 +${TOUR_COMPLETE_REWARDS.cans}罐`
-      : state.mode === 'boss_rush'
+      : dualResult.activated
+        ? `双 Boss 试炼 · W${state.wave}!`
+        : state.mode === 'boss_rush'
       ? `BOSS 连战 ${state.wave}/${BOSS_RUSH_ORDER.length} · ${rushLabel}`
       : state.mode === 'daily'
         ? state.wave % 5 === 0
@@ -9679,8 +9851,8 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
           : state.wave % 5 === 0
             ? `BOSS WAVE ${state.wave}!`
             : themeChanged
-              ? `${themeName} · WAVE ${state.wave}`
-              : `WAVE ${state.wave}`;
+              ? `${themeName} · WAVE ${state.wave}${loopBannerHint ? ` · ${loopBannerHint}` : ''}`
+              : `WAVE ${state.wave}${loopBannerHint ? ` · ${loopBannerHint}` : ''}`;
   state.bannerTimer = activatedSynergy ? 2.1 : tourCompletedNow ? 2.8 : themeChanged ? 1.8 : 1.25;
   emitAudio(state, 'wave_start', 1);
   checkAndUnlockAchievements(state, false);
@@ -9786,10 +9958,14 @@ function updateWaves(state: GameState, dt: number): void {
     if (state.pendingSpawns.length > 0) {
       state.spawnTimer -= dt;
       const pacing = computeWavePacing(state.wave);
-      if (state.spawnTimer <= 0 && state.enemies.length < pacing.maxActive) {
+      const trialMods = computeEndlessTrialMods(state.endlessTrial);
+      const maxActive =
+        pacing.maxActive +
+        (state.endlessTrial.dualBossWaveActive ? DUAL_BOSS_TRIAL_MODS.maxActiveBonus : 0);
+      if (state.spawnTimer <= 0 && state.enemies.length < maxActive) {
         const nextKind = state.pendingSpawns.shift()!;
         spawnEnemy(state, nextKind);
-        state.spawnTimer = pacing.spawnInterval;
+        state.spawnTimer = pacing.spawnInterval * trialMods.spawnIntervalMult;
       }
     } else if (state.enemies.length === 0) {
       const isCustom = state.customRoom.active;
@@ -9818,13 +9994,30 @@ function updateWaves(state: GameState, dt: number): void {
               ? 0.9
               : 1.35;
       const waveClearMods = computeBossAffixMods(state.activeAffixes);
+      const trialClearMods = computeEndlessTrialMods(state.endlessTrial);
+      const dualClearMult = state.endlessTrial.dualBossWaveActive ? DUAL_BOSS_TRIAL_MODS.scoreMult : 1;
+      if (state.endlessTrial.dualBossWaveActive) {
+        state.endlessTrial.dualBossWavesCleared += 1;
+        state.endlessTrial.dualBossWaveActive = false;
+        state.endlessTrial.survivorEnraged = false;
+      }
       state.score += Math.round(
         state.wave *
           150 *
           waveClearMods.scoreMult *
           getArenaEventScoreMult(state.arenaEvent) *
-          getWeatherMods(state.weather).scoreMult,
+          getWeatherMods(state.weather).scoreMult *
+          trialClearMods.scoreMult *
+          dualClearMult,
       );
+      if (trialClearMods.waveClearEnergyBonus > 0) {
+        for (const id of ['haru', 'chuyi'] as const) {
+          const v = state.player.roster[id];
+          if (!v.fainted) {
+            v.energy = Math.min(v.maxEnergy, v.energy + trialClearMods.waveClearEnergyBonus);
+          }
+        }
+      }
       awardMetaCans(state, CAN_REWARDS.waveClear);
       const vital = state.player.roster[state.player.activeCat];
       if (isBossGauntletStage && !isFinalWave) {
@@ -10256,7 +10449,13 @@ function updateArenaEvent(state: GameState, dt: number): void {
         ev.rolledThisWave = true;
         // 无尽守护巡礼节点优先掷骰「双倍事件彩蛋」
         if (state.mode === 'endless' && isDoubleEventMilestoneWave(state.wave)) {
-          const pair = rollDoubleEventPair(state.wave, ev.lastEventId, () => nextRand(state));
+          const extraDoubleChance = computeEndlessTrialMods(state.endlessTrial).doubleEventChanceBonus;
+          const pair = rollDoubleEventPair(
+            state.wave,
+            ev.lastEventId,
+            () => nextRand(state),
+            extraDoubleChance,
+          );
           if (pair) {
             triggerDoubleArenaEvent(state, pair[0], pair[1]);
             return;

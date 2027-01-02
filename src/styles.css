@@ -4010,6 +4010,70 @@ body[data-touch-active='true'] .dojo-bar {
   font-weight: 800;
 }
 
+/* ==================== v0.55 无尽守护「巡礼周目词缀 / 高波次双 Boss 试炼」 ==================== */
+
+.endless-trial-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+  padding: 2px 10px;
+  background: rgba(26, 15, 32, 0.84);
+  border: 2px solid #5d406b;
+}
+
+.trial-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.trial-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #d4c4dc;
+  background: #281b30;
+  border: 1px solid #674b75;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.trial-pill:hover {
+  border-color: #d99eff;
+  color: #fff5ff;
+}
+
+.trial-pill.selected.trial-tour {
+  background: #2a2052;
+  border-color: #8ce7ff;
+  color: #e8faff;
+}
+
+.trial-pill.selected.trial-dual {
+  background: #4d1b24;
+  border-color: #ff8b66;
+  color: #fff0e6;
+}
+
+.trial-bonus-note {
+  font-size: 10px;
+  color: #bca8c7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trial-bonus-note.active {
+  color: #f0d0ff;
+  font-weight: 800;
+}
+
 .history-toolbar {
   display: flex;
   align-items: center;

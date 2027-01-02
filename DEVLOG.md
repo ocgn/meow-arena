@@ -2,6 +2,24 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-03 02:55（北京时间）· v0.55.0 无尽守护「巡礼周目词缀 / 高波次双 Boss 同屏试炼」开关与并排双 Boss 血条
+
+- **本次目标**：推进阶段十五第三项——上线仅在常规无尽守护生效、默认关闭且独立持久化的 **「巡礼周目词缀 / 高波次双 Boss 同屏试炼」开关**，配套 **W10+ 对角主题双 Boss 对称入场与「孤王怒吼!」清弹反打窗**、**顶栏并排紧凑双 Boss 血条** 以及暂停/结算试炼标签摘要，全端版本号对齐 **`v0.55`** / **`v0.55.0`**。
+- **纯逻辑单源模块（[`src/game/endless-trial.ts`](src/game/endless-trial.ts)）**：
+  - 零 DOM / Canvas 依赖，定义独立持久化键 `ENDLESS_TRIAL_STORAGE_KEY = 'meow-arena-endless-trial-v1'`（`tourLoopAffix` / `dualBossTrial` 双开关默认关闭，严禁影响既有 `computeEnemyWaveStats` 基线曲线与回归测试）；
+  - **巡礼周目词缀（`tourLoopAffix`）**：开启后 W1 起激活周目 `I`，每完成 1 轮 6 主题（30 波）晋升至最高 `V` 周目；每 5 波换景轮换四大特色词缀——**疾潮**（移速上升/刷怪微快，积分 `+15%` · 协同 `+12%`）、**铁甲**（血量提升，精英/Boss `+4` 罐 · 清波 `+12` 能）、**沸腾**（敌伤略升，连击维持 `+0.6s` · 积分 `+20%` · 协同 `+15%`）、**鎏金**（敌弹速 `+8%`，掉落率 `+10%` · 双倍事件概率 `+18%` · 积分 `+15%`）；
+  - **高波次双 Boss 同屏试炼（`dualBossTrial`）**：自 `W10` 起每 5 波 Boss 战自动插入 **对角主题异种搭档 Boss**（`MK-V↔O-IV` / `G-IX↔E-X` / `K-9↔T-VI`），各自 **`72%` 血量 / `88%` 伤害**，同屏上限 `+2`，整波享 **`×1.35` 积分**。
+- **模拟层接入与隔离保护（[`src/game/simulation.ts`](src/game/simulation.ts)、[`src/game/types.ts`](src/game/types.ts)、[`src/game/events.ts`](src/game/events.ts)）**：
+  - `GameState` 新增 `endlessTrial`，`startNewGame` 仅在 `endless` 模式锁定当局限快照（局内切换偏好不污染当前对局）；`sprint10`/`boss_rush`/`daily`/招式道场/自定义房/微挑战严格保持静默隔离；
+  - `spawnEnemy` 支持双 Boss 对称错位入场（`x = 152` / `328`），先击破其中一只后触发剩余孤王 **`孤王怒吼!`**（移速 `×1.08`、红金冲击环与清弹反打窗），清波自动累计 `dualBossWavesCleared` 并按周目词缀回复能量；
+  - `rollDoubleEventPair` 支持可选 `extraChance` 参数接入 `gilded_echo` 双倍事件概率加成（封顶 `0.90`）。
+- **渲染、标题 UI 与持久化（[`src/render/renderer.ts`](src/render/renderer.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/styles.css`](src/styles.css)、[`src/main.ts`](src/main.ts)）**：
+  - 单/双人 HUD 升级 **并排双紧凑 Boss 血条**（`≥2` 只存活 Boss 时切换 `x=92 / x=242`、各宽 `146px`、含 `16×16` 专属徽章、短代号、血量与 `50%` 刻度；单 Boss 100% 保留原有 `256px` 大血条），并新增 **`drawEndlessTrialStrip`**（无 Boss 时居于中右空地避开 12 张强化栏与连击徽记，有 Boss 时紧贴血条下沿零遮挡）；
+  - 标题页仅在选中 `endless` 模式时展现单行紧凑 **`.endless-trial-bar`**（`巡礼周目` / `双Boss试炼` 开关 + 实时收益短注），暂停弹窗与结算战报自动显示对应试炼摘要。
+- **测试覆盖与校验**：新增 [`tests/endless-trial.test.ts`](tests/endless-trial.test.ts)（5 项测试，覆盖中性守卫/周目晋升/词缀轮换/坏数据防御、W10+ 异种双 Boss 与对称错位、开局快照锁定与 W6 词缀切换、72% 血/88% 伤与「孤王怒吼!」清弹及非无尽/道场/自定义房隔离）；全套 **43 文件 / 238 项用例**、`npm run typecheck` 与 `npm run build`（`meow-arena-precache-v0.55.0-c10b1d99f9`，预缓存 **50** 项约 **966 KB**）全部通过。
+- **隐私与资产检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件（`PHOTO_COUNT=0`），`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十五第四项（收官项）——新增双猫胜利结算「本局精彩瞬间」复古像素胶片高光摘要卡片与历史最佳无尽巡礼纪录面板，并规划阶段十六路线图。
+
 ## 2027-01-03 02:05（北京时间）· v0.54.0 双猫局内「天气共鸣」彩蛋小互动（细雨霜晶 / 金辉折射 / 踏雪留印 / 暖风顺毛）
 
 - **本次目标**：推进阶段十五第二项——上线仅在常规无尽守护生效的 **双猫局内「天气共鸣（Weather Resonance）」彩蛋小互动**（4 种非晴朗天气对应专属双猫互动、高锐度整数像素特效、HUD 共鸣星点脉冲与水晶泛音音效），并顺手修复 `index.html` 启动加载层遗留的旧版本徽标（`v0.50` → **`v0.54`**），全端版本号对齐 **`v0.54`** / **`v0.54.0`**。

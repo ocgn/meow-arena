@@ -76,6 +76,11 @@ import {
 } from '../game/settings';
 import { getActiveSynergies, getActiveUpgrades } from '../game/upgrades';
 import { getDuoUltVariantDef, resolveDuoUltVariant } from '../game/duo-ult';
+import {
+  formatEndlessTrialLabel,
+  TOUR_LOOP_AFFIX_DEFS,
+} from '../game/endless-trial';
+import { BOSS_CODEX_DEFS } from '../game/codex';
 import type { MoveFrameSpec } from '../game/move-encyclopedia';
 import { buildArenaBackground } from './arena-cache';
 import { getSpriteAccessoryPlacements } from './accessory-anchors';
@@ -501,7 +506,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.54',
+      versionLabel: 'v0.55',
     });
   }
 
@@ -513,7 +518,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.54',
+      versionLabel: 'v0.55',
       filterMode,
     });
   }
@@ -524,7 +529,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.54',
+      versionLabel: 'v0.55',
     });
   }
 
@@ -4383,7 +4388,8 @@ export class GameRenderer {
     const chuyiVital = p1.roster.chuyi;
     const reduceFlash = this.accessibility.reduceFlash;
     const isTraining = state.training.active;
-    const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
+    const activeBosses = state.enemies.filter((e) => e.isBoss && e.hp > 0);
+    const activeBoss = activeBosses[0] ?? null;
 
     // 绘制单个对称角色卡片（左侧 P1 Haru / 右侧 P2 Chuyi）
     const drawCatCard = (
@@ -4634,7 +4640,9 @@ export class GameRenderer {
       this.drawTrainingDrillStrip(state);
     }
 
-    if (activeBoss) {
+    if (activeBosses.length >= 2) {
+      this.drawDualBossHud(state, activeBosses, 48);
+    } else if (activeBoss) {
       const p2Phase = activeBoss.bossPhase === 2;
       const isGolem = activeBoss.kind === 'boss_vacuum_golem';
       const isHound = activeBoss.kind === 'boss_mecha_hound';
@@ -4718,8 +4726,14 @@ export class GameRenderer {
     this.drawComboStyleBadge(
       state,
       474,
-      activeBoss && state.activeAffixes.length > 0 ? 70 : 48,
+      activeBosses.length >= 2 ? 70 : activeBoss && state.activeAffixes.length > 0 ? 70 : 48,
       true,
+    );
+    // 无尽守护试炼迷你状态条（无 Boss 时居于中右空地避开 12 张强化栏与连击徽记，有 Boss 时紧贴血条下沿）
+    this.drawEndlessTrialStrip(
+      state,
+      activeBosses.length >= 2 ? 70 : activeBoss ? 72 : 48,
+      activeBoss ? Math.round(CANVAS_WIDTH / 2) : 306,
     );
 
     // 中央瞬时横幅
@@ -4764,6 +4778,167 @@ export class GameRenderer {
       ctx.drawImage(this.assets.affixesSheet, def.iconIndex * 16, 0, 16, 16, x, startY, 12, 12);
       x += 15;
     }
+  }
+
+  /** 解析指定 Boss 血条与徽章的视觉色板（供双 Boss 并排紧凑血条共用） */
+  private getBossHudStyle(boss: Enemy, blink: boolean): {
+    bg: string;
+    border: string;
+    fill: string;
+    text: string;
+    badge: HTMLImageElement;
+    code: string;
+  } {
+    const p2 = boss.bossPhase === 2;
+    const isGolem = boss.kind === 'boss_vacuum_golem';
+    const isHound = boss.kind === 'boss_mecha_hound';
+    const isHawk = boss.kind === 'boss_nighthawk_drone';
+    const isEspresso = boss.kind === 'boss_espresso_titan';
+    const isOnsen = boss.kind === 'boss_onsen_tanuki';
+    const code = boss.kind in BOSS_CODEX_DEFS
+      ? BOSS_CODEX_DEFS[boss.kind as keyof typeof BOSS_CODEX_DEFS].codeName
+      : 'BOSS';
+    if (isGolem) {
+      return {
+        bg: 'rgba(16, 12, 28, 0.92)',
+        border: p2 ? (blink ? '#FFF5B8' : '#9B5CF6') : '#6CE5FF',
+        fill: p2 ? '#9B5CF6' : '#3ABFE0',
+        text: p2 ? '#FFE58F' : '#C8F4FF',
+        badge: this.assets.bossGolemIcon,
+        code,
+      };
+    }
+    if (isHound) {
+      return {
+        bg: 'rgba(26, 10, 14, 0.93)',
+        border: p2 ? (blink ? '#FFF0A6' : '#D62832') : '#E6A43E',
+        fill: p2 ? '#D62832' : '#C84B31',
+        text: p2 ? '#FFE58F' : '#FFC6A6',
+        badge: this.assets.bossHoundIcon,
+        code,
+      };
+    }
+    if (isHawk) {
+      return {
+        bg: 'rgba(14, 18, 38, 0.93)',
+        border: p2 ? (blink ? '#FF5CA8' : '#FFE680') : '#6CEEFF',
+        fill: p2 ? '#FF5CA8' : '#28B4E0',
+        text: p2 ? '#FFE58F' : '#D8FAFF',
+        badge: this.assets.bossNighthawkIcon,
+        code,
+      };
+    }
+    if (isEspresso) {
+      return {
+        bg: 'rgba(30, 18, 14, 0.94)',
+        border: p2 ? (blink ? '#FF573B' : '#F7D488') : '#D99F4F',
+        fill: p2 ? '#FF573B' : '#C98245',
+        text: p2 ? '#FFE58F' : '#F7DFB2',
+        badge: this.assets.bossEspressoIcon,
+        code,
+      };
+    }
+    if (isOnsen) {
+      return {
+        bg: 'rgba(16, 30, 40, 0.94)',
+        border: p2 ? (blink ? '#FF624F' : '#8CF2FF') : '#62D4E6',
+        fill: p2 ? '#FF624F' : '#42BDD1',
+        text: p2 ? '#FFE58F' : '#D8F8FF',
+        badge: this.assets.bossOnsenIcon,
+        code,
+      };
+    }
+    return {
+      bg: 'rgba(20, 12, 16, 0.92)',
+      border: p2 ? (blink ? '#FF4242' : '#FFE58F') : '#E0A638',
+      fill: p2 ? '#FF3838' : '#E05A4A',
+      text: p2 ? '#FFE58F' : '#F4ECE0',
+      badge: this.assets.bossIcon,
+      code,
+    };
+  }
+
+  /** 绘制高波次「双 Boss 同屏试炼」并排双紧凑血条（左 x=92，右 x=242，各宽 146px） */
+  private drawDualBossHud(state: GameState, bosses: readonly Enemy[], by: number): void {
+    const ctx = this.ctx;
+    const reduceFlash = this.accessibility.reduceFlash;
+    const blink = reduceFlash ? true : Math.floor(state.time * 12) % 2 === 0;
+    const bw = 146;
+    const bh = 20;
+    const pair: readonly Enemy[] = bosses.slice(0, 2);
+    pair.forEach((boss, idx) => {
+      const bx = idx === 0 ? 92 : 242;
+      const st = this.getBossHudStyle(boss, blink);
+      const hpPct = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      ctx.fillStyle = st.bg;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = st.border;
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+      ctx.drawImage(st.badge, 0, 0, 20, 20, bx + 2, by + 2, 16, 16);
+      drawOutlinedText(
+        ctx,
+        boss.bossPhase === 2 ? `${st.code}!` : st.code,
+        bx + 21,
+        by + 2,
+        st.text,
+        6,
+        'left',
+      );
+      drawOutlinedText(
+        ctx,
+        `${Math.ceil(boss.hp)}/${boss.maxHp}`,
+        bx + bw - 4,
+        by + 2,
+        '#DCE2EA',
+        5.5,
+        'right',
+      );
+      const barX = bx + 21;
+      const barY = by + 11;
+      const barW = bw - 25;
+      const barH = 6;
+      ctx.fillStyle = '#120A0E';
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = st.fill;
+      ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), barH - 2);
+      ctx.fillStyle = 'rgba(255, 240, 180, 0.35)';
+      ctx.fillRect(barX + 1, barY + 1, Math.round((barW - 2) * hpPct), 1);
+      // 50% 转阶段刻度
+      ctx.fillStyle = '#FFE58F';
+      ctx.fillRect(barX + Math.round(barW * 0.5), barY - 1, 1, barH + 2);
+    });
+    // 双 Boss 同屏且同时开启进阶词缀时，将词缀小图标置于双血条正下方左侧留出右侧连击徽记呼吸区
+    if (state.activeAffixes.length > 0) {
+      this.drawBossAffixBadges(state, 92, by + bh + 2);
+    }
+  }
+
+  /** 在无尽守护启用「巡礼周目词缀 / 双 Boss 试炼」时绘制紧凑锐利的状态微条 */
+  private drawEndlessTrialStrip(state: GameState, y: number, centerX = CANVAS_WIDTH / 2): void {
+    const label = formatEndlessTrialLabel(state.endlessTrial);
+    if (!label || state.mode !== 'endless' || state.training.active || state.customRoom.active || state.micro.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const affixId = state.endlessTrial.currentAffix;
+    const accent = affixId
+      ? TOUR_LOOP_AFFIX_DEFS[affixId].accentColor
+      : '#FFB85C';
+    ctx.save();
+    ctx.font = 'bold 6px "Microsoft YaHei", "Courier New", monospace';
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const w = Math.max(54, textW + 10);
+    const h = 10;
+    const x = Math.round(centerX - w / 2);
+    ctx.fillStyle = 'rgba(24, 14, 28, 0.9)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = state.endlessTrial.dualBossWaveActive ? '#FF7A6E' : accent;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = state.endlessTrial.dualBossWaveActive ? '#FFD0B8' : accent;
+    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
+    ctx.restore();
   }
 
   /**
@@ -5005,7 +5180,8 @@ export class GameRenderer {
     }
 
     // 若场上存在 Boss，顶部居中下方显示 Boss 血条横幅，并将词条栏避让至左下角避免重叠
-    const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
+    const activeBosses = state.enemies.filter((e) => e.isBoss && e.hp > 0);
+    const activeBoss = activeBosses[0] ?? null;
 
     // 左上角下方（或 Boss 战时移至左下角）：已习得强化词条迷你像素徽章栏（完整容纳 12 张）
     const activeUpgrades = getActiveUpgrades(state.upgrades);
@@ -5279,8 +5455,14 @@ export class GameRenderer {
     this.drawComboStyleBadge(
       state,
       472,
-      activeBoss && state.activeAffixes.length > 0 ? 64 : 42,
+      activeBosses.length >= 2 ? 66 : activeBoss && state.activeAffixes.length > 0 ? 64 : 42,
       false,
+    );
+    // 无尽守护试炼迷你状态条（无 Boss 时居于中右空地避开 12 张强化栏与连击徽记，有 Boss 时轻贴血条下沿）
+    this.drawEndlessTrialStrip(
+      state,
+      activeBosses.length >= 2 ? 66 : activeBoss ? 68 : 47,
+      activeBoss ? Math.round(CANVAS_WIDTH / 2) : 306,
     );
 
     // --- 招式训练道场：顶部墙面 5 项招式检核清单条（位于地板上方 y=46..59，零遮挡战斗区） ---
@@ -5288,8 +5470,10 @@ export class GameRenderer {
       this.drawTrainingDrillStrip(state);
     }
 
-    // --- 顶部中央 Boss 血条横幅（Boss 在场时常显，带 50% 半血暴走刻度与 Boss 头像徽章） ---
-    if (activeBoss) {
+    // --- 顶部中央 Boss 血条横幅（单 Boss 保留经典 256px 横幅，双 Boss 自动切换为并排紧凑双血条） ---
+    if (activeBosses.length >= 2) {
+      this.drawDualBossHud(state, activeBosses, 44);
+    } else if (activeBoss) {
       const p2 = activeBoss.bossPhase === 2;
       const isGolem = activeBoss.kind === 'boss_vacuum_golem';
       const isHound = activeBoss.kind === 'boss_mecha_hound';
