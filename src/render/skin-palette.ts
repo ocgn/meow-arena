@@ -43,6 +43,20 @@ const HARU_SKIN_MAPS: Record<HaruSkinId, PaletteMap> = {
     '#5C7044': '#886934', // eye_dk
     '#E4D8DB': '#F6CCD6', // cheek
   },
+  latte_cream: {
+    '#232934': '#2A1D16', // outline（深烘焙浓缩棕）
+    '#384152': '#463226', // outline_hi
+    '#F2F4F7': '#FCF6EC', // white_hi（燕麦奶沫高光）
+    '#DCE2EA': '#EDE0CE', // white（燕麦奶霜胸腹）
+    '#B8C1CC': '#CCB394', // silver_lt（浅焦糖过渡）
+    '#9AA3AE': '#AA8966', // silver（拿铁主阴影）
+    '#6E7782': '#77583E', // charcoal（烘烤摩卡毛尖）
+    '#4A525D': '#513926', // charcoal_dk（浓缩深棕尾尖）
+    '#B4C886': '#BCEAFF', // eye_hi（晴空冰蓝眼高光）
+    '#8FA96B': '#6CC0EE', // eye（晴空冰蓝主瞳）
+    '#5C7044': '#3273A0', // eye_dk（冰蓝深虹膜）
+    '#E4D8DB': '#F2D5C9', // cheek（暖杏腮晕）
+  },
 };
 
 /** Chuyi 皮肤精准色板映射表（不碰 tuft #24160D / 鼻头 / 口腔 / 眼线） */
@@ -80,6 +94,22 @@ const CHUYI_SKIN_MAPS: Record<ChuyiSkinId, PaletteMap> = {
     '#9AC66C': '#63CBE3', // eye
     '#5E8540': '#2F7D99', // eye_dk
   },
+  winter_cocoa: {
+    '#2B1A10': '#241714', // outline（黑巧浓缩轮廓，不碰耳尖毛簇 #24160D）
+    '#4D311E': '#422B24', // outline_hi
+    '#FAF5EC': '#FFFFFF', // cream_hi（雪白棉花糖狮鬃高光）
+    '#F4ECE0': '#F0F4FA', // cream（冬雪冰白狮鬃）
+    '#DFCBB0': '#D2DAE8', // cream_sh（雪影灰蓝过渡）
+    '#C4AC8E': '#AEBACF', // cream_dk（雪鬃暗层）
+    '#E6B873': '#C99E84', // gold_hi（暖奶可可高光）
+    '#C6833E': '#9A6D55', // gold（醇厚热可可被毛）
+    '#A36129': '#704938', // amber_dk（肉桂棕阴影）
+    '#5B371C': '#3F251C', // tabby（深可可虎斑纹）
+    '#332114': '#261510', // tabby_dk（黑巧虎斑深纹）
+    '#C4E38E': '#FFF0A8', // eye_hi（暖灯金蜜高光）
+    '#9AC66C': '#F0BC4D', // eye（琥珀金蜜瞳）
+    '#5E8540': '#A36E16', // eye_dk（金棕虹膜阴影）
+  },
 };
 
 function parseHexRgb(hex: string): RGB {
@@ -104,12 +134,14 @@ const HARU_LUTS: Record<HaruSkinId, Map<number, RGB>> = {
   classic: buildLookup(HARU_SKIN_MAPS.classic),
   blue_frost: buildLookup(HARU_SKIN_MAPS.blue_frost),
   sakura_snow: buildLookup(HARU_SKIN_MAPS.sakura_snow),
+  latte_cream: buildLookup(HARU_SKIN_MAPS.latte_cream),
 };
 
 const CHUYI_LUTS: Record<ChuyiSkinId, Map<number, RGB>> = {
   classic: buildLookup(CHUYI_SKIN_MAPS.classic),
   crimson_lion: buildLookup(CHUYI_SKIN_MAPS.crimson_lion),
   moon_lynx: buildLookup(CHUYI_SKIN_MAPS.moon_lynx),
+  winter_cocoa: buildLookup(CHUYI_SKIN_MAPS.winter_cocoa),
 };
 
 /** 离屏重着色单张精灵图或头像，返回锐利 Canvas */

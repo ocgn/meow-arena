@@ -242,7 +242,7 @@ export function getModeIconsSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/mode_icons_sheet.png`;
 }
 
-/** 获取双猫像素外观配饰图标/精灵表 URL（144×16，9 枚 16×16） */
+/** 获取双猫像素外观配饰图标/精灵表 URL（160×16，10 枚 16×16） */
 export function getAccessoriesSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/accessories_sheet.png`;
 }

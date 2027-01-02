@@ -4625,8 +4625,8 @@ def build_achievements_sheet() -> Image.Image:
 
 
 def build_nest_decor_sheet() -> Image.Image:
-    """生成 4 套双猫小窝装扮精灵表（192×40，每套 48×40，中心锚点 (24, 26)）。"""
-    sheet = Image.new("RGBA", (192, 40), (0, 0, 0, 0))
+    """生成 5 套双猫小窝装扮精灵表（240×40，每套 48×40，中心锚点 (24, 26)）。"""
+    sheet = Image.new("RGBA", (240, 40), (0, 0, 0, 0))
     outline = hex_rgba("#2B1A10")
 
     def make_base_bed(cv: PixelCanvas, outer_hi: RGBA, outer_dk: RGBA, inner_hi: RGBA, inner_dk: RGBA) -> None:
@@ -4706,6 +4706,97 @@ def build_nest_decor_sheet() -> Image.Image:
     b3.set(6, 6, hex_rgba("#FFFFFF"))
     b3.apply_outline(hex_rgba("#24121F"))
     sheet.alpha_composite(b3.img, (144, 0))
+
+    # 4: cafe_nook 雨夜咖啡窝（格子咖啡桌布垫 + 焦糖拿铁爱心窝 + 迷你陶瓷热杯 + 黄铜小台灯）
+    b4 = PixelCanvas(48, 40)
+    # 底层格子咖啡桌布圆垫（浓缩棕/深烘棕方格 + 焦糖金锁边，预留底部 1px 轮廓安全边距）
+    b4.fill_ellipse(
+        24,
+        27.5,
+        21.0,
+        9.8,
+        lambda x, y, nx, ny: (
+            hex_rgba("#E0AA5E")
+            if nx * nx + ny * ny > 0.84
+            else (
+                hex_rgba("#6E462D")
+                if ((x // 3) + (y // 2)) % 2 == 0
+                else hex_rgba("#442818")
+            )
+        ),
+    )
+    # 温暖格纹高光点缀（奶油浅米边饰）
+    for ang_i in range(16):
+        a = ang_i * math.tau / 16
+        if ang_i % 2 == 0:
+            px = int(round(24 + math.cos(a) * 19.3))
+            py = int(round(27.5 + math.sin(a) * 8.9))
+            b4.set(px, py, hex_rgba("#F5E2C2"))
+    # 焦糖拿铁软窝主体（提亮暖肉桂烘边增强与深烘桌布的层次分离 + 燕麦奶泡内垫）
+    make_base_bed(
+        b4,
+        hex_rgba("#CC884E"),
+        hex_rgba("#965A2E"),
+        hex_rgba("#FCF5EA"),
+        hex_rgba("#E0CBB0"),
+    )
+    # 窝边柔和压线针脚
+    for px, py in ((13, 22), (17, 19), (24, 18), (31, 19), (35, 22)):
+        b4.set(px, py, hex_rgba("#F0BA82"))
+    # 奶泡枕中央丝滑咖啡爱心拉花（实心两层明暗，干净清晰）
+    latte_hi = hex_rgba("#B37648")
+    latte_mid = hex_rgba("#8F5A34")
+    latte_dk = hex_rgba("#683D20")
+    for hx, hy, c in (
+        (22, 23, latte_hi), (23, 23, latte_mid), (25, 23, latte_hi), (26, 23, latte_mid),
+        (21, 24, latte_hi), (22, 24, latte_mid), (23, 24, latte_mid), (24, 24, latte_mid),
+        (25, 24, latte_mid), (26, 24, latte_mid), (27, 24, latte_dk),
+        (22, 25, latte_mid), (23, 25, latte_mid), (24, 25, latte_mid), (25, 25, latte_dk), (26, 25, latte_dk),
+        (23, 26, latte_dk), (24, 26, latte_dk), (25, 26, latte_dk),
+        (24, 27, latte_dk),
+    ):
+        b4.set(hx, hy, c)
+    # 左上胡桃木小杯垫 + 迷你奶油陶瓷热拿铁杯（左耳 C 柄）
+    b4.fill_ellipse(10.5, 20.5, 4.8, 2.2, lambda x, y, nx, ny: hex_rgba("#6E4427") if ny < 0 else hex_rgba("#4A2B18"))
+    b4.fill_rect(8, 13, 5, 7, hex_rgba("#ECEFF2"))
+    b4.fill_rect(8, 13, 1, 7, hex_rgba("#FFFFFF"))
+    b4.fill_rect(12, 13, 1, 7, hex_rgba("#AEBAC4"))
+    b4.fill_rect(8, 16, 5, 2, hex_rgba("#C48346"))
+    b4.set(10, 16, hex_rgba("#5E341B"))
+    # C 形厚耳柄
+    b4.set(6, 14, hex_rgba("#D8E0E6"))
+    b4.set(7, 14, hex_rgba("#FFFFFF"))
+    b4.set(6, 15, hex_rgba("#C2CCD4"))
+    b4.set(6, 16, hex_rgba("#AEBAC4"))
+    b4.set(6, 17, hex_rgba("#AEBAC4"))
+    b4.set(7, 17, hex_rgba("#C2CCD4"))
+    # 咖啡液面与奶泡高光
+    b4.fill_rect(9, 13, 3, 1, hex_rgba("#6A3D22"))
+    b4.set(10, 13, hex_rgba("#DFB484"))
+    # 右上迷你黄铜暖光咖啡台灯（弧形铜灯罩 + 琥珀暖光芯 + 细杆底座）
+    b4.fill_poly(
+        [(37, 10), (42, 10), (44, 15), (35, 15)],
+        lambda x, y: (
+            hex_rgba("#F2CA74") if y <= 11 else (hex_rgba("#C98E3A") if y <= 13 else hex_rgba("#946020"))
+        ),
+    )
+    b4.fill_rect(36, 15, 7, 1, hex_rgba("#FFF5C2"))
+    b4.fill_rect(38, 16, 3, 1, hex_rgba("#FFD67A"))
+    b4.fill_rect(40, 16, 1, 6, hex_rgba("#754E22"))
+    b4.fill_rect(38, 22, 5, 2, hex_rgba("#543519"))
+    b4.fill_rect(39, 22, 3, 1, hex_rgba("#C98E3A"))
+    # 深烘浓缩咖选择性外轮廓
+    b4.apply_outline(hex_rgba("#26150E"))
+    # 无粗黑边的柔雾热气团（独立绘在轮廓线外侧）
+    st_hi = (255, 252, 245, 232)
+    st_md = (238, 228, 214, 190)
+    st_lt = (224, 214, 198, 140)
+    for sx, sy, col in (
+        (9, 10, st_hi), (10, 9, st_hi), (9, 8, st_md), (10, 7, st_lt),
+        (12, 10, st_md), (12, 9, st_hi), (13, 8, st_md), (12, 6, st_lt),
+    ):
+        b4.set(sx, sy, col)
+    sheet.alpha_composite(b4.img, (192, 0))
 
     return sheet
 
@@ -5523,13 +5614,14 @@ def _draw_pixel_flower(cv: PixelCanvas, cx: float, cy: float, r_petal: float, di
 
 def build_accessories_sheet() -> Image.Image:
     """
-    双猫可叠戴像素配饰贴图 144×16（9 枚 16×16）：
+    双猫可叠戴像素配饰贴图 160×16（10 枚 16×16）：
     0 red_bow 绯红蝴蝶结 | 1 mini_crown 迷你金皇冠 | 2 bell_collar 金铃铛领巾
     3 star_scarf 星月小围巾 | 4 round_glasses 学霸圆框镜 | 5 blush_flower 樱花腮边贴
     6 reindeer_antlers 圣诞小鹿角 | 7 zongzi_bell 端午粽子铃铛 | 8 lantern_charm 新春红灯笼
+    9 winter_scarf 冬日红白围巾
     说明：除作为商城图标外，也按 1:1 整数像素精确锚定叠戴在 48×48 战斗精灵上。
     """
-    sheet = Image.new("RGBA", (144, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (160, 16), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（head）—— 收腰圆润双翼 + 顶部中心V形缺口 + 飘逸双尾
     cv = PixelCanvas(16, 16)
@@ -5856,15 +5948,54 @@ def build_accessories_sheet() -> Image.Image:
     cv.apply_outline(ol_ln)
     sheet.alpha_composite(cv.img, (128, 0))
 
+    # 9: 冬日红白围巾（neck，冬季限定）—— 粗针织红白斜条围脖 + 飘逸右垂尾 + 蓬松白流苏
+    cv = PixelCanvas(16, 16)
+    ol_ws = hex_rgba("#381018")
+    ws_red_hi = hex_rgba("#FF7C8A")
+    ws_red = hex_rgba("#D63044")
+    ws_red_dk = hex_rgba("#8F1C2A")
+    ws_crm_hi = hex_rgba("#FFFDF6")
+    ws_crm = hex_rgba("#F2E5D2")
+    ws_crm_dk = hex_rgba("#CFB79C")
+    # 饱满主围脖（贴合 48×48 颈部，圆润收边）
+    for ry in range(5, 9):
+        x0 = 2 if ry in (6, 7) else 3
+        x1 = 13 if ry in (6, 7) else 12
+        for rx in range(x0, x1 + 1):
+            stripe = ((rx + ry) // 2) % 2 == 0
+            if stripe:
+                col = ws_red_hi if ry == 5 else (ws_red_dk if ry == 8 else ws_red)
+            else:
+                col = ws_crm_hi if ry == 5 else (ws_crm_dk if ry == 8 else ws_crm)
+            cv.set(rx, ry, col)
+    # 右侧垂尾（宽 4 格，清晰斜纹 + 左侧折影）
+    for ry in range(8, 12):
+        for rx in range(9, 13):
+            stripe = ((rx + ry) // 2) % 2 == 0
+            if rx == 9:
+                col = ws_red_dk if stripe else ws_crm_dk
+            elif stripe:
+                col = ws_red_hi if ry == 8 else ws_red
+            else:
+                col = ws_crm_hi if ry == 8 else ws_crm
+            cv.set(rx, ry, col)
+    # 尾端两束对称蓬松奶油白流苏
+    for fx in (10, 12):
+        cv.set(fx, 12, ws_crm_hi)
+        cv.set(fx, 13, ws_crm_dk)
+    cv.set(9, 12, ws_crm)
+    cv.apply_outline(ol_ws)
+    sheet.alpha_composite(cv.img, (144, 0))
+
     return sheet
 
 
 def build_accessories_portrait_sheet() -> Image.Image:
     """
-    双猫 64×64 正脸头像专属配饰叠层表 576×64（9 枚 64×64）：
+    双猫 64×64 正脸头像专属配饰叠层表 640×64（10 枚 64×64）：
     严格对齐 haru_portrait.png 与 chuyi_portrait.png 的双耳、额头、双眼与颈胸坐标。
     """
-    sheet = Image.new("RGBA", (576, 64), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (640, 64), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（正脸头顶中央偏额，灵动可爱不遮耳尖）
     cv = PixelCanvas(64, 64)
@@ -6219,6 +6350,65 @@ def build_accessories_portrait_sheet() -> Image.Image:
     cv.set(12, 43, gold_hi)
     cv.apply_outline(ol_ln)
     sheet.alpha_composite(cv.img, (512, 0))
+
+    # 9: 冬日红白围巾（64×64 蓬松针织红白斜条围脖 + 左侧折角 + 右侧垂尾奶油流苏）
+    cv = PixelCanvas(64, 64)
+    ol_ws = hex_rgba("#381016")
+    ws_red_hi = hex_rgba("#FF7D8B")
+    ws_red = hex_rgba("#D63044")
+    ws_red_dk = hex_rgba("#8C1A28")
+    ws_crm_hi = hex_rgba("#FFFDF8")
+    ws_crm = hex_rgba("#F2E5D4")
+    ws_crm_dk = hex_rgba("#CCB59A")
+    # 主围脖（柔和弧度环绕颈胸，留白不挡嘴套与下巴）
+    cv.fill_ellipse(
+        32,
+        50,
+        20.0,
+        6.9,
+        lambda x, y, nx, ny: (
+            None
+            if y < 46
+            else (
+                (
+                    ws_red_hi
+                    if ny < -0.15
+                    else (ws_red_dk if ny > 0.45 else ws_red)
+                )
+                if ((x + y) // 4) % 2 == 0
+                else (
+                    ws_crm_hi
+                    if ny < -0.15
+                    else (ws_crm_dk if ny > 0.45 else ws_crm)
+                )
+            )
+        ),
+    )
+    # 左侧折叠短角（丰富前后层次）
+    cv.fill_poly(
+        [(18, 51), (25, 51), (23, 56), (17, 55)],
+        lambda x, y: ws_red_dk if y >= 55 or ((x + y) // 4) % 2 == 0 else ws_crm_dk,
+    )
+    # 右侧宽幅垂尾（斜条纹针织质感 + 左侧深折影）
+    cv.fill_poly(
+        [(35, 50), (46, 50), (48, 60), (37, 60)],
+        lambda x, y: (
+            (ws_red_dk if x <= 38 or y >= 59 else (ws_red_hi if y <= 52 else ws_red))
+            if ((x + y) // 4) % 2 == 0
+            else (ws_crm_dk if x <= 38 or y >= 59 else (ws_crm_hi if y <= 52 else ws_crm))
+        ),
+    )
+    # 尾端四束蓬松奶油白流苏（保留 1px 描边安全边距）
+    for fx in (38, 40, 43, 45):
+        cv.fill_rect(fx, 60, 2, 1, ws_crm_hi)
+        cv.set(fx, 61, ws_crm)
+        cv.set(fx + 1, 61, ws_crm_dk)
+        cv.set(fx, 62, ws_crm_dk)
+    # 针织微光横缝线，增添织物柔软感
+    for lx in range(18, 47, 3):
+        cv.set(lx, 49, ws_crm_hi if ((lx + 49) // 4) % 2 == 1 else ws_red_hi)
+    cv.apply_outline(ol_ws)
+    sheet.alpha_composite(cv.img, (576, 0))
 
     return sheet
 

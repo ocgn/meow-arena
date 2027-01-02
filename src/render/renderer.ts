@@ -434,7 +434,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.42',
+      versionLabel: 'v0.43',
     });
   }
 
@@ -446,7 +446,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.42',
+      versionLabel: 'v0.43',
       filterMode,
     });
   }
@@ -457,7 +457,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.42',
+      versionLabel: 'v0.43',
     });
   }
 
@@ -790,7 +790,7 @@ export class GameRenderer {
       ctx.fillRect(14, 60, CANVAS_WIDTH - 28, CANVAS_HEIGHT - 74);
     }
 
-    // 2. 地面软装饰（支持切换 4 款双猫小窝装扮，星月小夜灯自带柔和呼吸光晕）
+    // 2. 地面软装饰（支持切换 5 款双猫小窝装扮，星月小夜灯 / 黄金鱼干宝座 / 雨夜咖啡窝自带柔和氛围光晕）
     const bed = ARENA_DECOR.catBed;
     const nestDef = NEST_DECORS[state.meta.equippedNest] ?? NEST_DECORS.default;
     if (nestDef.id === 'star_rug') {
@@ -805,6 +805,15 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.ellipse(bed.x, bed.y + 1, 23, 12, 0, 0, Math.PI * 2);
       ctx.fill();
+    } else if (nestDef.id === 'cafe_nook') {
+      // 雨夜咖啡窝黄铜小台灯暖琥珀光池（减少闪烁模式保持柔和常亮）
+      const pulse = this.accessibility.reduceFlash
+        ? 0.24
+        : 0.19 + (Math.sin(state.time * 2.1) * 0.5 + 0.5) * 0.11;
+      ctx.fillStyle = `rgba(255, 206, 122, ${pulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(bed.x + 16, bed.y - 9, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.drawImage(
       this.assets.nestDecorSheet,
@@ -817,6 +826,19 @@ export class GameRenderer {
       48,
       40,
     );
+    // 雨夜咖啡窝迷你热拿铁杯缓慢飘起的整数像素热气（仅在动态模式下轻盈上浮）
+    if (nestDef.id === 'cafe_nook' && !this.accessibility.reduceFlash) {
+      const cupBaseX = Math.round(bed.x - 14);
+      const cupBaseY = Math.round(bed.y - 19);
+      for (let s = 0; s < 2; s++) {
+        const phase = (state.time * 0.85 + s * 0.5) % 1;
+        const sx = cupBaseX + s * 3 + Math.round(Math.sin(state.time * 2.5 + s * 2.1) * 1);
+        const sy = Math.round(cupBaseY - phase * 6);
+        const alpha = (1 - phase) * 0.6;
+        ctx.fillStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
+        ctx.fillRect(sx, sy, 1, 1);
+      }
+    }
 
     // 2.1 猫窝旁「喵星玩具箱」胡桃木陈列垫（最多 3 件原生 16×16 零缩放糊边纪念品，避开全部障碍与 HUD）
     const displayedToys = (state.meta.displayedToybox ?? [])

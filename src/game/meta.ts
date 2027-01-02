@@ -424,10 +424,24 @@ export interface CatSkinDef<T extends string = string> {
   swatchMain: string;
   swatchAccent: string;
   swatchEye: string;
+  /** 可选：主题/季节限定角标文案（如「咖啡限定」「冬季限定」） */
+  seasonLabel?: string;
+  /** 可选：限定角标主题色 */
+  seasonAccent?: string;
 }
 
-export const HARU_SKIN_ORDER: readonly HaruSkinId[] = ['classic', 'blue_frost', 'sakura_snow'] as const;
-export const CHUYI_SKIN_ORDER: readonly ChuyiSkinId[] = ['classic', 'crimson_lion', 'moon_lynx'] as const;
+export const HARU_SKIN_ORDER: readonly HaruSkinId[] = [
+  'classic',
+  'blue_frost',
+  'sakura_snow',
+  'latte_cream',
+] as const;
+export const CHUYI_SKIN_ORDER: readonly ChuyiSkinId[] = [
+  'classic',
+  'crimson_lion',
+  'moon_lynx',
+  'winter_cocoa',
+] as const;
 
 export const HARU_SKINS: Record<HaruSkinId, CatSkinDef<HaruSkinId>> = {
   classic: {
@@ -459,6 +473,18 @@ export const HARU_SKINS: Record<HaruSkinId, CatSkinDef<HaruSkinId>> = {
     swatchMain: '#F8E3E8',
     swatchAccent: '#9F7482',
     swatchEye: '#C9AD6B',
+  },
+  latte_cream: {
+    id: 'latte_cream',
+    catId: 'haru',
+    name: '拿铁奶霜',
+    desc: '燕麦奶沫胸腹与烘烤摩卡渐变毛尖，配晴空冰蓝圆眼与黑爪垫',
+    cost: 70,
+    swatchMain: '#EDE0CE',
+    swatchAccent: '#77583E',
+    swatchEye: '#6CC0EE',
+    seasonLabel: '咖啡限定',
+    seasonAccent: '#E8A85C',
   },
 };
 
@@ -493,6 +519,18 @@ export const CHUYI_SKINS: Record<ChuyiSkinId, CatSkinDef<ChuyiSkinId>> = {
     swatchAccent: '#F0F4FA',
     swatchEye: '#67CFE3',
   },
+  winter_cocoa: {
+    id: 'winter_cocoa',
+    catId: 'chuyi',
+    name: '冬雪可可',
+    desc: '醇厚热可可虎斑配雪白棉花糖狮鬃、金蜜眼与黑色耳尖毛簇',
+    cost: 70,
+    swatchMain: '#9A6D55',
+    swatchAccent: '#F0F4FA',
+    swatchEye: '#F0BC4D',
+    seasonLabel: '冬季限定',
+    seasonAccent: '#9CEBFF',
+  },
 };
 
 /** 双猫小窝装扮静态定义（index 对应 nest_decor_sheet.png 帧序） */
@@ -503,6 +541,10 @@ export interface NestDecorDef {
   cost: number;
   frameIndex: number;
   accentColor: string;
+  /** 可选：主题/季节限定角标文案 */
+  seasonLabel?: string;
+  /** 可选：限定角标主题色 */
+  seasonAccent?: string;
 }
 
 export const NEST_DECOR_ORDER: readonly NestDecorId[] = [
@@ -510,6 +552,7 @@ export const NEST_DECOR_ORDER: readonly NestDecorId[] = [
   'ribbon_cushion',
   'star_rug',
   'fish_crown',
+  'cafe_nook',
 ] as const;
 
 export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
@@ -545,6 +588,16 @@ export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
     frameIndex: 3,
     accentColor: '#FFE066',
   },
+  cafe_nook: {
+    id: 'cafe_nook',
+    name: '雨夜咖啡窝',
+    desc: '格子桌布焦糖拿铁爱心窝，配热拿铁杯与暖光铜灯',
+    cost: 65,
+    frameIndex: 4,
+    accentColor: '#E8A85C',
+    seasonLabel: '咖啡限定',
+    seasonAccent: '#E8A85C',
+  },
 };
 
 /** 配饰槽位顺序与显示名称 */
@@ -579,6 +632,7 @@ export const ACCESSORY_ORDER: readonly AccessoryId[] = [
   'bell_collar',
   'star_scarf',
   'zongzi_bell',
+  'winter_scarf',
   'round_glasses',
   'blush_flower',
   'lantern_charm',
@@ -672,6 +726,17 @@ export const ACCESSORY_DEFS: Record<AccessoryId, AccessoryDef> = {
     accentColor: '#FF7B6B',
     seasonLabel: '新春限定',
     seasonAccent: '#FFAD5C',
+  },
+  winter_scarf: {
+    id: 'winter_scarf',
+    slot: 'neck',
+    name: '冬日红白围巾',
+    desc: '粗针织红白斜条围脖配蓬松奶油流苏',
+    cost: 34,
+    iconIndex: 9,
+    accentColor: '#FF8A94',
+    seasonLabel: '冬季限定',
+    seasonAccent: '#9CEBFF',
   },
 };
 

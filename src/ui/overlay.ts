@@ -2934,6 +2934,9 @@ export class UiOverlay {
           const canAfford = cans >= def.cost;
           const previewUrl = this.callbacks.getPortraitPreviewUrl(catId, id);
           const btnText = isEquipped ? '使用中' : unlocked ? '穿戴' : `${def.cost} 罐`;
+          const seasonTag = def.seasonLabel
+            ? `<span class="season-corner-tag" style="border-color:${def.seasonAccent ?? '#ffe07a'};color:${def.seasonAccent ?? '#ffe07a'}">${def.seasonLabel}</span>`
+            : '';
           return `
             <button
               type="button"
@@ -2941,7 +2944,9 @@ export class UiOverlay {
               data-skin-cat="${catId}"
               data-skin-id="${id}"
               ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+              title="${def.desc}"
             >
+              ${seasonTag}
               <img src="${previewUrl}" width="64" height="64" alt="${def.name}" class="shop-skin-img" />
               <div class="shop-skin-info">
                 <strong>${def.name}</strong>
@@ -2972,13 +2977,18 @@ export class UiOverlay {
       const canAfford = cans >= def.cost;
       const offsetX = -def.frameIndex * 72;
       const btnText = isEquipped ? '已布置' : unlocked ? '布置' : `${def.cost} 罐`;
+      const seasonTag = def.seasonLabel
+        ? `<span class="season-corner-tag" style="border-color:${def.seasonAccent ?? def.accentColor};color:${def.seasonAccent ?? def.accentColor}">${def.seasonLabel}</span>`
+        : '';
       return `
         <button
           type="button"
           class="nest-card ${isEquipped ? 'equipped' : unlocked ? 'owned' : canAfford ? 'affordable' : 'cant-afford'}"
           data-nest-id="${id}"
           ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+          title="${def.desc}"
         >
+          ${seasonTag}
           <div class="nest-thumb-box" style="border-color:${isEquipped ? def.accentColor : '#544034'}">
             <span
               class="nest-sprite"
@@ -3127,7 +3137,7 @@ export class UiOverlay {
       <div class="wardrobe-preview-row">${previewCards}</div>
       ${noticeHtml}
       <div class="section-label wardrobe-sec-head">
-        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 3 款季节限定配饰）</span>
+        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 4 款季节限定配饰）</span>
         <span class="wardrobe-head-actions">
           <button type="button" class="wardrobe-polaroid-btn" data-action="export-polaroid-studio" title="导出 800×960 像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">拍立得合照</button>
           <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
@@ -3573,7 +3583,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.42</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.43</div>
               <button
                 type="button"
                 class="title-rank-pill"

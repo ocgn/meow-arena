@@ -274,7 +274,7 @@ export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.42' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.43' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;
@@ -376,6 +376,11 @@ export function renderPolaroidCanvas(
     ctx.fillStyle = 'rgba(255, 160, 170, 0.16)';
     ctx.beginPath();
     ctx.ellipse(photoX + 320, nestDrawY + 78, 72, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (nestDef.id === 'cafe_nook') {
+    ctx.fillStyle = 'rgba(255, 206, 124, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(photoX + 320 + 48, nestDrawY + 42, 42, 30, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.drawImage(

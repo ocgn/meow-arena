@@ -134,6 +134,7 @@ export function getSpriteAccessoryPlacements(
         break;
       case 'bell_collar':
       case 'star_scarf':
+      case 'winter_scarf':
         dx = hx - 7;
         dy = hy + 3 + roarDy;
         break;

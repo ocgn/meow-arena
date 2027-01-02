@@ -217,18 +217,18 @@ export type AchievementId =
   | 'daily_seed_hunter';
 
 /** Haru 可解锁配色皮肤标识 */
-export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow';
+export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow' | 'latte_cream';
 
 /** Chuyi 可解锁配色皮肤标识 */
-export type ChuyiSkinId = 'classic' | 'crimson_lion' | 'moon_lynx';
+export type ChuyiSkinId = 'classic' | 'crimson_lion' | 'moon_lynx' | 'winter_cocoa';
 
 /** 双猫小窝装扮标识 */
-export type NestDecorId = 'default' | 'ribbon_cushion' | 'star_rug' | 'fish_crown';
+export type NestDecorId = 'default' | 'ribbon_cushion' | 'star_rug' | 'fish_crown' | 'cafe_nook';
 
 /** 双猫像素外观配饰槽位（支持三槽同时叠戴） */
 export type AccessorySlot = 'head' | 'neck' | 'face';
 
-/** 双猫可解锁像素外观配饰标识（9 款：常规 6 款 + 季节限定 3 款，每槽 3 款） */
+/** 双猫可解锁像素外观配饰标识（10 款：常规 6 款 + 季节限定 4 款） */
 export type AccessoryId =
   | 'red_bow'
   | 'mini_crown'
@@ -238,7 +238,8 @@ export type AccessoryId =
   | 'blush_flower'
   | 'reindeer_antlers'
   | 'zongzi_bell'
-  | 'lantern_charm';
+  | 'lantern_charm'
+  | 'winter_scarf';
 
 /** 单只猫咪当前三槽叠戴配饰状态 */
 export interface EquippedAccessories {

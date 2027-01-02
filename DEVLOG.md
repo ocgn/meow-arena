@@ -2,6 +2,24 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 11:50（北京时间）· v0.43.0 双猫第 4 款限定配色皮肤、雨夜咖啡窝与冬日红白围巾
+
+- **本次目标**：推进阶段十二第三项——新增 **Haru「拿铁奶霜（`latte_cream`）」** 与 **Chuyi「冬雪可可（`winter_cocoa`）」** 第 4 款限定配色皮肤、第 5 套主题限定小窝装扮 **「雨夜咖啡窝（`cafe_nook`）」** 与第 10 款季节限定像素颈饰 **「冬日红白围巾（`winter_scarf`）」**，同步升级「小窝皮肤」与「配饰称号」满版对称网格并全端版本对齐 **`v0.43`**。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 扩展三张资产表并经两轮放大棋盘底目检精雕：
+    - `nest_decor_sheet.png`（`192×40` → **`240×40`**，5 套 `48×40`）：帧 4 **`cafe_nook`（雨夜咖啡窝）** 收紧底层圆垫半径修复底部轮廓平切，提亮肉桂烘边与深烘格子桌布形成层次分离，中央点缀两层实心拉花爱心，左配迷你奶油陶瓷热拿铁杯（柔雾白热气独立绘于黑轮廓外侧），右配黄铜小台灯；
+    - `accessories_sheet.png`（`144×16` → **`160×16`**，10 枚 `16×16`）与 `accessories_portrait_sheet.png`（`576×64` → **`640×64`**，10 枚 `64×64`）：索引 9 **`winter_scarf`（冬日红白围巾）** 采用经典红白斜条粗针织纹理、双束奶油白流苏与深莓棕轮廓线，移除左侧多余 2px 杂点，并接入 Chuyi 大哈欠狮吼帧自动下移避嘴锚点；
+  - 在 [`src/render/skin-palette.ts`](src/render/skin-palette.ts) 新增精准色板 LUT 重映射：Haru **`latte_cream`**（燕麦奶霜 + 烘烤摩卡毛尖 + 晴空冰蓝眼，严格保留深炭黑后爪垫）与 Chuyi **`winter_cocoa`**（醇厚热可可虎斑 + 雪白棉花糖狮鬃 + 暖灯金蜜眼，严格保留黑色猞猁耳尖毛簇）。
+- **核心数据、渲染与界面精雕**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/meta.ts`](src/game/meta.ts) 与 [`src/render/accessory-anchors.ts`](src/render/accessory-anchors.ts)：为 `CatSkinDef` / `NestDecorDef` 增加可选 `seasonLabel` / `seasonAccent` 角标字段，配置 **拿铁奶霜（`70` 罐 / 咖啡限定）**、**冬雪可可（`70` 罐 / 冬季限定）**、**雨夜咖啡窝（`65` 罐 / 咖啡限定）** 与 **冬日红白围巾（`34` 罐 / 冬季限定）**；
+  - 在 [`src/render/renderer.ts`](src/render/renderer.ts) 与 [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts) 为 `cafe_nook` 接入黄铜台灯暖琥珀光池（兼容 `reduceFlash` 稳态常亮）与杯口缓慢上浮的整数像素热气粒子，并全端同步 **`v0.43`** 版本号（含 `share-card.ts`、`compare-chart.ts`、`polaroid-card.ts`、`overlay.ts`、`package.json`）；
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 将皮肤栏升为 **`4` 列 × 2 组**、小窝装扮升为 **`5×1` 单行**（`background-size: 360px 60px`）、配饰区升级为 **`5×2` 对称网格**（`background-size: 320px 32px`），并将限定角标居中置于增加呼吸间距的卡片顶部避免遮挡猫耳与缩略框。
+- **实机校验与目检**：通过 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.43`，`536 === 536`）、小窝皮肤页签（`8` 页签严格单行，`499 === 499`，`5` 张小窝卡单行齐平，`8` 张皮肤卡等宽 `104×115`）、配饰称号页签（`628 === 628`，`5×2` 十卡对称）及「雨夜咖啡」实战画面逐帧截图目检，控制台 **0 报错**。
+- **测试覆盖与校验**：扩展 [`tests/meta.test.ts`](tests/meta.test.ts) 与 [`tests/wardrobe-and-titles.test.ts`](tests/wardrobe-and-titles.test.ts) 覆盖新皮肤/新小窝/新围巾的清单长度、限定角标、购买/装备/规范化与狮吼帧避嘴锚点；全套 **36 文件 / 192 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.43.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十二第三项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十二第四项（收官项）——新增游戏内「成就里程碑弹窗」与离线静态资源预加载进度动画体验优化，并规划阶段十三。
+
 ## 2027-01-02 10:53（北京时间）· v0.42.0 「Boss 残影速通 / 每日精英悬赏」限时微挑战与战绩曲线图多模式筛选
 
 - **本次目标**：推进阶段十二第二项——上线两套 60–90 秒紧凑刺激的 **限时微挑战（`boss_echo` 残影速通 & `daily_bounty` 每日精英悬赏）**，以及 **`喵星档案 → 战绩` 六档多模式筛选与过滤版 `960×540` 战绩对比曲线 PNG 导出**，全端版本号对齐 **`v0.42`**。

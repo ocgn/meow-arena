@@ -226,7 +226,7 @@ export function renderComparisonChartCanvas(
   history: readonly BattleHistoryEntry[],
   deps: CompareChartRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, getBackground, versionLabel = 'v0.42', filterMode = 'all' } = deps;
+  const { assets, getBackground, versionLabel = 'v0.43', filterMode = 'all' } = deps;
   const stats = buildHistoryComparisonStats(history);
   const filterName = filterMode !== 'all' ? HISTORY_FILTER_LABELS[filterMode] : '';
   const latestTheme: ArenaThemeId =

@@ -83,30 +83,32 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     expect(state.meta.equippedHaruAccessories.head).toBeNull();
     expect(getMetaSignature(state.meta)).not.toBe(sig0);
 
-    // 充入猫罐头购买其余 8 款配饰（含 3 款季节限定）并验证防重复扣款
+    // 充入猫罐头购买其余 9 款配饰（含 4 款季节限定）并验证防重复扣款
     const needCans = ACCESSORY_ORDER.reduce((sum, id) => sum + ACCESSORY_DEFS[id].cost, 0);
     state.meta.cans = needCans;
-    expect(ACCESSORY_ORDER).toHaveLength(9);
+    expect(ACCESSORY_ORDER).toHaveLength(10);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(false);
     expect(purchaseAccessory(state, 'star_scarf', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'round_glasses', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'bell_collar', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'blush_flower', 'chuyi')).toBe(true);
-    // 季节限定三款配饰应带有专属季节角标并支持购买与三槽叠戴
+    // 季节限定四款配饰应带有专属季节角标并支持购买与三槽叠戴
     expect(ACCESSORY_DEFS.reindeer_antlers.seasonLabel).toBe('圣诞限定');
     expect(ACCESSORY_DEFS.zongzi_bell.seasonLabel).toBe('端午限定');
     expect(ACCESSORY_DEFS.lantern_charm.seasonLabel).toBe('新春限定');
+    expect(ACCESSORY_DEFS.winter_scarf.seasonLabel).toBe('冬季限定');
     expect(purchaseAccessory(state, 'reindeer_antlers', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'zongzi_bell', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'lantern_charm', 'chuyi')).toBe(true);
+    expect(purchaseAccessory(state, 'winter_scarf', 'haru')).toBe(true);
     expect(state.meta.cans).toBe(0);
 
-    // Haru 保持 3 槽满叠戴，Chuyi 已换上全套 3 款季节限定配饰
+    // Haru 保持 3 槽满叠戴（颈饰已替换为冬季围巾），Chuyi 已换上季节限定三件套
     expect(countEquippedAccessories(state.meta.equippedHaruAccessories)).toBe(3);
     expect(state.meta.equippedHaruAccessories).toEqual({
       head: 'mini_crown',
-      neck: 'star_scarf',
+      neck: 'winter_scarf',
       face: 'round_glasses',
     });
     expect(countEquippedAccessories(state.meta.equippedChuyiAccessories)).toBe(3);
@@ -282,5 +284,18 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
       face: null,
     });
     expect(zongziRoar[0].dy - zongziIdle[0].dy).toBe(2);
+    // 冬日红白围巾同样在 Chuyi 狮吼帧下移避嘴
+    const scarfRoar = getSpriteAccessoryPlacements('chuyi', 4, 2, {
+      head: null,
+      neck: 'winter_scarf',
+      face: null,
+    });
+    const scarfIdle = getSpriteAccessoryPlacements('chuyi', 0, 0, {
+      head: null,
+      neck: 'winter_scarf',
+      face: null,
+    });
+    expect(scarfRoar[0].dy - scarfIdle[0].dy).toBe(2);
+    expect(scarfIdle[0].iconIndex).toBe(9);
   });
 });
