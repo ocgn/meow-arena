@@ -249,3 +249,12 @@
 
 - **首屏零外部依赖预加载动画（`#boot-loader`）**：内联关键背景与过渡样式避免白屏；使用纯像素 SVG（`shape-rendering="crispEdges"`）绘制 Haru（银白/黑爪垫）与 Chuyi（奶油狮鬃/黑色耳尖毛簇）跃动徽章及小鱼干进度游标；斜纹进度条拼接 Haru 冰蓝（`#8FD4FF`）与 Chuyi 琥珀金（`#FFE066`），依据 `SPRITE_ASSET_MANIFEST`（38 项 PNG）数量与估算字节双权重平滑递增；完整遵循 `data-reduce-flash="true"` 与 `prefers-reduced-motion: reduce` 动效降级。
 - **游戏内「成就里程碑弹窗」（`milestone-toast-slot`）**：战斗态锚定于舞台右上安全带（`top: 18.5%; right: 10px`），完整避开顶栏 HUD、居中 Boss 血条、底部小剧场及右下角混音坞/事件胶囊/DPS 浮窗；复用 `achievements_sheet.png` 原生 `2×` 整数放大（`32×32`）与三档稀有度边框色（`common` / `rare` / `gold`），跨越 **5（铜爪）/ 10（银霜）/ 15（金鬃）/ 19（喵星大满贯）** 节点时升级为鎏金里程碑祝贺横幅；支持点击立即收起与「喵星档案 → 成就」内嵌 **`试播弹窗`** 预览。
+
+## 23. PWA 精细像素应用图标规范（v0.45）
+
+- **资产路径与隐私红线**：统一存放于 `public/assets/icons/`（独立于 `public/assets/sprites/` 38 项精灵清单），由 `scripts/generate_pwa_icons.py` 仅基于已像素化的 `haru_portrait.png` 与 `chuyi_portrait.png`（裁外 2px 边框保留 `60×60` 无损主体与完整耳尖毛簇）生成，绝不读取任何原始生活照片。
+- **原生整数像素规格**：
+  - `icon-512.png`（`512×512`，`any`）：`128×128` 复古暖木抖动母版精确 `4×` 放大，双猫 `60×60` 1:1 居中镶嵌 + 鎏金像素外框 + 冰蓝/琥珀底座与共鸣星辉爱心徽记；
+  - `icon-192.png`（`192×192`，`any`）：同母版最近邻清晰输出；
+  - `icon-maskable-512.png`（`512×512`，`maskable`）与 `apple-touch-icon.png`（`180×180`）：`170×170` 满铺暖木母版按 `3×` 精确放大（补 1px 深底至 `512×512`），双猫四角距中心 `201.2px < 204.8px`，严格落在 Android 80% 圆形安全区内零裁切零失真；
+  - `favicon-32.png`（`32×32`）：手工对称绘制 `12×12` 双猫迷你像素头像，避免小尺寸缩放糊眼。

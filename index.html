@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="喵星竞技场" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#1b130f" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%assets/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%assets/icons/apple-touch-icon.png" />
     <title>喵星竞技场 Meow Arena</title>
     <meta
       name="description"
@@ -48,7 +54,7 @@
         <!-- 离线静态资源预加载进度层（零外部图片依赖，首屏秒开） -->
         <div id="boot-loader" class="boot-loader" role="status" aria-live="polite" aria-label="正在加载游戏像素资源">
           <div class="boot-card">
-            <div class="boot-badge">PIXEL CAT BRAWLER · v0.44</div>
+            <div class="boot-badge">PIXEL CAT BRAWLER · v0.45</div>
             <div class="boot-title-row">
               <!-- 纯像素内联 SVG：Haru 银霜猫剪影 -->
               <svg class="boot-cat boot-cat-haru" viewBox="0 0 16 14" width="32" height="28" shape-rendering="crispEdges" aria-hidden="true">
@@ -116,7 +122,7 @@
             </div>
             <div class="boot-foot-row">
               <span id="boot-stats" class="boot-stats">0 / 38 项像素资源</span>
-              <span class="boot-tip">离线纯像素 · 零外部依赖</span>
+              <span class="boot-tip">PWA 离线就绪 · 零外部依赖</span>
             </div>
             <div id="boot-error" class="boot-error" hidden>
               <p id="boot-error-text"></p>

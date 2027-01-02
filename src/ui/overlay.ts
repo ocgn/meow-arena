@@ -31,10 +31,12 @@ import {
   MILESTONE_TIER_DEFS,
 } from '../game/milestone-toast';
 import {
-  getSkitCurrentLine,
-  getSkitDomSignature,
-  getSkitVisibleText,
-} from '../game/skit';
+  createInitialPwaStatus,
+  formatPwaStatusBadge,
+  getPwaStatusHint,
+  type PwaStatusSnapshot,
+} from '../game/pwa';
+import { getSkitCurrentLine, getSkitDomSignature, getSkitVisibleText } from '../game/skit';
 import {
   BOSS_CODEX_DEFS,
   BOSS_CODEX_ORDER,
@@ -248,6 +250,9 @@ export interface OverlayCallbacks {
   onReplayVictorySkit: () => void;
   onDismissMilestoneToast: () => void;
   onPreviewMilestoneToast: () => void;
+  onInstallPwa: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
+  onCheckPwaUpdate: () => Promise<'updated' | 'latest' | 'unsupported'>;
+  onApplyPwaUpdate: () => void;
   onBindKey: (action: BindableAction, code: string) => BindKeyResult & { settings: AccessibilitySettings };
   onResetAccessibility: () => AccessibilitySettings;
   onTestShake: () => void;
@@ -466,6 +471,7 @@ export class UiOverlay {
   private latestStateRef: GameState | null = null;
   private lastSkitDomSig = '';
   private lastMilestoneSig = '';
+  private pwaStatus: PwaStatusSnapshot = createInitialPwaStatus();
 
   // 持久音频控制节点引用（避免拖动滑块时重建失焦）
   private readonly audioPanelEl: HTMLElement;
@@ -480,6 +486,7 @@ export class UiOverlay {
   private readonly settingsDockBtn: HTMLButtonElement;
   private readonly mixerBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly pwaUpdateBtn: HTMLButtonElement;
 
   constructor(
     root: HTMLElement,
@@ -555,6 +562,9 @@ export class UiOverlay {
         <div class="audio-panel-hint">M 总静音 · B 开关BGM · ⚙ 无障碍/键位</div>
       </div>
       <div class="audio-bar">
+        <button type="button" class="audio-bar-btn pwa-update-btn" data-audio-action="apply-pwa-update" title="已后台下载新版，点击刷新切换" hidden>
+          ↻ 新版就绪
+        </button>
         <button type="button" class="audio-bar-btn settings-dock-btn" data-audio-action="toggle-settings" title="无障碍与自定义键位设置">
           ⚙ 设置
         </button>
@@ -614,6 +624,7 @@ export class UiOverlay {
     this.settingsDockBtn = this.audioDock.querySelector('[data-audio-action="toggle-settings"]') as HTMLButtonElement;
     this.mixerBtn = this.audioDock.querySelector('[data-audio-action="toggle-panel"]') as HTMLButtonElement;
     this.muteBtn = this.audioDock.querySelector('[data-audio-action="toggle-mute"]') as HTMLButtonElement;
+    this.pwaUpdateBtn = this.audioDock.querySelector('[data-audio-action="apply-pwa-update"]') as HTMLButtonElement;
 
     this.refreshAudioDock();
     this.bindSettingsEvents();
@@ -631,6 +642,8 @@ export class UiOverlay {
       if (action === 'toggle-settings') {
         if (this.settingsOpen) this.closeSettings();
         else this.openSettings();
+      } else if (action === 'apply-pwa-update') {
+        this.callbacks.onApplyPwaUpdate();
       } else if (action === 'toggle-panel') {
         this.audioPanelOpen = !this.audioPanelOpen;
         this.refreshAudioDock();
@@ -1433,6 +1446,33 @@ export class UiOverlay {
         this.settingsNoticeKind = 'ok';
         this.lastKey = '';
         this.renderSettingsModal();
+      } else if (action === 'pwa-install') {
+        void this.callbacks.onInstallPwa().then((outcome) => {
+          this.settingsNotice =
+            outcome === 'accepted'
+              ? '正在将《喵星竞技场》安装到桌面/主屏幕！'
+              : outcome === 'dismissed'
+                ? '已取消本次安装提示，稍后仍可重新点击安装'
+                : '当前浏览器暂未提供一键安装提示，可通过地址栏/菜单添加主屏幕';
+          this.settingsNoticeKind = outcome === 'accepted' ? 'ok' : 'info';
+          if (this.settingsOpen) this.renderSettingsModal();
+        });
+      } else if (action === 'pwa-check') {
+        this.settingsNotice = '正在向远端检查新版本与离线缓存…';
+        this.settingsNoticeKind = 'info';
+        this.renderSettingsModal();
+        void this.callbacks.onCheckPwaUpdate().then((res) => {
+          this.settingsNotice =
+            res === 'updated'
+              ? '发现新版本并已完成预缓存！点击「立即更新」即可刷新'
+              : res === 'latest'
+                ? '当前已是最新版本，离线缓存完好'
+                : '当前环境未启用 Service Worker 缓存（如本地 dev 模式）';
+          this.settingsNoticeKind = res === 'updated' ? 'ok' : 'info';
+          if (this.settingsOpen) this.renderSettingsModal();
+        });
+      } else if (action === 'pwa-update') {
+        this.callbacks.onApplyPwaUpdate();
       }
     });
   }
@@ -1703,6 +1743,34 @@ export class UiOverlay {
           ${renderGroup('combat', '战斗（兼容鼠标/Shift/Tab）')}
           ${renderGroup('system', '系统快捷键')}
         </div>
+
+        ${(() => {
+          const pwaBadge = formatPwaStatusBadge(this.pwaStatus);
+          const pwaHint = getPwaStatusHint(this.pwaStatus);
+          const pwaMeta = this.pwaStatus.cachedAssetCount > 0
+            ? `v${this.pwaStatus.cacheVersion || '0.45.0'} · ${this.pwaStatus.cachedAssetCount}项`
+            : '离线直玩 · PWA';
+          return `
+            <div class="pwa-settings-bar">
+              <div class="pwa-settings-copy">
+                <div class="pwa-settings-title-row">
+                  <strong>离线缓存与桌面安装</strong>
+                  <span class="pwa-badge tone-${pwaBadge.tone}">${pwaBadge.label}</span>
+                  <span class="pwa-meta-tag">${pwaMeta}</span>
+                </div>
+                <span class="pwa-hint">${pwaHint}</span>
+              </div>
+              <div class="pwa-settings-actions">
+                ${this.pwaStatus.updateAvailable
+                  ? '<button type="button" class="mini-action-btn pwa-btn-accent" data-settings-action="pwa-update">立即更新</button>'
+                  : '<button type="button" class="mini-action-btn" data-settings-action="pwa-check">检查更新</button>'}
+                ${this.pwaStatus.canInstall
+                  ? '<button type="button" class="mini-action-btn pwa-btn-install" data-settings-action="pwa-install">安装到桌面</button>'
+                  : ''}
+              </div>
+            </div>
+          `;
+        })()}
 
         <div class="settings-footer">
           <button type="button" class="secondary-btn compact-btn" data-settings-action="reset">恢复默认设置</button>
@@ -2323,6 +2391,25 @@ export class UiOverlay {
     this.audioSettings = { ...settings };
     this.currentTrack = trackId;
     this.refreshAudioDock();
+  }
+
+  /** 同步 PWA 离线缓存与桌面安装状态 */
+  public syncPwaState(status: PwaStatusSnapshot): void {
+    const prev = this.pwaStatus;
+    const changed =
+      prev.kind !== status.kind ||
+      prev.updateAvailable !== status.updateAvailable ||
+      prev.canInstall !== status.canInstall ||
+      prev.isStandalone !== status.isStandalone ||
+      prev.isOnline !== status.isOnline ||
+      prev.cachedAssetCount !== status.cachedAssetCount ||
+      prev.cacheVersion !== status.cacheVersion;
+    if (!changed) return;
+    this.pwaStatus = { ...status };
+    this.pwaUpdateBtn.hidden = !status.updateAvailable;
+    if (this.settingsOpen) {
+      this.renderSettingsModal();
+    }
   }
 
   /** 同步触控手柄显示模式与当前激活态 */
@@ -3634,7 +3721,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.44</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.45</div>
               <button
                 type="button"
                 class="title-rank-pill"

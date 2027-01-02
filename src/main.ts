@@ -88,6 +88,7 @@ import {
   normalizeCustomRoomBookmarks,
   normalizeCustomRoomConfig,
 } from './game/custom-room';
+import { PwaController } from './ui/pwa-controller';
 import { getSkitHitZone } from './game/skit';
 import type { ToyboxItemId } from './game/toybox';
 import {
@@ -920,6 +921,9 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         triggerMilestoneToastPreview(state);
       },
+      onInstallPwa: () => pwa.promptInstall(),
+      onCheckPwaUpdate: () => pwa.checkForUpdate(),
+      onApplyPwaUpdate: () => pwa.applyUpdate(),
       onBindKey: (action: BindableAction, code: string) => {
         const res = bindActionKey(accessibility.keyBindings, action, code);
         if (res.changed) {
@@ -974,6 +978,11 @@ async function bootstrap(): Promise<void> {
     initialCustomRoom,
     initialCustomBookmarks,
   );
+  const pwa = new PwaController((snapshot) => {
+    ui.syncPwaState(snapshot);
+  });
+  pwa.init();
+
   if (openedFromShareUrl) {
     ui.openCustomRoom(initialCustomRoom, '已从分享链接导入挑战房短码！');
   }

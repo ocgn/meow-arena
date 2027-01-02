@@ -1,14 +1,16 @@
 {
   "name": "meow-arena",
   "private": true,
-  "version": "0.44.0",
+  "version": "0.45.0",
   "description": "《喵星竞技场（Meow Arena）》—— 精细像素风双猫（Haru & Chuyi）平面战斗 Web 小游戏",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "sprites": "python scripts/generate_sprites.py",
+    "icons": "python scripts/generate_pwa_icons.py",
     "prebuild": "node scripts/clean-pages.mjs",
     "build": "vite build",
+    "postbuild": "node scripts/generate-sw.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

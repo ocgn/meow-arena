@@ -1,0 +1,35 @@
+{
+  "id": "/meow-arena/",
+  "name": "喵星竞技场 Meow Arena",
+  "short_name": "喵星竞技场",
+  "description": "精细像素风双猫平面战斗 Web 小游戏：银渐层英短 Haru 与金棕虎斑长毛猫 Chuyi 的阳光客厅对决！",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/meow-arena/",
+  "scope": "/meow-arena/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b130f",
+  "theme_color": "#1b130f",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

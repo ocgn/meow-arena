@@ -2,6 +2,28 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 13:49（北京时间）· v0.45.0 PWA 离线清单（`manifest.webmanifest`）与 Service Worker 静态资源缓存（阶段十三启动）
+
+- **本次目标**：正式开启阶段十三第一项——为《喵星竞技场》上线完整 **Progressive Web App（PWA）离线直玩与桌面快捷安装能力**：生成 5 枚原生整数像素应用图标，配置 `public/manifest.webmanifest` 与构建期自动生成的哈希化 `docs/sw.js`，提供零打扰的新版本更新提示与「⚙ 设置」离线状态管理栏，全端版本号对齐 **`v0.45`**。
+- **精细像素 PWA 应用图标与隐私红线（[`scripts/generate_pwa_icons.py`](scripts/generate_pwa_icons.py)）**：
+  - 严格仅基于仓库内已像素化的 `haru_portrait.png` 与 `chuyi_portrait.png`（裁掉外缘 2px 边框保留 `60×60` 无损主体与完整耳尖毛簇）生成，存放在独立目录 `public/assets/icons/`，保持 `public/assets/sprites/` 精确 **38** 项清单不受影响，绝不接触 `D:/other/cat` 任何原始照片；
+  - `icon-512.png`（`512×512`，`any`）：`128×128` 复古暖木抖动母版精确 **`4×`** 整数放大，镶嵌 1:1 无损双猫头像、鎏金双层像素外框、共鸣星辉与居中爱心底座；
+  - `icon-192.png`（`192×192`，`any`）：同母版最近邻清晰缩放输出；
+  - `icon-maskable-512.png`（`512×512`，`maskable`）与 `apple-touch-icon.png`（`180×180`）：`170×170` 满铺暖木母版按 **`3×`** 精确放大（补 1px 深底成 `512×512`），双猫四角距中心 `201.2px < 204.8px`，严格落在 Android 80% 圆形安全区内零裁切零失真；
+  - `favicon-32.png`（`32×32`）：手工对称绘制 `12×12` 双猫迷你像素头像，修复首版缩略眼部不对称细节。
+- **Manifest、自动 Service Worker 管线与纯逻辑模块**：
+  - 新增 [`public/manifest.webmanifest`](public/manifest.webmanifest)（`id`/`start_url`/`scope` 严格指向 `/meow-arena/`，`display: "standalone"`，深咖 `#1b130f` 主题色），并在 [`index.html`](index.html) 挂载 `%BASE_URL%` 清单、`apple-touch-icon`、`favicon-32` 与 `theme-color` 元信息；
+  - 新增 [`scripts/generate-sw.mjs`](scripts/generate-sw.mjs) 并挂载至 `package.json` `postbuild`：构建期强制校验 `manifest.webmanifest` 路径、图标文件存在性与 PNG 二进制头尺寸，拦截任何禁止照片后缀（隐私红线），计算 SHA-256 确定性哈希生成自包含 `docs/sw.js`（当前缓存键 **`meow-arena-precache-v0.45.0-df99dd7e7e`**，预缓存 **48** 项静态资源约 **841 KB**）；
+  - 缓存策略：页面导航 `Network-First`（在线即拿新版、断网无缝回退缓存 `index.html`），带哈希 JS/CSS、38 张精灵表、5 枚图标与清单 `Cache-First`（对精灵与图标启用 `ignoreSearch` 兼容 `?retry=1`）；仅在首次无控制器安装时自动 `skipWaiting()`，后续更新静默等待用户点击刷新以免中断对局，激活时自动清理过期 `meow-arena-precache-*` 缓存；
+  - 新增零 DOM 依赖纯逻辑模块 [`src/game/pwa.ts`](src/game/pwa.ts) 与浏览器控制器 [`src/ui/pwa-controller.ts`](src/ui/pwa-controller.ts)（仅在生产构建且安全上下文注册 SW，支持 `beforeinstallprompt`/`appinstalled`/`online`/`offline` 监听与 `MessageChannel` 读取缓存项数元数据）。
+- **UI 集成、实机目检与排版精雕**：
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 为「⚙ 设置」弹窗底部新增 `.pwa-settings-bar`（实时展示 **`离线已就绪` / `离线直玩中` / `有新版本` / `桌面已安装`** 徽章、缓存版本与资源数、`检查更新`/`立即更新` 与 `安装到桌面` 按钮），并在右下角音频栏预留默认隐藏的 **`↻ 新版就绪`** 快捷更新按钮；
+  - 经 Headless Chrome CDP 在 `1280×720` 下实机核验：`swState: "activated"`、`cachedCount: 48`、`manifestOk: true`、标题页 `v0.45`（`536 === 536`）、设置弹窗 **`离线已就绪 · v0.45.0 · 48项`** 且捕获到 **`安装到桌面`** 按钮，控制台 **0 报错**；依据首轮截图将设置弹窗从 `641/669`（28px 纵向溢出）紧凑收至 **`608 === 608` 零滚动条**。
+- **全端版本同步**：`package.json`、`index.html`、`src/ui/overlay.ts`、`src/render/renderer.ts`、`src/render/compare-chart.ts`、`src/render/polaroid-card.ts`、`src/render/share-card.ts` 与 `README.md` 统一对齐至 **`v0.45`** / **`v0.45.0`**。
+- **测试覆盖与校验**：新增 [`tests/pwa.test.ts`](tests/pwa.test.ts)（5 项纯逻辑测试，覆盖缓存键命名与旧键清理、路径规整与注册守卫、请求策略路由、全部状态徽章优先级及独立运行态；修复 `formatPwaStatusBadge` 中 `updateAvailable` 优先于离线直玩态的细节问题）；全套 **38 文件 / 204 项用例**、`npm run typecheck`、`npm run build`（含 `postbuild` manifest/PNG 校验与 SW 生成）全部通过。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件（`PHOTO_COUNT=0`），`public/assets/sprites/` 精确维持 38 项、`public/assets/icons/` 新增 5 枚程序化像素图标。
+- **下一轮建议**：推进阶段十三第二项——新增「双猫羁绊剧情图鉴」页签（收录全部开场/Boss 击败/凯旋双猫小剧场与一键重温）。
+
 ## 2027-01-02 12:47（北京时间）· v0.44.0 游戏内「成就里程碑弹窗」与离线静态资源预加载进度动画（阶段十二收官）
 
 - **本次目标**：完成阶段十二第四项（收官项）——上线 **游戏内右上角「成就里程碑弹窗」队列与 5/10/15/19 里程碑进度阶梯**，以及 **零外部依赖首屏秒开的离线静态资源预加载进度动画**，并规划阶段十三路线图，全端版本号对齐 **`v0.44`**。
