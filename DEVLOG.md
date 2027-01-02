@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 18:04（北京时间）· v0.49.0 第 6 位高阶多阶段 Boss「晴雪温泉机械狸猫 T-VI」与「六冠至尊」奖励体系（阶段十四启动）
+
+- **本次目标**：正式开启阶段十四第一项——上线 **第 6 位高阶多阶段 Boss「晴雪温泉机械狸猫 T-VI（`boss_onsen_tanuki`）」**（对应第 6 套主题 `onsen` 晴雪露台温泉角，W30/60… 第六轮压轴）、`384×64` 六帧精灵表与 `20×20` 严格对称徽章、三段招牌招式（**柚子爆弹阵 / 竹筒水炮齐射 / 温泉雾隐冲阵二阶段**）及全链路 **「六冠至尊」** 奖励体系，全端版本号对齐 **`v0.49`** / **`v0.49.0`**。
+- **精细像素 Boss 精灵与徽章资产（[`scripts/generate_sprites.py`](scripts/generate_sprites.py)）**：
+  - 新增 **`boss_onsen_tanuki_sheet.png`（`384×64`，`5005` 字节）** 与 **`boss_onsen_icon.png`（`20×20`，`508` 字节）**，精灵清单精确由 `38` 项扩至 **`40`** 项（`docs/sw.js` 自动预缓存 **`50`** 项约 **`903 KB`**）；
+  - 经两轮透明棋盘底 `4×`/`12×` 放大目检精雕：圆润桶形暖栗桧木铁甲与古铜双箍、双脚桧木雪屐错落迈步、**青翠双肩竹筒水炮**（蓄力态加粗高扬聚水）、**青海波青花瓷肚炉与漂浮金柚核**、经典深炭狸猫眼罩、高扬条纹机关大尾与头顶粉条纹白手巾卷+变身竹叶；二阶段 **`温泉雾隐态!`** 在黑描边外侧错落飘出柔和冰青岚云与雪星，保留腰带铆钉清晰度并让肚炉呈现赤金沸浪镶冰青波弧；`20×20` 徽章严格按 `9.5` 中心镜像对称留边不平切。
+- **三段招牌 AI、特效音效与「六冠至尊」全链路升级**：
+  - [`src/game/types.ts`](src/game/types.ts)、[`src/game/arena.ts`](src/game/arena.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：`ENEMY_TEMPLATES` 接入 `boss_onsen_tanuki`（W30 首战 `2232 HP` / 温和封顶伤害 `26`），`buildWaveQueue` 升级 6 Boss × 6 主题 1:1 轮换；实现 **`yuzu_bomb`**（金柚靶圈轰炸损箱伤人+水雾环弹，蓄力重击可打断）、**`bamboo_cannon`**（`154px` 青碧高压扇形预警与高速连射，蓄力重击可打断）、**`onsen_mist`**（半透明岚雾瞬闪滑行位移，二阶段显形释放双环螺旋青/金水雾弹）；顺手修复 `simulation.ts` 中 `boss_rush` 旧版硬编码 `1/3` / `O-IV` 横幅为 `BOSS_RUSH_ORDER` 单源派生；
+  - [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 **`boss_yuzu`**、**`boss_water`** 与 **`boss_mist`** 三组芯片风 Boss 音效；[`src/render/renderer.ts`](src/render/renderer.ts) 接入全部预警图形、雾隐 `0.56` 半透明滑行渲染与单/双人顶栏 T-VI 血条横幅（并顺手补齐单人血条 `E-X` 分支颜色）；
+  - [`src/game/codex.ts`](src/game/codex.ts) 与 [`src/game/meta.ts`](src/game/meta.ts)：Boss 图鉴扩至 **`6`** 位、全敌图鉴扩至 **`11`** 种，新增 T-VI 永久奖励 **「柚子暖汤徽章」（开局双猫闪避冷却额外 `-8%`，已接入实战冷却公式）** 与全制霸 **「六冠至尊徽章」**；
+  - [`src/game/modes.ts`](src/game/modes.ts)、[`src/game/daily.ts`](src/game/daily.ts)、[`src/game/micro-challenges.ts`](src/game/micro-challenges.ts)、[`src/game/toybox.ts`](src/game/toybox.ts) 与 [`src/game/move-encyclopedia.ts`](src/game/move-encyclopedia.ts) 全量接入 `T-VI`（Boss 连战升级为 **6 场六冠决战 `+75` 罐**、微挑战三星总上限升至 **`18★`**）；
+  - [`src/game/skit.ts`](src/game/skit.ts) 与 [`src/game/skit-codex.ts`](src/game/skit-codex.ts) 新增第 **21** 段小剧场 **`boss_ko_onsen`（「湿哒哒的柚子皮」）**，总台词升至 **`42` 句**；
+  - [`src/game/custom-room.ts`](src/game/custom-room.ts) 升级协议至 **`MC3-XXXXXX-XXXXXX-XXXXXX`**（支持 `0–6` 位有序 Boss 与尾位补零防篡改校验，**严格保留 `MC2-` / `MC1-` 只读无损向后兼容**），预设升级「六王极难（W30 晴雪温泉）」。
+- **实机无头浏览器目检与两轮排版精雕（`1280×720`）**：
+  - 经 Headless Chrome CDP 全面核验并修复首轮目检发现的 2 处细节：将 `.moves-boss-grid` 由 `3×2`（内层滚动截断第二行）升级为 **`6` 列单行**（`.archive-panel` 微扩至 `988px`），将 `.cr-code-input` 由 `196px` 加宽至 **`222px`** 完整容纳 24 字符 `MC3-` 短码零裁切；
+  - 同步优化 Boss 图鉴为 **`2×3`** 对称满版、剧情图鉴 21 部为 **`7×3`** 满版无空格、自定义房 Boss 栏为 **`6` 列单行**，全界面 **控制台 0 报错**。
+- **测试覆盖与校验**：新增 [`tests/boss-onsen.test.ts`](tests/boss-onsen.test.ts)（4 项测试，覆盖 W30/W60 轮换、竹筒水炮轻重击打断、柚子爆弹与二阶段雾隐冲阵、半血转阶段、`-8%` 闪避冷却实战验证与六冠至尊），同步更新 15 组既有测试预期；全套 **41 文件 / 218 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件（`0`），`public/assets/sprites/` 精确为 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十四第二项——扩展「晴雪温泉」专属小窝装扮「桧木暖汤窝」与双猫温泉浴衣/柚子头饰限定配饰（同步接入拍立得合照与头像叠层）。
+
 ## 2027-01-02 16:52（北京时间）· v0.48.0 第 6 套竞技场主题「晴雪露台温泉角」、桧木柚子汤桶、`雪霁暖汤曲` BGM 与第 20 段小剧场（阶段十三收官）
 
 - **本次目标**：完成阶段十三第四项（收官项）——上线 **第 6 套精细像素竞技场主题「晴雪露台温泉角（`onsen`）」**、专属冬季可互动像素道具 **`onsenTub`（桧木柚子汤桶）**、原创芯片风 BGM **《雪霁暖汤曲》** 及第 20 段双猫开场小剧场 **`intro_onsen`**（剧情图鉴升级 **`5×4` 满版对称 20 格**），规划 **阶段十四** 路线图，全端版本号对齐 **`v0.48`** / **`v0.48.0`**。

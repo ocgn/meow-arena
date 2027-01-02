@@ -178,7 +178,7 @@ describe('限时微挑战纯逻辑（Boss 残影速通 / 每日精英悬赏）',
     expect(summary.echoClearedCount).toBe(1);
     expect(summary.echoThreeStarCount).toBe(1);
     expect(summary.totalStars).toBe(3);
-    expect(summary.maxStars).toBe(15);
+    expect(summary.maxStars).toBe(18);
   });
 });
 

@@ -685,6 +685,23 @@ export class RetroAudio {
         this.tone('triangle', 340, 720, 0.14, 0.07 * g, 0.03);
         this.tone('sine', 640, 260, 0.2, 0.065 * g, 0.08);
         break;
+      case 'boss_yuzu':
+        // 晴雪温泉机械狸猫 T-VI 柚子爆弹清脆爆裂与温泉气泡溅响
+        this.tone('sawtooth', 220, 66, 0.28, 0.1 * g);
+        this.tone('triangle', 480, 960, 0.13, 0.07 * g, 0.02);
+        this.tone('sine', 740, 320, 0.18, 0.06 * g, 0.07);
+        break;
+      case 'boss_water':
+        // 晴雪温泉机械狸猫 T-VI 高压竹筒水炮嘶鸣与清冽拍水
+        this.tone('triangle', 760, 280, 0.24, 0.085 * g);
+        this.tone('square', 420, 160, 0.18, 0.05 * g, 0.03);
+        this.tone('sine', 980, 520, 0.14, 0.055 * g, 0.06);
+        break;
+      case 'boss_mist':
+        // 晴雪温泉机械狸猫 T-VI 温泉雾隐瞬闪与岚雾扩散泛音
+        this.tone('sine', 520, 880, 0.24, 0.065 * g);
+        this.tone('triangle', 660, 330, 0.28, 0.055 * g, 0.04);
+        break;
       case 'scene_shift':
         // 场景主题切换柔和四连上行芯片琶音
         this.tone('triangle', 392, 494, 0.14, 0.06 * g);

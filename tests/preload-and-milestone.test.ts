@@ -102,7 +102,7 @@ describe('离线静态资源预加载进度纯逻辑', () => {
     const manifestFiles = SPRITE_ASSET_MANIFEST.map((e) => e.file);
     const uniqueFiles = new Set(manifestFiles);
     const uniqueKeys = new Set(SPRITE_ASSET_MANIFEST.map((e) => e.key));
-    expect(SPRITE_ASSET_MANIFEST).toHaveLength(38);
+    expect(SPRITE_ASSET_MANIFEST).toHaveLength(40);
     expect(uniqueKeys.size).toBe(SPRITE_ASSET_MANIFEST.length);
     expect(uniqueFiles.size).toBe(SPRITE_ASSET_MANIFEST.length);
     for (const entry of SPRITE_ASSET_MANIFEST) {

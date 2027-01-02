@@ -27,7 +27,7 @@ describe('boss 巨型暴走扫地机 MK-V 多阶段战斗', () => {
     expect(pointToSegmentDist(2, 2, 2, 2, 2, 2)).toBeCloseTo(0, 5);
   });
 
-  it('波次曲线在每 5 波按五位 Boss 轮换派驻（W5 MK-V、W10 G-IX、W15 K-9、W20 O-IV、W25 E-X）且不影响前 4 波', () => {
+  it('波次曲线在每 5 波按六位 Boss 轮换派驻（W5 MK-V、W10 G-IX、W15 K-9、W20 O-IV、W25 E-X、W30 T-VI）且不影响前 4 波', () => {
     for (const w of [1, 2, 3, 4]) {
       expect(buildWaveQueue(w)).not.toContain('boss_robovac');
     }
@@ -37,12 +37,14 @@ describe('boss 巨型暴走扫地机 MK-V 多阶段战斗', () => {
     const w20 = buildWaveQueue(20);
     const w25 = buildWaveQueue(25);
     const w30 = buildWaveQueue(30);
+    const w35 = buildWaveQueue(35);
     expect(w5).toContain('boss_robovac');
     expect(w10).toContain('boss_vacuum_golem');
     expect(w15).toContain('boss_mecha_hound');
     expect(w20).toContain('boss_nighthawk_drone');
     expect(w25).toContain('boss_espresso_titan');
-    expect(w30).toContain('boss_robovac');
+    expect(w30).toContain('boss_onsen_tanuki');
+    expect(w35).toContain('boss_robovac');
     expect(w10.filter((k) => k === 'elite_mouse').length).toBeLessThanOrEqual(2);
     expect(w10.filter((k) => k === 'elite_yarn').length).toBeLessThanOrEqual(2);
   });

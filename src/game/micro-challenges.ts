@@ -39,13 +39,14 @@ export const BOUNTY_STAR_THRESHOLDS = {
   star1: DAILY_BOUNTY_TIME_LIMIT_SEC,
 } as const;
 
-/** 五大 Boss 残影默认对应竞技场主题（与轮换主题一一对齐） */
+/** 六大 Boss 残影默认对应竞技场主题（与轮换主题一一对齐） */
 export const BOSS_ECHO_THEME_MAP: Record<BossKind, ArenaThemeId> = {
   boss_robovac: 'living',
   boss_vacuum_golem: 'balcony',
   boss_mecha_hound: 'study',
   boss_nighthawk_drone: 'greenhouse',
   boss_espresso_titan: 'cafe',
+  boss_onsen_tanuki: 'onsen',
 };
 
 /** 残影速通对应的标准波次缩放阶数（适度紧凑，确保 90s 内双猫能爽快破甲斩首） */
@@ -55,6 +56,7 @@ export const BOSS_ECHO_EFFECTIVE_WAVE: Record<BossKind, number> = {
   boss_mecha_hound: 15,
   boss_nighthawk_drone: 20,
   boss_espresso_titan: 25,
+  boss_onsen_tanuki: 30,
 };
 
 /** 限时微挑战静态元数据（iconIndex 对应 micro_icons_sheet.png 32×16） */

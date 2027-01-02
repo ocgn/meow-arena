@@ -377,7 +377,7 @@ export const CAT_MOVE_ENCYCLOPEDIA: Record<CatId, readonly CatMoveEntryDef[]> = 
   ],
 };
 
-/** 五大 Boss 弱点与克制提示单源真理（严格对齐 simulation.ts 招式机制与长度） */
+/** 六大 Boss 弱点与克制提示单源真理（严格对齐 simulation.ts 招式机制与长度） */
 export const BOSS_WEAKNESS_DEFS: Record<BossKind, BossWeaknessDef> = {
   boss_robovac: {
     bossId: 'boss_robovac',
@@ -463,6 +463,23 @@ export const BOSS_WEAKNESS_DEFS: Record<BossKind, BossWeaknessDef> = {
     dangerMove: '意式三臂旋压（144px）与沸泉',
     punishWindow: '沸泉喷毕 / 蒸汽泄压',
     phase2Tip: '50% 血量进「高压萃沸态」',
+  },
+  boss_onsen_tanuki: {
+    bossId: 'boss_onsen_tanuki',
+    codeName: BOSS_CODEX_DEFS.boss_onsen_tanuki.codeName,
+    firstWaveTag: 'W30',
+    recommendedCat: 'chuyi',
+    recommendedTactic: 'kite',
+    recommendedDuo: 'chuyi_roar',
+    headline: '避柚破炮 · 雾隐抓现',
+    basicTip: '竹筒水炮扇形预警线亮起时侧移规避，柚子爆弹圈外安全反打。',
+    weaknessTips: [
+      '水炮蓄能期间可用二阶蓄力重击打断；柚子爆弹环弹适合迎弹触发完美闪避子弹时间。',
+      '二阶段「温泉雾隐态」雾隐滑行后现身必有硬直，用狮吼潮清弹并集火收尾。',
+    ],
+    dangerMove: '竹筒水炮（154px）与雾隐冲阵',
+    punishWindow: '雾隐显形 / 爆弹引爆后',
+    phase2Tip: '50% 血量进「温泉雾隐态」',
   },
 };
 

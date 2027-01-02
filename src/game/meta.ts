@@ -67,6 +67,7 @@ export const ENEMY_CODEX_ORDER: readonly EnemyKind[] = [
   'boss_mecha_hound',
   'boss_nighthawk_drone',
   'boss_espresso_titan',
+  'boss_onsen_tanuki',
 ] as const;
 
 export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
@@ -196,7 +197,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
     name: '蒸汽浓缩咖啡泰坦 E-X',
     tier: 'boss',
     tierLabel: 'Boss',
-    firstWaveLabel: '第 25/50…波',
+    firstWaveLabel: '第 25/55…波',
     accentColor: '#E8A85C',
     desc: '高压蒸汽柱喷射、浓缩沸泉涌爆与意式双臂旋压；半血进入「高压萃沸态!」。',
     sheetFile: 'boss_espresso_titan_sheet.png',
@@ -204,6 +205,20 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
     frameH: 64,
     previewFrame: 0,
     iconFile: 'boss_espresso_icon.png',
+  },
+  boss_onsen_tanuki: {
+    id: 'boss_onsen_tanuki',
+    name: '晴雪温泉机械狸猫 T-VI',
+    tier: 'boss',
+    tierLabel: 'Boss',
+    firstWaveLabel: '第 30/60…波',
+    accentColor: '#62D4E6',
+    desc: '柚子爆弹阵、竹筒水炮齐射与雾隐瞬闪冲阵；半血进入「温泉雾隐态!」。',
+    sheetFile: 'boss_onsen_tanuki_sheet.png',
+    frameW: 64,
+    frameH: 64,
+    previewFrame: 0,
+    iconFile: 'boss_onsen_icon.png',
   },
 };
 
@@ -334,7 +349,7 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
   enemy_scholar: {
     id: 'enemy_scholar',
     name: '全敌档案员',
-    desc: '收集全部 10 种敌人图鉴',
+    desc: '收集全部 11 种敌人图鉴',
     rewardCans: 50,
     iconIndex: 10,
     accentColor: '#C4A0FF',
@@ -360,8 +375,8 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
   },
   boss_rush_clear: {
     id: 'boss_rush_clear',
-    name: '五冠连战制霸者',
-    desc: '通关「Boss 连战」五连决战模式',
+    name: '六冠连战制霸者',
+    desc: '通关「Boss 连战」六连决战模式',
     rewardCans: 50,
     iconIndex: 13,
     accentColor: '#FF8B6B',

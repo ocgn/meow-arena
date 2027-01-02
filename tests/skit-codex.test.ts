@@ -33,15 +33,15 @@ import {
 import { createDefaultCustomRoomConfig } from '../src/game/custom-room';
 
 describe('双猫羁绊剧情图鉴（v0.48）', () => {
-  it('元数据清单与 SKIT_SCRIPTS 严格 1:1 对齐（开场 10 / Boss 5 / 凯旋 5）', () => {
+  it('元数据清单与 SKIT_SCRIPTS 严格 1:1 对齐（开场 10 / Boss 6 / 凯旋 5）', () => {
     const scriptKeys = Object.keys(SKIT_SCRIPTS).sort();
     const orderSorted = [...SKIT_CODEX_ORDER].sort();
-    expect(SKIT_CODEX_ORDER.length).toBe(20);
+    expect(SKIT_CODEX_ORDER.length).toBe(21);
     expect(orderSorted).toEqual(scriptKeys);
     expect(filterSkitCodexIds('intro').length).toBe(10);
-    expect(filterSkitCodexIds('boss_ko').length).toBe(5);
+    expect(filterSkitCodexIds('boss_ko').length).toBe(6);
     expect(filterSkitCodexIds('victory').length).toBe(5);
-    expect(filterSkitCodexIds('all').length).toBe(20);
+    expect(filterSkitCodexIds('all').length).toBe(21);
 
     for (const id of SKIT_CODEX_ORDER) {
       const def = SKIT_CODEX_DEFS[id];
@@ -82,8 +82,8 @@ describe('双猫羁绊剧情图鉴（v0.48）', () => {
 
     const summary = formatSkitCodexSummary(codex);
     expect(summary.seen).toBe(4);
-    expect(summary.total).toBe(20);
-    expect(summary.pct).toBe(20);
+    expect(summary.total).toBe(21);
+    expect(summary.pct).toBe(19);
     expect(summary.isComplete).toBe(false);
 
     // 坏数据回退为空对象
@@ -166,11 +166,11 @@ describe('双猫羁绊剧情图鉴（v0.48）', () => {
     selectStartMode(state, 'boss_rush');
     startNewGame(state, 'haru');
     expect(isSkitSeen(state.skitCodex, 'intro_boss_rush')).toBe(true);
-    state.wave = 5;
+    state.wave = 6;
     state.waveState = 'fighting';
     state.pendingSpawns = [];
     state.enemies = [];
-    const finalBoss = spawnEnemy(state, 'boss_espresso_titan', {
+    const finalBoss = spawnEnemy(state, 'boss_onsen_tanuki', {
       x: state.player.x + 24,
       y: state.player.y,
     });

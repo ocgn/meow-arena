@@ -191,13 +191,13 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     const state = createGameState(undefined, 27003);
     state.selectedStartMode = 'boss_rush';
     startNewGame(state, 'haru');
-    state.wave = 5;
+    state.wave = 6;
     state.waveState = 'fighting';
     state.pendingSpawns = [];
     state.runStats.damageTaken = 0;
 
-    // 放置 1 血蒸汽浓缩泰坦直接秒杀以触发五冠 Boss 连战通关凯旋
-    const boss = spawnEnemy(state, 'boss_espresso_titan', { x: state.player.x + 28, y: state.player.y });
+    // 放置 1 血晴雪温泉机械狸猫直接秒杀以触发六冠 Boss 连战通关凯旋
+    const boss = spawnEnemy(state, 'boss_onsen_tanuki', { x: state.player.x + 28, y: state.player.y });
     boss.hp = 1;
     state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
     tickGame(state, { ...createEmptyInput(), ultPressed: true }, 1 / 60);

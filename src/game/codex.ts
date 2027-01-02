@@ -20,13 +20,14 @@ export interface BossCodexDef {
   iconFile: string;
 }
 
-/** 固定展示顺序（MK-V -> G-IX -> K-9 -> O-IV -> E-X） */
+/** 固定展示顺序（MK-V -> G-IX -> K-9 -> O-IV -> E-X -> T-VI） */
 export const BOSS_CODEX_ORDER: readonly BossKind[] = [
   'boss_robovac',
   'boss_vacuum_golem',
   'boss_mecha_hound',
   'boss_nighthawk_drone',
   'boss_espresso_titan',
+  'boss_onsen_tanuki',
 ] as const;
 
 export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
@@ -82,7 +83,7 @@ export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
     id: 'boss_espresso_titan',
     name: '蒸汽浓缩咖啡泰坦 E-X',
     codeName: 'E-X',
-    firstWaveLabel: '第 25 / 50…波 · 第五轮',
+    firstWaveLabel: '第 25 / 55…波 · 第五轮',
     accentColor: '#E8A85C',
     patternSummary: '高压蒸汽柱 · 浓缩沸泉阵 · 意式双臂旋压',
     phase2Label: '高压萃沸态!',
@@ -90,11 +91,23 @@ export const BOSS_CODEX_DEFS: Record<BossKind, BossCodexDef> = {
     rewardDesc: '每局双猫基础攻击伤害额外 +8%',
     iconFile: 'boss_espresso_icon.png',
   },
+  boss_onsen_tanuki: {
+    id: 'boss_onsen_tanuki',
+    name: '晴雪温泉机械狸猫 T-VI',
+    codeName: 'T-VI',
+    firstWaveLabel: '第 30 / 60…波 · 第六轮',
+    accentColor: '#62D4E6',
+    patternSummary: '柚子爆弹阵 · 竹筒水炮齐射 · 温泉雾隐冲阵',
+    phase2Label: '温泉雾隐态!',
+    rewardName: '柚子暖汤徽章',
+    rewardDesc: '每局双猫闪避冷却额外 -8%',
+    iconFile: 'boss_onsen_icon.png',
+  },
 };
 
 /** 全 Boss 制霸奖励说明 */
-export const DUAL_BOSS_REWARD_NAME = '五冠至尊徽章';
-export const DUAL_BOSS_REWARD_DESC = '击败全部五位 Boss 后，开局双猫能量额外 +15 且暴击率 +5%';
+export const DUAL_BOSS_REWARD_NAME = '六冠至尊徽章';
+export const DUAL_BOSS_REWARD_DESC = '击败全部六位 Boss 后，开局双猫能量额外 +15 且暴击率 +5%';
 
 /** 创建空 Boss 图鉴记录 */
 export function createEmptyBossCodex(): BossCodexData {
@@ -104,6 +117,7 @@ export function createEmptyBossCodex(): BossCodexData {
     boss_mecha_hound: { defeated: false, kills: 0, firstWave: 0 },
     boss_nighthawk_drone: { defeated: false, kills: 0, firstWave: 0 },
     boss_espresso_titan: { defeated: false, kills: 0, firstWave: 0 },
+    boss_onsen_tanuki: { defeated: false, kills: 0, firstWave: 0 },
   };
 }
 
@@ -130,7 +144,8 @@ export function isBossKind(kind: string): kind is BossKind {
     kind === 'boss_vacuum_golem' ||
     kind === 'boss_mecha_hound' ||
     kind === 'boss_nighthawk_drone' ||
-    kind === 'boss_espresso_titan'
+    kind === 'boss_espresso_titan' ||
+    kind === 'boss_onsen_tanuki'
   );
 }
 
@@ -146,6 +161,7 @@ export function computeCodexBonuses(codex: BossCodexData): {
   startMaxHpBonus: number;
   startMoveSpeedBonus: number;
   startAttackBonus: number;
+  startDodgeCooldownBonus: number;
   startEnergyBonus: number;
   startCritBonus: number;
   dualMastered: boolean;
@@ -155,13 +171,15 @@ export function computeCodexBonuses(codex: BossCodexData): {
   const k9 = Boolean(codex.boss_mecha_hound?.defeated);
   const oiv = Boolean(codex.boss_nighthawk_drone?.defeated);
   const ex = Boolean(codex.boss_espresso_titan?.defeated);
-  const dualMastered = mkv && gix && k9 && oiv && ex;
+  const tvi = Boolean(codex.boss_onsen_tanuki?.defeated);
+  const dualMastered = mkv && gix && k9 && oiv && ex && tvi;
   return {
     startSynergyBonus: mkv ? 15 : 0,
     startShieldBonus: gix ? 1 : 0,
     startMaxHpBonus: k9 ? 16 : 0,
     startMoveSpeedBonus: oiv ? 0.08 : 0,
     startAttackBonus: ex ? 0.08 : 0,
+    startDodgeCooldownBonus: tvi ? 0.08 : 0,
     startEnergyBonus: dualMastered ? 15 : 0,
     startCritBonus: dualMastered ? 0.05 : 0,
     dualMastered,

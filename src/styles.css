@@ -580,9 +580,9 @@ body {
 }
 
 .codex-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .codex-card {
@@ -1076,7 +1076,7 @@ body {
 }
 
 .archive-panel {
-  width: min(97%, 946px);
+  width: min(97%, 988px);
   max-height: 96%;
   display: flex;
   flex-direction: column;
@@ -4789,7 +4789,7 @@ body[data-touch-active='true'] .dojo-bar {
 
 .cr-boss-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
 }
 
@@ -4942,12 +4942,12 @@ body[data-touch-active='true'] .dojo-bar {
 }
 
 .cr-code-input {
-  width: 196px;
+  width: 222px;
   padding: 3px 7px;
   font-family: 'Courier New', monospace;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.4px;
   color: #fff6d4;
   background: #140f1a;
   border: 2px solid #75588f;
@@ -5677,7 +5677,7 @@ body[data-touch-active='true'] .dojo-bar {
 
 .moves-boss-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
 }
 
@@ -7032,7 +7032,7 @@ body[data-reduce-flash='true'] .milestone-toast.is-milestone {
 
 .skit-codex-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
 }
 

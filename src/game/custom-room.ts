@@ -109,9 +109,9 @@ export const CUSTOM_ROOM_BADGE_DEFS: Record<CustomRoomBadgeId, CustomRoomBadgeDe
   },
   sandbox_four_kings: {
     id: 'sandbox_four_kings',
-    name: '五王制霸',
-    shortTag: '五王',
-    desc: '在单场自定义挑战房中连续击破全部 5 位 Boss 并凯旋',
+    name: '六王制霸',
+    shortTag: '六王',
+    desc: '在单场自定义挑战房中连续击破全部 6 位 Boss 并凯旋',
     accentColor: '#FFE066',
     iconIndex: 2,
     priority: 4,
@@ -132,15 +132,16 @@ export const CUSTOM_ROOM_MIN_WAVE = 1;
 export const CUSTOM_ROOM_MAX_WAVE = 30;
 
 /** 快捷起始波次按钮预设 */
-export const CUSTOM_ROOM_WAVE_PRESETS: readonly number[] = [1, 5, 10, 15, 20, 25] as const;
+export const CUSTOM_ROOM_WAVE_PRESETS: readonly number[] = [1, 5, 10, 15, 20, 25, 30] as const;
 
-/** 固定 5 位 Boss 顺序（严格决定短码索引与 UI 顺序） */
+/** 固定 6 位 Boss 顺序（严格决定短码索引与 UI 顺序） */
 export const CUSTOM_ROOM_BOSS_ORDER: readonly BossKind[] = [
   'boss_robovac',
   'boss_vacuum_golem',
   'boss_mecha_hound',
   'boss_nighthawk_drone',
   'boss_espresso_titan',
+  'boss_onsen_tanuki',
 ] as const;
 
 /** 自定义挑战房静态预设方案（一键切换体验典型沙盒） */
@@ -187,15 +188,19 @@ export interface CustomRoomState {
 
 /** 短码编码字母表（去除易混淆字符 I / L / O / U，共 32 个安全字符） */
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-/** 新版 MC2 支持最多 5 位有序 Boss（3-bit 槽位，可平滑扩展至 8 种 Boss），并保留 MC1 旧码只读解码兼容 */
+/** 新版 MC3 支持最多 6 位有序 Boss（3-bit 槽位，可平滑扩展至 8 种 Boss），并保留 MC2/MC1 旧码只读解码兼容 */
 const CODE_PREFIX_V1 = 'MC1';
-const CODE_PREFIX = 'MC2';
+const CODE_PREFIX_V2 = 'MC2';
+const CODE_PREFIX = 'MC3';
 const CODE_VERSION_V1 = 1;
-const CODE_VERSION = 2;
+const CODE_VERSION_V2 = 2;
+const CODE_VERSION = 3;
 /** MC1：4+5+3+1+3+3+8+36+8 = 71 bits（15 字符） */
 const CODE_V1_TOTAL_CHARS = 15;
-/** MC2：4(ver)+5(wave)+3(theme)+1(fullEnergy)+3(affix)+3(bossCount)+15(5×3)+36(12×3)+8(checksum) = 78 bits */
-const CODE_TOTAL_CHARS = 16; // 16 × 5 = 80 bits（前 78 位有效，末 2 位补 0）
+/** MC2：4(ver)+5(wave)+3(theme)+1(fullEnergy)+3(affix)+3(bossCount)+15(5×3)+36(12×3)+8(checksum) = 78 bits（16 字符） */
+const CODE_V2_TOTAL_CHARS = 16;
+/** MC3：4(ver)+5(wave)+3(theme)+1(fullEnergy)+3(affix)+3(bossCount)+18(6×3)+36(12×3)+8(checksum) = 81 bits */
+const CODE_TOTAL_CHARS = 18; // 18 × 5 = 90 bits（前 81 位有效，末 9 位补 0）
 
 /** 短码解码结果 */
 export type DecodeCustomRoomResult =
@@ -603,17 +608,18 @@ export const CUSTOM_ROOM_PRESETS: readonly CustomRoomPreset[] = [
   },
   {
     id: 'four_kings',
-    name: '五王极难',
-    desc: 'W25 雨夜咖啡连续迎战五大 Boss，三词缀全开并附冰火+静电羁绊',
+    name: '六王极难',
+    desc: 'W30 晴雪温泉连续迎战六大 Boss，三词缀全开并附冰火+静电羁绊',
     config: normalizeCustomRoomConfig({
-      startWave: 25,
-      theme: 'cafe',
+      startWave: 30,
+      theme: 'onsen',
       bosses: [
         'boss_robovac',
         'boss_vacuum_golem',
         'boss_mecha_hound',
         'boss_nighthawk_drone',
         'boss_espresso_titan',
+        'boss_onsen_tanuki',
       ],
       affixes: ['frenzy', 'bullet_storm', 'double_elite'],
       upgrades: {
@@ -676,7 +682,7 @@ function readBits(bits: readonly number[], offset: number, width: number): numbe
 
 /**
  * 将自定义挑战房配置编码为可校验的紧凑短码
- * 格式：`MC2-XXXX-XXXX-XXXX-XXXX`（纯大写安全 Base32，支持 0–5 位有序 Boss 序列）
+ * 格式：`MC3-XXXXXX-XXXXXX-XXXXXX`（纯大写安全 Base32，支持 0–6 位有序 Boss 序列）
  */
 export function encodeCustomRoomCode(rawConfig: CustomRoomConfig): string {
   const cfg = normalizeCustomRoomConfig(rawConfig);
@@ -686,7 +692,7 @@ export function encodeCustomRoomCode(rawConfig: CustomRoomConfig): string {
   pushBits(bits, CODE_VERSION, 4);
   // 5 位起始波次（1..30 -> 0..29）
   pushBits(bits, cfg.startWave - 1, 5);
-  // 3 位场景主题下标（0..4）
+  // 3 位场景主题下标（0..5）
   const themeIdx = Math.max(0, ARENA_THEME_ORDER.indexOf(cfg.theme));
   pushBits(bits, themeIdx, 3);
   // 1 位满能量开关
@@ -697,9 +703,9 @@ export function encodeCustomRoomCode(rawConfig: CustomRoomConfig): string {
     (cfg.affixes.includes('bullet_storm') ? 2 : 0) |
     (cfg.affixes.includes('double_elite') ? 4 : 0);
   pushBits(bits, affixMask, 3);
-  // 3 位 Boss 数量 + 5 个 3 位有序 Boss 槽位
+  // 3 位 Boss 数量 + 6 个 3 位有序 Boss 槽位
   pushBits(bits, cfg.bosses.length, 3);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const boss = cfg.bosses[i];
     const bIdx = boss ? Math.max(0, CUSTOM_ROOM_BOSS_ORDER.indexOf(boss)) : 0;
     pushBits(bits, bIdx, 3);
@@ -709,10 +715,10 @@ export function encodeCustomRoomCode(rawConfig: CustomRoomConfig): string {
     const stacks = Math.max(0, Math.min(def.maxStacks, cfg.upgrades[def.id] ?? 0));
     pushBits(bits, stacks, 3);
   }
-  // 8 位校验码（覆盖前 70 位）
+  // 8 位校验码（覆盖前 73 位）
   const checksum = computePayloadChecksum(bits);
   pushBits(bits, checksum, 8);
-  // 末尾补零凑满 80 位（16 个 Base32 字符）
+  // 末尾补零凑满 90 位（18 个 Base32 字符）
   while (bits.length < CODE_TOTAL_CHARS * 5) {
     bits.push(0);
   }
@@ -721,11 +727,11 @@ export function encodeCustomRoomCode(rawConfig: CustomRoomConfig): string {
   for (let i = 0; i < CODE_TOTAL_CHARS; i++) {
     body += CODE_ALPHABET[readBits(bits, i * 5, 5)];
   }
-  return `${CODE_PREFIX}-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}-${body.slice(12, 16)}`;
+  return `${CODE_PREFIX}-${body.slice(0, 6)}-${body.slice(6, 12)}-${body.slice(12, 18)}`;
 }
 
 /**
- * 解析并校验自定义挑战房短码（同时兼容新版 `MC2-...` 与历史 `MC1-...` 短码）
+ * 解析并校验自定义挑战房短码（同时兼容新版 `MC3-...` 与历史 `MC2-...` / `MC1-...` 短码）
  * - 自动忽略首尾空白、大小写与横杠位置；
  * - 校验前缀、长度、字符集、版本号与 8 位校验码，防止误输入导致异常配置。
  */
@@ -734,13 +740,14 @@ export function decodeCustomRoomCode(raw: string): DecodeCustomRoomResult {
     return { ok: false, error: '请输入有效的房间短码' };
   }
   const cleaned = raw.trim().toUpperCase().replace(/[\s-]+/g, '');
-  const isV2 = cleaned.startsWith(CODE_PREFIX);
+  const isV3 = cleaned.startsWith(CODE_PREFIX);
+  const isV2 = cleaned.startsWith(CODE_PREFIX_V2);
   const isV1 = cleaned.startsWith(CODE_PREFIX_V1);
-  if (!isV2 && !isV1) {
-    return { ok: false, error: `短码须以 ${CODE_PREFIX}- 或 ${CODE_PREFIX_V1}- 开头` };
+  if (!isV3 && !isV2 && !isV1) {
+    return { ok: false, error: `短码须以 ${CODE_PREFIX}-、${CODE_PREFIX_V2}- 或 ${CODE_PREFIX_V1}- 开头` };
   }
-  const expectedPrefix = isV2 ? CODE_PREFIX : CODE_PREFIX_V1;
-  const expectedChars = isV2 ? CODE_TOTAL_CHARS : CODE_V1_TOTAL_CHARS;
+  const expectedPrefix = isV3 ? CODE_PREFIX : isV2 ? CODE_PREFIX_V2 : CODE_PREFIX_V1;
+  const expectedChars = isV3 ? CODE_TOTAL_CHARS : isV2 ? CODE_V2_TOTAL_CHARS : CODE_V1_TOTAL_CHARS;
   const body = cleaned.slice(expectedPrefix.length);
   if (body.length !== expectedChars) {
     return { ok: false, error: `短码长度应为 ${expectedChars} 位字符（不含前缀与横杠）` };
@@ -756,17 +763,22 @@ export function decodeCustomRoomCode(raw: string): DecodeCustomRoomResult {
   }
 
   const version = readBits(bits, 0, 4);
-  const targetVer = isV2 ? CODE_VERSION : CODE_VERSION_V1;
+  const targetVer = isV3 ? CODE_VERSION : isV2 ? CODE_VERSION_V2 : CODE_VERSION_V1;
   if (version !== targetVer) {
     return { ok: false, error: `不支持的短码版本（v${version}）` };
   }
 
-  const payloadLen = isV2 ? 70 : 63;
+  const payloadLen = isV3 ? 73 : isV2 ? 70 : 63;
   const payload = bits.slice(0, payloadLen);
   const expectedChecksum = computePayloadChecksum(payload);
   const actualChecksum = readBits(bits, payloadLen, 8);
   if (expectedChecksum !== actualChecksum) {
     return { ok: false, error: '短码校验失败，请检查是否漏复制或输错字符' };
+  }
+  // 校验末尾补零位未被篡改，确保短码任意字符变更均会被拦截
+  const trailingBits = bits.slice(payloadLen + 8);
+  if (trailingBits.some((bit) => bit !== 0)) {
+    return { ok: false, error: '短码尾位校验失败，请检查是否输错字符' };
   }
 
   let cursor = 4;
@@ -781,8 +793,8 @@ export function decodeCustomRoomCode(raw: string): DecodeCustomRoomResult {
   const bossCount = readBits(bits, cursor, 3);
   cursor += 3;
 
-  const bossSlotCount = isV2 ? 5 : 4;
-  const bossSlotWidth = isV2 ? 3 : 2;
+  const bossSlotCount = isV3 ? 6 : isV2 ? 5 : 4;
+  const bossSlotWidth = isV3 || isV2 ? 3 : 2;
   const bosses: BossKind[] = [];
   const maxBossSlots = Math.min(bossSlotCount, bossCount);
   for (let i = 0; i < bossSlotCount; i++) {

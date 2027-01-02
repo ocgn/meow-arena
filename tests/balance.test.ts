@@ -81,7 +81,7 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     }
   });
 
-  it('第 5–30 波五位 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
+  it('第 5–30 波六位 Boss 按登场阶数统一缩放，TTK 稳定落在健康节奏区间且伤害有界', () => {
     const bossWaves = [5, 10, 15, 20, 25, 30] as const;
     const bossRotation = [
       'boss_robovac',
@@ -89,20 +89,16 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
       'boss_mecha_hound',
       'boss_nighthawk_drone',
       'boss_espresso_titan',
+      'boss_onsen_tanuki',
     ] as const;
     let prevBossHp = 0;
     for (const wave of bossWaves) {
       const queue = buildWaveQueue(wave);
       const bossKind = queue.find((k) => ENEMY_TEMPLATES[k].isBoss)!;
-      expect(bossKind).toBe(bossRotation[(Math.floor(wave / 5) - 1) % 5]);
+      expect(bossKind).toBe(bossRotation[(Math.floor(wave / 5) - 1) % 6]);
 
       const stats = computeEnemyWaveStats(bossKind, wave);
-      if (wave <= 25) {
-        expect(stats.maxHp).toBeGreaterThan(prevBossHp);
-      } else {
-        // W30 循环回 MK-V（tier 6），血量仍明显高于前轮同名 Boss
-        expect(stats.maxHp).toBeGreaterThan(computeEnemyWaveStats('boss_robovac', 5).maxHp * 2.5);
-      }
+      expect(stats.maxHp).toBeGreaterThan(prevBossHp);
       expect(stats.damageScale).toBeLessThanOrEqual(1.42 + 1e-6);
       expect(stats.orbDamage).toBeLessThanOrEqual(16);
       // 保障第 30 波二阶段重砸（基础伤害 +3）仍低于 Chuyi 满血的 32%
@@ -122,6 +118,7 @@ describe('波次伤害曲线回归测试与双猫平衡性', () => {
     expect(computeEnemyWaveStats('boss_mecha_hound', 15).maxHp).toBeGreaterThanOrEqual(1150);
     expect(computeEnemyWaveStats('boss_nighthawk_drone', 20).maxHp).toBeGreaterThanOrEqual(1400);
     expect(computeEnemyWaveStats('boss_espresso_titan', 25).maxHp).toBeGreaterThanOrEqual(1800);
+    expect(computeEnemyWaveStats('boss_onsen_tanuki', 30).maxHp).toBeGreaterThanOrEqual(2200);
   });
 
   it('波次队列过渡平滑（无 W4→W6 陡跳），高波次精英上限与刷怪节奏受控', () => {

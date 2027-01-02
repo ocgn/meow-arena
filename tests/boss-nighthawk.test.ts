@@ -20,14 +20,15 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第四位 Boss 星辉夜鹰无人机 O-IV 多阶段战斗与星辉翎羽徽章解锁', () => {
-  it('每 5 波按五位 Boss 轮换派驻，第 20/45 波登场星辉夜鹰无人机 O-IV', () => {
+  it('每 5 波按六位 Boss 轮换派驻，第 20/50 波登场星辉夜鹰无人机 O-IV', () => {
     expect(buildWaveQueue(5)).toContain('boss_robovac');
     expect(buildWaveQueue(10)).toContain('boss_vacuum_golem');
     expect(buildWaveQueue(15)).toContain('boss_mecha_hound');
     expect(buildWaveQueue(20)).toContain('boss_nighthawk_drone');
     expect(buildWaveQueue(25)).toContain('boss_espresso_titan');
-    expect(buildWaveQueue(30)).toContain('boss_robovac');
-    expect(buildWaveQueue(45)).toContain('boss_nighthawk_drone');
+    expect(buildWaveQueue(30)).toContain('boss_onsen_tanuki');
+    expect(buildWaveQueue(35)).toContain('boss_robovac');
+    expect(buildWaveQueue(50)).toContain('boss_nighthawk_drone');
     expect(computeEnemyWaveStats('boss_nighthawk_drone', 20).maxHp).toBe(1446);
   });
 

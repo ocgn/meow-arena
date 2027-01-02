@@ -1,8 +1,8 @@
 /**
  * 《喵星竞技场（Meow Arena）》双猫羁绊剧情图鉴模块
  *
- * 严格保持零 DOM / Canvas 依赖，单源真理映射 SKIT_SCRIPTS 全部 20 部小剧场
- * （开场 10 / Boss 击败 5 / 凯旋 5），支持独立 localStorage 持久化、老存档静默补发、
+ * 严格保持零 DOM / Canvas 依赖，单源真理映射 SKIT_SCRIPTS 全部 21 部小剧场
+ * （开场 10 / Boss 击败 6 / 凯旋 5），支持独立 localStorage 持久化、老存档静默补发、
  * 分类筛选、连播列表构建与情绪角标解析。
  */
 
@@ -54,7 +54,7 @@ export interface SkitCodexDef {
   unlockHint: string;
 }
 
-/** 固定排序的 20 部双猫小剧场清单（开场 10 + Boss 击败 5 + 凯旋 5） */
+/** 固定排序的 21 部双猫小剧场清单（开场 10 + Boss 击败 6 + 凯旋 5） */
 export const SKIT_CODEX_ORDER: readonly string[] = [
   // 开场小剧场（10）
   'intro_living_1',
@@ -67,12 +67,13 @@ export const SKIT_CODEX_ORDER: readonly string[] = [
   'intro_boss_rush',
   'intro_daily',
   'intro_coop',
-  // Boss 击败小剧场（5）
+  // Boss 击败小剧场（6）
   'boss_ko_robovac',
   'boss_ko_golem',
   'boss_ko_hound',
   'boss_ko_nighthawk',
   'boss_ko_espresso',
+  'boss_ko_onsen',
   // 凯旋小剧场（5）
   'victory_flawless',
   'victory_boss_rush',
@@ -81,7 +82,7 @@ export const SKIT_CODEX_ORDER: readonly string[] = [
   'victory_sprint10',
 ] as const;
 
-/** 全部 20 部双猫小剧场图鉴元数据（严格与 SKIT_SCRIPTS 键集合 1:1 对应） */
+/** 全部 21 部双猫小剧场图鉴元数据（严格与 SKIT_SCRIPTS 键集合 1:1 对应） */
 export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
   intro_living_1: {
     id: 'intro_living_1',
@@ -141,7 +142,7 @@ export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
   },
   intro_boss_rush: {
     id: 'intro_boss_rush',
-    title: '五强排好队省跑路',
+    title: '六强排好队省跑路',
     trigger: 'intro',
     tagLabel: 'Boss 连战',
     accentColor: '#FF7C6B',
@@ -203,6 +204,14 @@ export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
     accentColor: '#E8A85C',
     unlockHint: '击破蒸汽浓缩咖啡泰坦 E-X',
   },
+  boss_ko_onsen: {
+    id: 'boss_ko_onsen',
+    title: '湿哒哒的柚子皮',
+    trigger: 'boss_ko',
+    tagLabel: 'T-VI',
+    accentColor: '#62D4E6',
+    unlockHint: '击破晴雪温泉机械狸猫 T-VI',
+  },
   victory_flawless: {
     id: 'victory_flawless',
     title: '一撮银毛都没乱',
@@ -215,7 +224,7 @@ export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
     id: 'victory_boss_rush',
     title: '统治客厅后晒肚皮',
     trigger: 'victory',
-    tagLabel: '五冠凯旋',
+    tagLabel: '六冠凯旋',
     accentColor: '#FF9A76',
     unlockHint: '通关「Boss 连战」模式',
   },
@@ -352,7 +361,7 @@ export function formatSkitCodexSummary(codex: SkitCodexData): SkitCodexSummary {
   };
 }
 
-/** 统计全部 20 部剧本中双猫各自的台词句数（用于剧情图鉴顶栏统计摘要） */
+/** 统计全部 21 部剧本中双猫各自的台词句数（用于剧情图鉴顶栏统计摘要） */
 export function getSkitDialogueStats(): { haruLines: number; chuyiLines: number; totalLines: number } {
   let haruLines = 0;
   let chuyiLines = 0;
@@ -406,6 +415,7 @@ export function syncSkitCodexFromProgress(
   if (snap.bossCodex.boss_mecha_hound?.defeated) add('boss_ko_hound');
   if (snap.bossCodex.boss_nighthawk_drone?.defeated) add('boss_ko_nighthawk');
   if (snap.bossCodex.boss_espresso_titan?.defeated) add('boss_ko_espresso');
+  if (snap.bossCodex.boss_onsen_tanuki?.defeated) add('boss_ko_onsen');
 
   if (snap.bossRushClears > 0) {
     add('intro_boss_rush');

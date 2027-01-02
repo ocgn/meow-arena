@@ -30,13 +30,13 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第五位 Boss 蒸汽浓缩咖啡泰坦 E-X、全 10 种图鉴与五冠至尊奖励体系', () => {
-  it('五位 Boss 与五套场景一一对应轮换，W25/W50 登场蒸汽浓缩咖啡泰坦 E-X', () => {
-    expect(BOSS_CODEX_ORDER).toHaveLength(5);
-    expect(ENEMY_CODEX_ORDER).toHaveLength(10);
-    expect(DUAL_BOSS_REWARD_NAME).toBe('五冠至尊徽章');
+  it('六位 Boss 与六套场景一一对应轮换，W25/W55 登场蒸汽浓缩咖啡泰坦 E-X', () => {
+    expect(BOSS_CODEX_ORDER).toHaveLength(6);
+    expect(ENEMY_CODEX_ORDER).toHaveLength(11);
+    expect(DUAL_BOSS_REWARD_NAME).toBe('六冠至尊徽章');
     expect(getBossShortCode('boss_espresso_titan')).toBe('E-X');
     expect(buildWaveQueue(25)).toContain('boss_espresso_titan');
-    expect(buildWaveQueue(50)).toContain('boss_espresso_titan');
+    expect(buildWaveQueue(55)).toContain('boss_espresso_titan');
     expect(computeEnemyWaveStats('boss_espresso_titan', 25).maxHp).toBe(1849);
   });
 
@@ -170,14 +170,16 @@ describe('第五位 Boss 蒸汽浓缩咖啡泰坦 E-X、全 10 种图鉴与五�
     expect(computeCodexBonuses(state.bossCodex).startCritBonus).toBe(0);
     expect(state.bannerText).toContain('E-X');
 
-    // 集齐其余 4 位 Boss 达成五冠至尊
+    // 集齐其余 5 位 Boss 达成六冠至尊
     recordBossDefeat(state.bossCodex, 'boss_robovac', 5);
     recordBossDefeat(state.bossCodex, 'boss_vacuum_golem', 10);
     recordBossDefeat(state.bossCodex, 'boss_mecha_hound', 15);
     recordBossDefeat(state.bossCodex, 'boss_nighthawk_drone', 20);
+    recordBossDefeat(state.bossCodex, 'boss_onsen_tanuki', 30);
     const full = computeCodexBonuses(state.bossCodex);
     expect(full.dualMastered).toBe(true);
     expect(full.startAttackBonus).toBeCloseTo(0.08, 5);
+    expect(full.startDodgeCooldownBonus).toBeCloseTo(0.08, 5);
     expect(full.startCritBonus).toBeCloseTo(0.05, 5);
     expect(full.startEnergyBonus).toBe(15);
   });

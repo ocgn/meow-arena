@@ -179,7 +179,7 @@ export const SKIT_SCRIPTS: Record<string, SkitScript> = {
       {
         speaker: 'haru',
         mood: 'smug',
-        text: '五个大家伙排好队，省得跑来跑去。',
+        text: '六个大家伙排好队，省得跑来跑去。',
         duration: 2.35,
       },
       {
@@ -318,6 +318,24 @@ export const SKIT_SCRIPTS: Record<string, SkitScript> = {
       },
     ],
   },
+  boss_ko_onsen: {
+    id: 'boss_ko_onsen',
+    trigger: 'boss_ko',
+    lines: [
+      {
+        speaker: 'haru',
+        mood: 'calm',
+        text: '湿哒哒的柚子皮，勉强没溅湿肚皮。',
+        duration: 2.35,
+      },
+      {
+        speaker: 'chuyi',
+        mood: 'happy',
+        text: '蓬松狮鬃一甩就干，泡汤加双罐！',
+        duration: 2.35,
+      },
+    ],
+  },
 
   // ---------- 凯旋小剧场（victory） ----------
   victory_flawless: {
@@ -345,7 +363,7 @@ export const SKIT_SCRIPTS: Record<string, SkitScript> = {
       {
         speaker: 'chuyi',
         mood: 'roar',
-        text: '五冠全制霸！本狮王宣布统治客厅！',
+        text: '六冠全制霸！本狮王宣布统治客厅！',
         duration: 2.5,
       },
       {
@@ -467,6 +485,8 @@ export function selectBossKoSkitScript(bossKind: BossKind): SkitScript {
       return SKIT_SCRIPTS.boss_ko_nighthawk;
     case 'boss_espresso_titan':
       return SKIT_SCRIPTS.boss_ko_espresso;
+    case 'boss_onsen_tanuki':
+      return SKIT_SCRIPTS.boss_ko_onsen;
     case 'boss_robovac':
     default:
       return SKIT_SCRIPTS.boss_ko_robovac;

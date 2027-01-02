@@ -26,7 +26,7 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励', () => {
-  it('每 5 波按 MK-V → G-IX → K-9 → O-IV → E-X 五位 Boss 轮换压轴', () => {
+  it('每 5 波按 MK-V → G-IX → K-9 → O-IV → E-X → T-VI 六位 Boss 轮换压轴', () => {
     expect(buildWaveQueue(5)).toContain('boss_robovac');
     expect(buildWaveQueue(5)).not.toContain('boss_vacuum_golem');
 
@@ -36,9 +36,10 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(buildWaveQueue(15)).toContain('boss_mecha_hound');
     expect(buildWaveQueue(20)).toContain('boss_nighthawk_drone');
     expect(buildWaveQueue(25)).toContain('boss_espresso_titan');
-    expect(buildWaveQueue(30)).toContain('boss_robovac');
-    expect(buildWaveQueue(35)).toContain('boss_vacuum_golem');
-    expect(buildWaveQueue(40)).toContain('boss_mecha_hound');
+    expect(buildWaveQueue(30)).toContain('boss_onsen_tanuki');
+    expect(buildWaveQueue(35)).toContain('boss_robovac');
+    expect(buildWaveQueue(40)).toContain('boss_vacuum_golem');
+    expect(buildWaveQueue(45)).toContain('boss_mecha_hound');
   });
 
   it('G-IX 三段招式（旋风吸尘、落雷阵、电弧螺旋弹）与轻重击打断规则正常运转', () => {
@@ -151,6 +152,7 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
       startMaxHpBonus: 0,
       startMoveSpeedBonus: 0,
       startAttackBonus: 0,
+      startDodgeCooldownBonus: 0,
       startEnergyBonus: 0,
       startCritBonus: 0,
       dualMastered: false,
@@ -196,12 +198,17 @@ describe('第二位 Boss 雷霆吸尘器魔像 G-IX 与 Boss 图鉴解锁奖励'
     expect(recordBossDefeat(state.bossCodex, 'boss_nighthawk_drone', 20)).toBe(true);
     expect(computeCodexBonuses(state.bossCodex).dualMastered).toBe(false);
 
-    // 解锁第五位蒸汽浓缩咖啡泰坦 E-X：五 Boss 制霸后协同 +15、护盾 +1、最大生命 +16、移速 +8%、攻击 +8%、能量 +15、暴击 +5%
+    // 解锁第五位蒸汽浓缩咖啡泰坦 E-X（5/6 尚未六冠制霸）
     expect(recordBossDefeat(state.bossCodex, 'boss_espresso_titan', 25)).toBe(true);
+    expect(computeCodexBonuses(state.bossCodex).dualMastered).toBe(false);
+
+    // 解锁第六位晴雪温泉机械狸猫 T-VI：六 Boss 制霸后协同 +15、护盾 +1、最大生命 +16、移速 +8%、攻击 +8%、闪避冷却 -8%、能量 +15、暴击 +5%
+    expect(recordBossDefeat(state.bossCodex, 'boss_onsen_tanuki', 30)).toBe(true);
     const normalized = normalizeBossCodex(state.bossCodex);
-    expect(countDefeatedBosses(normalized)).toBe(5);
+    expect(countDefeatedBosses(normalized)).toBe(6);
     expect(computeCodexBonuses(normalized).startMoveSpeedBonus).toBeCloseTo(0.08, 5);
     expect(computeCodexBonuses(normalized).startAttackBonus).toBeCloseTo(0.08, 5);
+    expect(computeCodexBonuses(normalized).startDodgeCooldownBonus).toBeCloseTo(0.08, 5);
     expect(computeCodexBonuses(normalized).startCritBonus).toBeCloseTo(0.05, 5);
     expect(computeCodexBonuses(normalized).dualMastered).toBe(true);
     startNewGame(state, 'chuyi');

@@ -1,6 +1,6 @@
 /**
  * 精灵表与像素头像加载器
- * - 使用单源真理清单 SPRITE_ASSET_MANIFEST 管理全部 38 项静态 PNG
+ * - 使用单源真理清单 SPRITE_ASSET_MANIFEST 管理全部 40 项静态 PNG
  * - 使用 import.meta.env.BASE_URL 兼容本地 dev 与 GitHub Pages `/meow-arena/` 子路径
  * - 支持实时进度回调（按数量与字节权重平滑递增）、单次自动重试与异步图片解码兜底
  */
@@ -29,6 +29,8 @@ export interface SpriteAssets {
   bossNighthawkIcon: HTMLImageElement;
   bossEspressoSheet: HTMLImageElement;
   bossEspressoIcon: HTMLImageElement;
+  bossOnsenSheet: HTMLImageElement;
+  bossOnsenIcon: HTMLImageElement;
   eliteMouseSheet: HTMLImageElement;
   eliteYarnSheet: HTMLImageElement;
   eliteCrown: HTMLImageElement;
@@ -71,6 +73,8 @@ export const SPRITE_ASSET_MANIFEST: readonly SpriteAssetManifestEntry<keyof Spri
   { key: 'bossNighthawkIcon', file: 'boss_nighthawk_icon.png', label: 'O-IV 徽章', estimatedBytes: 472 },
   { key: 'bossEspressoSheet', file: 'boss_espresso_titan_sheet.png', label: 'Boss · 浓缩咖啡泰坦 E-X', estimatedBytes: 4395 },
   { key: 'bossEspressoIcon', file: 'boss_espresso_icon.png', label: 'E-X 徽章', estimatedBytes: 470 },
+  { key: 'bossOnsenSheet', file: 'boss_onsen_tanuki_sheet.png', label: 'Boss · 温泉机械狸猫 T-VI', estimatedBytes: 5005 },
+  { key: 'bossOnsenIcon', file: 'boss_onsen_icon.png', label: 'T-VI 徽章', estimatedBytes: 508 },
   { key: 'eliteMouseSheet', file: 'elite_mouse_sheet.png', label: '精英强化发条鼠', estimatedBytes: 877 },
   { key: 'eliteYarnSheet', file: 'elite_yarn_sheet.png', label: '精英静电毛线球', estimatedBytes: 1543 },
   { key: 'eliteCrown', file: 'elite_crown.png', label: '精英皇冠徽章', estimatedBytes: 249 },

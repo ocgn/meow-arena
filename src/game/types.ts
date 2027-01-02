@@ -156,7 +156,7 @@ export interface DecorYarnBall {
 /** 角色动画状态（对应精灵表行索引） */
 export type CatAnimState = 'idle' | 'run' | 'attack' | 'dodge' | 'ult' | 'hurt' | 'victory' | 'charge';
 
-/** 敌人类型（含精英怪变种与五位多阶段 Boss） */
+/** 敌人类型（含精英怪变种与六位多阶段 Boss） */
 export type EnemyKind =
   | 'mouse'
   | 'yarn'
@@ -167,7 +167,8 @@ export type EnemyKind =
   | 'boss_vacuum_golem'
   | 'boss_mecha_hound'
   | 'boss_nighthawk_drone'
-  | 'boss_espresso_titan';
+  | 'boss_espresso_titan'
+  | 'boss_onsen_tanuki';
 
 /** Boss 类型标识（用于图鉴与解锁奖励） */
 export type BossKind =
@@ -175,7 +176,8 @@ export type BossKind =
   | 'boss_vacuum_golem'
   | 'boss_mecha_hound'
   | 'boss_nighthawk_drone'
-  | 'boss_espresso_titan';
+  | 'boss_espresso_titan'
+  | 'boss_onsen_tanuki';
 
 /** 单个 Boss 图鉴解锁记录 */
 export interface BossCodexEntry {
@@ -316,7 +318,7 @@ export interface MetaProgressData {
   displayedToybox: ToyboxItemId[];
 }
 
-/** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段 / O-IV 三段 / E-X 三段） */
+/** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段 / O-IV 三段 / E-X 三段 / T-VI 三段） */
 export type BossPattern =
   | 'none'
   | 'charge'
@@ -333,7 +335,10 @@ export type BossPattern =
   | 'meteor_sweep'
   | 'steam_surge'
   | 'crema_geyser'
-  | 'espresso_whirl';
+  | 'espresso_whirl'
+  | 'yuzu_bomb'
+  | 'bamboo_cannon'
+  | 'onsen_mist';
 
 /** Boss 落雷阵锁定目标点 */
 export interface BossStrikeTarget {
@@ -861,6 +866,9 @@ export type AudioEventType =
   | 'boss_meteor'
   | 'boss_steam'
   | 'boss_geyser'
+  | 'boss_yuzu'
+  | 'boss_water'
+  | 'boss_mist'
   | 'scene_shift'
   | 'achievement_unlock'
   | 'shop_buy'

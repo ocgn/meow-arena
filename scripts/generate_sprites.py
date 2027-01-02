@@ -3417,6 +3417,387 @@ def build_boss_espresso_icon() -> Image.Image:
     return cv.img
 
 
+def build_boss_onsen_tanuki_sheet() -> Image.Image:
+    """
+    绘制 384×64（6 列 × 1 行，每帧 64×64）第六位高阶 Boss「晴雪温泉机械狸猫 T-VI」精灵表。
+    - 帧 0..1：踏雪巡游态（桧木雪屐交替迈步、条纹机关大尾轻摆、头顶白手巾与碧绿竹叶微晃、青花炉泛起碧青泉光）
+    - 帧 2..3：水炮蓄能态（双肩竹筒水炮抬升聚水、炮口亮起青白水核、金柚耳环与肚炉翻涌沸波）
+    - 帧 4..5：二阶段「温泉雾隐态!」（轮廓外飘出无黑描边柔雾岚云与雪星、装甲缝隙透出青岚/赤金幽光、双目转赤金白炽）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#140E0E")
+    # 暖栗桧木铁甲（4 层色阶）
+    wood_hi = hex_rgba("#9A7456")
+    wood = hex_rgba("#6E4F3A")
+    wood_mid = hex_rgba("#4D3526")
+    wood_dk = hex_rgba("#2E1F17")
+    # 奶油浅毛颊与温泉白手巾
+    cream_hi = hex_rgba("#FFFDF7")
+    cream = hex_rgba("#F2E8D5")
+    cream_mid = hex_rgba("#CEC0A9")
+    towel_stripe = hex_rgba("#E08498")
+    # 古铜与抛光青铜构件（4 层色阶）
+    bronze_hi = hex_rgba("#F0D088")
+    bronze = hex_rgba("#C4944A")
+    bronze_mid = hex_rgba("#8C652D")
+    bronze_dk = hex_rgba("#593E1B")
+    # 青翠竹筒水炮与变身竹叶
+    bamboo_hi = hex_rgba("#A8E68C")
+    bamboo = hex_rgba("#66B055")
+    bamboo_mid = hex_rgba("#3D7A36")
+    bamboo_dk = hex_rgba("#234B22")
+    # 晴雪碧青泉水与青岚二阶段辉光
+    aqua_hi = hex_rgba("#E0FCFF")
+    aqua = hex_rgba("#62D4E6")
+    aqua_mid = hex_rgba("#2B8EA3")
+    aqua_dk = hex_rgba("#1A4F63")
+    # 金柚爆弹色与二阶段炽绯符光
+    yuzu_hi = hex_rgba("#FFF4A8")
+    yuzu = hex_rgba("#F5B636")
+    yuzu_dk = hex_rgba("#BA6D18")
+    rage_hi = hex_rgba("#FFE0C4")
+    rage = hex_rgba("#FF624F")
+    rage_dk = hex_rgba("#9E1E2B")
+    # 深炭狸猫眼罩与尾环
+    mask_dk = hex_rgba("#261918")
+    mask_mid = hex_rgba("#3D2B28")
+    # 柔和温泉白雾（仅用于黑描边之外）
+    mist_hi = (255, 255, 255, 232)
+    mist = (224, 246, 252, 200)
+    mist_aqua = (138, 232, 247, 185)
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        alt = f % 2
+        cx = 32
+        bob = (1 if alt == 1 else 0) if not is_warn else (-1 if alt == 1 else 0)
+        cy = 34 + bob
+
+        # 1. 后方蓬松机关条纹狸猫大尾（略微右倾高扬，与右竹筒炮错开剪影更立体）
+        tail_wag = (alt * 2 - 1) if not is_warn else (2 if alt == 0 else -1)
+        tx1, ty1 = cx + 21, cy + 4 + tail_wag
+        tx2, ty2 = cx + 24, cy - 3 + tail_wag
+        cv.fill_ellipse(
+            tx1,
+            ty1 + 2,
+            6.2,
+            4.8,
+            lambda x, y, nx, ny: wood_hi if ny < -0.45 else (wood if ny < 0.2 else wood_mid),
+        )
+        cv.fill_ellipse(
+            tx2,
+            ty2 + 1,
+            4.8,
+            4.0,
+            lambda x, y, nx, ny: mask_mid if ny < -0.25 else mask_dk,
+        )
+        # 清晰深炭×暖栗横环纹与古铜饰环
+        cv.draw_line(tx1 - 2, ty1 + 3, tx1 + 4, ty1, mask_dk)
+        cv.draw_line(tx1 - 1, ty1 + 1, tx1 + 4, ty1 - 2, wood_hi)
+        cv.fill_rect(tx1 - 3, ty1 + 1, 2, 4, bronze_mid)
+        cv.set(tx1 - 3, ty1 + 1, bronze_hi)
+        if is_rage:
+            cv.set(tx2, ty2 - 1, aqua_hi)
+
+        # 2. 双足厚重桧木雪屐底足（交替踏步）
+        for side in (-1, 1):
+            step = (1 if (side == -1 and alt == 0) or (side == 1 and alt == 1) else -1) if not is_warn else 0
+            lx = cx + side * 10
+            ly = 50 + step
+            # 古铜踝柱
+            cv.fill_rect(lx - 3, 45 + bob, 6, 6, wood_dk)
+            cv.fill_rect(lx - 2, 45 + bob, 4, 5, bronze_mid)
+            cv.set(lx - 1, 46 + bob, bronze_hi)
+            # 桧木双齿雪屐底板
+            cv.fill_rect(lx - 6, ly, 12, 6, wood_dk)
+            cv.fill_rect(lx - 5, ly + 1, 10, 4, wood)
+            cv.fill_rect(lx - 5, ly + 1, 10, 1, wood_hi)
+            # 古铜包头与雪屐齿缝
+            cv.fill_rect(lx - 5, ly + 4, 3, 2, bronze_dk)
+            cv.fill_rect(lx + 2, ly + 4, 3, 2, bronze_dk)
+            cv.set(lx - 4, ly + 2, aqua_hi if is_rage else bronze_hi)
+            cv.set(lx + 3, ly + 2, bronze)
+            # 薄雪点缀在屐面前沿
+            cv.fill_rect(lx - 3, ly + 1, 4, 1, cream_hi)
+
+        # 3. 敦实桶形木甲身躯（4 层色阶 + 竖木板缝 + 古铜双箍）
+        cv.fill_ellipse(
+            cx,
+            cy + 4,
+            17,
+            13,
+            lambda x, y, nx, ny: (
+                wood_hi if ny < -0.5 and abs(nx) < 0.72
+                else (wood if ny < 0.08 and nx < 0.4 else (wood_mid if ny < 0.65 else wood_dk))
+            ),
+        )
+        # 竖向木桶板接缝阴影
+        for px in (cx - 10, cx - 5, cx + 5, cx + 10):
+            cv.draw_line(px, cy - 4, px, cy + 14, wood_dk)
+        # 腰部古铜桶箍与四颗铆钉
+        cv.fill_rect(cx - 16, cy + 6, 32, 3, bronze_dk)
+        cv.fill_rect(cx - 15, cy + 7, 30, 2, bronze)
+        cv.fill_rect(cx - 14, cy + 7, 20, 1, bronze_hi)
+        for rx in (cx - 13, cx - 8, cx + 8, cx + 13):
+            cv.set(rx, cy + 7, bronze_hi)
+            cv.set(rx, cy + 8, wood_dk)
+
+        # 中央圆拱青花瓷温泉肚炉（可见碧青翻涌泉水与漂浮金柚核）
+        cv.fill_ellipse(
+            cx,
+            cy + 5,
+            8.5,
+            7.2,
+            lambda x, y, nx, ny: bronze_hi if ny < -0.3 else (bronze if ny < 0.35 else bronze_dk),
+        )
+        cv.fill_ellipse(
+            cx,
+            cy + 5,
+            6.5,
+            5.4,
+            lambda x, y, nx, ny: (
+                (rage_hi if ny < -0.35 else (rage if ny < 0.25 else rage_dk))
+                if is_rage
+                else (aqua_hi if ny < -0.45 else (aqua if ny < 0.2 else aqua_mid))
+            ),
+        )
+        # 肚炉内部青海波白纹与金柚核心
+        wave_off = alt
+        if is_rage:
+            cv.fill_ellipse(cx, cy + 5, 3.0, 2.5, lambda x, y, nx, ny: yuzu_hi if ny < 0 else rage_hi)
+            # 保留一层冰青沸浪边，呈现温泉水雾与赤金核心的对冲感
+            cv.fill_rect(cx - 5, cy + 3, 3, 1, aqua_hi)
+            cv.fill_rect(cx + 2, cy + 7, 3, 1, aqua_hi)
+            cv.set(cx - 3 + wave_off, cy + 2, aqua)
+            cv.set(cx + 3 - wave_off, cy + 8, aqua)
+        else:
+            cv.fill_rect(cx - 4 + wave_off, cy + 4, 3, 1, aqua_hi)
+            cv.fill_rect(cx + 1 - wave_off, cy + 6, 3, 1, aqua_hi)
+            cv.fill_ellipse(cx, cy + 4, 2.2, 2.0, lambda x, y, nx, ny: yuzu_hi if ny < 0 else yuzu)
+            cv.set(cx, cy + 2, bamboo)
+        # 玻璃斜高光
+        cv.set(cx - 4, cy + 2, cream_hi)
+        cv.set(cx - 3, cy + 1, aqua_hi)
+
+        # 4. 标志性双肩青翠竹筒水炮（左右对称架设，蓄力帧粗壮上扬拉开剪影）
+        for side in (-1, 1):
+            pivot_x = cx + side * 17
+            pivot_y = cy - 4
+            # 古铜炮架肩球
+            cv.fill_ellipse(
+                pivot_x,
+                pivot_y,
+                4.8,
+                4.8,
+                lambda x, y, nx, ny: bronze_hi if ny < -0.35 else (bronze if ny < 0.25 else bronze_mid),
+            )
+            # 粗壮竹筒炮管
+            tip_x = cx + side * (25 if is_warn else 24)
+            tip_y = (cy - 12 + alt) if is_warn else (cy - 5 - (2 if is_rage else 0) + (side * alt if is_rage else 0))
+            for k in range(-3, 4):
+                col = bamboo_hi if k <= -2 else (bamboo if k <= 0 else (bamboo_mid if k == 1 else bamboo_dk))
+                cv.draw_line(pivot_x, pivot_y + k, tip_x, tip_y + k, col)
+            # 竹节中箍与加宽古铜炮口环
+            mid_x = (pivot_x + tip_x) // 2
+            mid_y = (pivot_y + tip_y) // 2
+            cv.fill_rect(mid_x - 2, mid_y - 3, 4, 7, bamboo_dk)
+            cv.fill_rect(mid_x - 1, mid_y - 2, 2, 5, bamboo_mid)
+            cv.set(mid_x - 1, mid_y - 2, bronze_hi)
+            cv.fill_rect(tip_x - 3, tip_y - 4, 6, 8, bronze_dk)
+            cv.fill_rect(tip_x - 2, tip_y - 3, 4, 6, bronze_hi if is_warn else bronze)
+            # 炮口深孔与蓄能水核
+            cv.fill_rect(tip_x + (1 if side > 0 else -2), tip_y - 2, 1, 4, aqua_dk)
+            if is_warn or is_rage:
+                glow = rage_hi if is_rage and alt == 1 else aqua_hi
+                cv.fill_rect(tip_x + (0 if side > 0 else -2), tip_y - 2, 2, 4, aqua if not is_rage else rage)
+                cv.set(tip_x + (1 if side > 0 else -1), tip_y - 1, glow)
+
+        # 5. 圆润机械狸猫大头、耳罩与头顶温泉手巾+竹叶
+        hx, hy = cx, cy - 11
+        # 两侧可爱圆润狸猫耳（外栗褐、内古铜/二阶段赤金）
+        for side in (-1, 1):
+            ex = hx + side * 10
+            ey = hy - 8
+            cv.fill_ellipse(
+                ex,
+                ey,
+                4.4,
+                4.4,
+                lambda x, y, nx, ny: mask_dk if nx * nx + ny * ny > 0.5 else (wood_hi if ny < 0 else wood),
+            )
+            cv.fill_ellipse(
+                ex,
+                ey + 1,
+                2.2,
+                2.2,
+                lambda x, y, nx, ny: (yuzu_hi if is_warn else (rage if is_rage else cream)),
+            )
+
+        # 主头颅轮廓
+        cv.fill_ellipse(
+            hx,
+            hy,
+            13.5,
+            9.8,
+            lambda x, y, nx, ny: (
+                wood_hi if ny < -0.58 and abs(nx) < 0.72
+                else (wood if ny < 0.08 and nx < 0.35 else (wood_mid if ny < 0.6 else wood_dk))
+            ),
+        )
+        # 奶油脸颊圆弧与经典深炭狸猫眼罩
+        cv.fill_ellipse(hx, hy + 4, 8.2, 4.4, lambda x, y, nx, ny: cream_hi if ny < -0.15 else cream)
+        for side in (-1, 1):
+            cv.fill_ellipse(hx + side * 5.2, hy - 0.5, 4.5, 3.3, lambda x, y, nx, ny: mask_mid if ny < -0.3 else mask_dk)
+        # 发光双目（巡游翠青、蓄力金柚、二阶段赤金白炽）
+        eye_main = rage if is_rage else (yuzu if is_warn else aqua)
+        eye_core = rage_hi if is_rage else (yuzu_hi if is_warn else aqua_hi)
+        for side in (-1, 1):
+            ex0 = hx + side * 5 - 2
+            cv.fill_rect(ex0, hy - 1, 4, 2, eye_main)
+            cv.set(ex0 + (2 if side == -1 else 1), hy - 1, eye_core)
+            # 轻微斜压怒眉突出 Boss 气质
+            cv.set(hx + side * 2, hy - 2, wood_hi)
+            cv.set(hx + side * 3, hy - 3, bronze)
+        # 可爱黑小鼻头与咧嘴小獠牙线条
+        cv.fill_rect(hx - 1, hy + 2, 2, 2, mask_dk)
+        cv.set(hx, hy + 2, wood_hi)
+        cv.draw_line(hx - 2, hy + 5, hx + 2, hy + 5, mask_dk)
+        cv.set(hx - 2, hy + 4, cream_hi)
+        cv.set(hx + 2, hy + 4, cream_hi)
+        # 古铜前额徽带（中央嵌微缩金柚印）
+        cv.fill_rect(hx - 7, hy - 6, 14, 2, bronze_dk)
+        cv.fill_rect(hx - 6, hy - 6, 12, 1, bronze_hi)
+        cv.set(hx, hy - 6, yuzu_hi)
+
+        # 头顶折叠雪白温泉手巾卷（粉色横纹）与翠绿变身竹叶
+        tw_y = hy - 10
+        cv.fill_rect(hx - 6, tw_y, 12, 4, cream_mid)
+        cv.fill_rect(hx - 5, tw_y, 10, 3, cream)
+        cv.fill_rect(hx - 4, tw_y, 8, 1, cream_hi)
+        cv.fill_rect(hx - 3, tw_y + 2, 2, 1, towel_stripe)
+        cv.fill_rect(hx + 1, tw_y + 2, 2, 1, towel_stripe)
+        # 变身竹叶斜插手巾右侧（严格留出顶部 2px 呼吸边）
+        leaf_shift = 1 if alt == 1 else 0
+        cv.draw_line(hx + 3, tw_y, hx + 7 + leaf_shift, max(5, tw_y - 3), bamboo_dk)
+        cv.fill_ellipse(
+            hx + 5 + leaf_shift,
+            max(5, tw_y - 2),
+            3.2,
+            1.7,
+            lambda x, y, nx, ny: bamboo_hi if ny < 0 else bamboo,
+        )
+
+        # 6. 二阶段「温泉雾隐态」木甲缝隙幽光裂纹
+        if is_rage:
+            cv.draw_line(cx - 12, cy + 1, cx - 9, cy + 6, aqua)
+            cv.set(cx - 10, cy + 3, aqua_hi)
+            cv.draw_line(cx + 12, cy + 1, cx + 9, cy + 6, rage)
+            cv.set(cx + 10, cy + 3, rage_hi)
+
+        cv.apply_outline(outline)
+
+        # 7. 在黑描边之外独立绘制柔雾温泉岚云、金柚水珠与雪星（绝不压粗黑边，避免遮挡腰带铆钉）
+        if is_rage:
+            # 脚侧外沿错落飘动的温泉岚云（左右高低微错、半透明柔散）
+            cv.fill_ellipse(cx - 21, cy + 16 - alt, 5.2, 2.4, lambda x, y, nx, ny: mist_hi if ny < -0.1 else mist_aqua)
+            cv.fill_ellipse(cx - 24, cy + 12 - alt, 3.0, 1.7, lambda x, y, nx, ny: (255, 255, 255, 195) if ny < 0 else (180, 240, 250, 150))
+            cv.fill_ellipse(cx + 21, cy + 15 + alt, 4.8, 2.3, lambda x, y, nx, ny: mist_hi if ny < -0.1 else mist_aqua)
+            cv.fill_ellipse(cx + 25, cy + 11 + alt, 2.8, 1.6, lambda x, y, nx, ny: (255, 255, 255, 190) if ny < 0 else (180, 240, 250, 145))
+            # 漂浮微光雪星与青岚火花
+            cv.set(cx - 22, cy - 16 + alt * 2, aqua_hi)
+            cv.set(cx + 22, cy - 18 - alt, mist_hi)
+            cv.set(cx - 17, max(3, cy - 23 + alt), mist_aqua)
+            cv.set(cx + 15, max(3, cy - 22 - alt), yuzu_hi)
+            cv.set(cx - 27, cy + 3 - alt * 2, mist_hi)
+            cv.set(cx + 27, cy + 2 + alt * 2, aqua_hi)
+        elif is_warn:
+            for side in (-1, 1):
+                tip_x = cx + side * 26
+                tip_y = cy - 17 + alt
+                cv.fill_ellipse(tip_x, max(4, tip_y), 3.0, 2.0, lambda x, y, nx, ny: mist_hi if ny < 0 else mist_aqua)
+                cv.set(tip_x + side * 2, max(2, tip_y - 3), aqua_hi)
+        else:
+            # 巡游态头顶轻飘一缕温泉热汽微点
+            cv.set(cx - 6 - alt, max(3, hy - 14), mist)
+            cv.set(cx - 5, max(2, hy - 16 - alt), (255, 255, 255, 175))
+            cv.set(cx + 18, cy + 8 - alt * 2, (224, 246, 252, 165))
+
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_onsen_icon() -> Image.Image:
+    """绘制 20×20 晴雪温泉机械狸猫 T-VI 顶部血条与图鉴头像徽章（严格像素中心 9.5 对称）。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#140E0E")
+    wood_hi = hex_rgba("#9A7456")
+    wood = hex_rgba("#6E4F3A")
+    wood_dk = hex_rgba("#3D281D")
+    cream_hi = hex_rgba("#FFFDF7")
+    cream = hex_rgba("#F2E8D5")
+    bronze_hi = hex_rgba("#F0D088")
+    bronze = hex_rgba("#C4944A")
+    mask_dk = hex_rgba("#261918")
+    aqua_hi = hex_rgba("#E0FCFF")
+    aqua = hex_rgba("#62D4E6")
+    yuzu_hi = hex_rgba("#FFF4A8")
+    bamboo_hi = hex_rgba("#A8E68C")
+    bamboo = hex_rgba("#66B055")
+
+    # 深靛雪夜圆盾底 + 古铜边框（对称中心 9.5, 9.5，微收半径留出干净四边呼吸）
+    cv.fill_ellipse(
+        9.5,
+        9.5,
+        8.2,
+        8.2,
+        lambda x, y, nx, ny: bronze if nx * nx + ny * ny > 0.76 else (hex_rgba("#1F3242") if ny > 0 else hex_rgba("#142230")),
+    )
+    # 两侧对称圆耳
+    cv.fill_ellipse(5, 6, 2.1, 2.1, lambda x, y, nx, ny: wood_hi if ny < 0 else wood)
+    cv.fill_ellipse(14, 6, 2.1, 2.1, lambda x, y, nx, ny: wood_hi if ny < 0 else wood)
+    cv.set(5, 6, cream)
+    cv.set(14, 6, cream)
+
+    # 居中雪白温泉手巾卷（x=6..13 对称）与翠绿竹叶尖
+    cv.fill_rect(6, 3, 8, 3, cream)
+    cv.fill_rect(7, 3, 6, 1, cream_hi)
+    cv.set(8, 5, hex_rgba("#E08498"))
+    cv.set(11, 5, hex_rgba("#E08498"))
+    cv.set(9, 2, bamboo_hi)
+    cv.set(10, 2, bamboo)
+
+    # 对称圆润狸猫头面（x=5..14, y=6..13）
+    cv.fill_rect(5, 7, 10, 6, wood_dk)
+    cv.fill_rect(6, 6, 8, 7, wood)
+    cv.fill_rect(6, 6, 8, 1, wood_hi)
+    # 额头古铜箍与中心金柚印
+    cv.fill_rect(6, 7, 8, 1, bronze_hi)
+    cv.fill_rect(9, 7, 2, 1, yuzu_hi)
+    # 奶油脸颊与深炭双侧眼罩
+    cv.fill_rect(6, 11, 8, 2, cream)
+    cv.fill_rect(7, 13, 6, 1, cream)
+    cv.fill_rect(5, 8, 4, 3, mask_dk)
+    cv.fill_rect(11, 8, 4, 3, mask_dk)
+    # 严格镜像对称的碧青发光双目与小黑鼻
+    cv.fill_rect(6, 9, 2, 2, aqua)
+    cv.fill_rect(12, 9, 2, 2, aqua)
+    cv.set(7, 9, aqua_hi)
+    cv.set(12, 9, aqua_hi)
+    cv.fill_rect(9, 11, 2, 1, mask_dk)
+    # 胸底青海波水弧
+    cv.fill_rect(7, 14, 6, 2, aqua)
+    cv.fill_rect(8, 14, 4, 1, aqua_hi)
+    cv.apply_outline(outline)
+    # 描边外两侧对称飘柔白雾点
+    cv.set(3, 13, (255, 255, 255, 225))
+    cv.set(4, 14, (224, 246, 252, 200))
+    cv.set(15, 14, (224, 246, 252, 200))
+    cv.set(16, 13, (255, 255, 255, 225))
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -8218,6 +8599,8 @@ def main() -> None:
         "boss_nighthawk_icon.png": build_boss_nighthawk_icon(),
         "boss_espresso_titan_sheet.png": build_boss_espresso_titan_sheet(),
         "boss_espresso_icon.png": build_boss_espresso_icon(),
+        "boss_onsen_tanuki_sheet.png": build_boss_onsen_tanuki_sheet(),
+        "boss_onsen_icon.png": build_boss_onsen_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

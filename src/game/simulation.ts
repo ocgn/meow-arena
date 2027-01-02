@@ -184,6 +184,7 @@ import {
 } from './daily';
 import {
   appendBattleHistory,
+  BOSS_RUSH_ORDER,
   buildBattleReport,
   buildBossRushQueue,
   createBattleHistoryEntry,
@@ -1414,7 +1415,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.bannerText = isCoop
     ? `双人合作 · ${ARENA_THEMES[state.arenaTheme].name}`
     : isBossRush
-      ? 'BOSS 连战 1/3 · MK-V'
+      ? `BOSS 连战 1/${BOSS_RUSH_ORDER.length} · ${BOSS_CODEX_DEFS[BOSS_RUSH_ORDER[0]].codeName}`
       : isDaily
         ? `每日挑战 1/10 · ${state.dailyConfig.biasShortTag}偏置`
         : mode === 'sprint10'
@@ -3136,6 +3137,7 @@ function handleEnemyDefeated(
     const isHound = enemy.kind === 'boss_mecha_hound';
     const isHawk = enemy.kind === 'boss_nighthawk_drone';
     const isEspresso = enemy.kind === 'boss_espresso_titan';
+    const isOnsen = enemy.kind === 'boss_onsen_tanuki';
     const unlockedFirst =
       !inSandbox && isBossKind(enemy.kind)
         ? recordBossDefeat(state.bossCodex, enemy.kind, state.wave)
@@ -3154,7 +3156,7 @@ function handleEnemyDefeated(
       'BOSS 击破!',
       enemy.x,
       enemy.y - 38,
-      isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : isHawk ? '#FFE680' : isEspresso ? '#F7D488' : '#FFE97D',
+      isGolem ? '#9CEBFF' : isHound ? '#FFB38A' : isHawk ? '#FFE680' : isEspresso ? '#F7D488' : isOnsen ? '#8CF2FF' : '#FFE97D',
       1.35,
       1.2,
     );
@@ -3171,7 +3173,9 @@ function handleEnemyDefeated(
             ? 'O-IV 星辉夜鹰已迫降! 大胜利!'
             : isEspresso
               ? 'E-X 蒸汽泰坦已泄压! 大胜利!'
-              : 'MK-V 已瘫痪! 大胜利!';
+              : isOnsen
+                ? 'T-VI 温泉狸猫已收工! 大胜利!'
+                : 'MK-V 已瘫痪! 大胜利!';
     }
     state.bannerTimer = 1.7;
     if (!inSandbox && isBossKind(enemy.kind)) {
@@ -3421,7 +3425,9 @@ function damageEnemy(
         enemy.bossPattern === 'bark_wave' ||
         enemy.bossPattern === 'feather_fan' ||
         enemy.bossPattern === 'star_dive' ||
-        enemy.bossPattern === 'steam_surge')
+        enemy.bossPattern === 'steam_surge' ||
+        enemy.bossPattern === 'yuzu_bomb' ||
+        enemy.bossPattern === 'bamboo_cannon')
     ) {
       enemy.behavior = 'recover';
       enemy.behaviorTimer = 0.5;
@@ -3636,6 +3642,7 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
   const isHound = boss.kind === 'boss_mecha_hound';
   const isHawk = boss.kind === 'boss_nighthawk_drone';
   const isEspresso = boss.kind === 'boss_espresso_titan';
+  const isOnsen = boss.kind === 'boss_onsen_tanuki';
   const affixMods = computeBossAffixMods(state.activeAffixes);
   boss.bossPhase = 2;
   boss.bossSubtitle = isGolem
@@ -3646,8 +3653,10 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
         ? '星陨俯冲态!'
         : isEspresso
           ? '高压萃沸态!'
-          : '过载暴走态!';
-  boss.speed *= isGolem ? 1.22 : isHound ? 1.25 : isEspresso ? 1.2 : 1.24;
+          : isOnsen
+            ? '温泉雾隐态!'
+            : '过载暴走态!';
+  boss.speed *= isGolem ? 1.22 : isHound ? 1.25 : isEspresso ? 1.2 : isOnsen ? 1.24 : 1.24;
   boss.stunTimer = 0;
   boss.behavior = 'recover';
   boss.behaviorTimer = 0.65 * affixMods.bossCooldownMult;
@@ -3666,14 +3675,26 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
         ? '警告! O-IV 星陨俯冲!'
         : isEspresso
           ? '警告! E-X 高压萃沸!'
-          : '警告! MK-V 过载暴走!';
+          : isOnsen
+            ? '警告! T-VI 温泉雾隐!'
+            : '警告! MK-V 过载暴走!';
   state.bannerTimer = 1.4;
   addFloatingText(
     state,
-    isGolem ? '雷暴超频!' : isHound ? '狂吠猎杀!' : isHawk ? '星陨俯冲!' : isEspresso ? '高压萃沸!' : '二阶段暴走!',
+    isGolem
+      ? '雷暴超频!'
+      : isHound
+        ? '狂吠猎杀!'
+        : isHawk
+          ? '星陨俯冲!'
+          : isEspresso
+            ? '高压萃沸!'
+            : isOnsen
+              ? '温泉雾隐!'
+              : '二阶段暴走!',
     boss.x,
     boss.y - 44,
-    isGolem ? '#9CEBFF' : isHound ? '#FF7A2E' : isHawk ? '#FF5CA8' : isEspresso ? '#F7D488' : '#FF6B4A',
+    isGolem ? '#9CEBFF' : isHound ? '#FF7A2E' : isHawk ? '#FF5CA8' : isEspresso ? '#F7D488' : isOnsen ? '#7CEEFF' : '#FF6B4A',
     1.25,
     1.0,
   );
@@ -3684,8 +3705,8 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     vx: 0,
     vy: 0,
     size: 98,
-    color: isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : isEspresso ? '#E8A85C' : '#FF4242',
-    colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : '#FFE58F',
+    color: isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : isEspresso ? '#E8A85C' : isOnsen ? '#62D4E6' : '#FF4242',
+    colorAlt: isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : isOnsen ? '#FFF4A8' : '#FFE58F',
     angle: 0,
     life: 0.48,
     maxLife: 0.48,
@@ -3696,8 +3717,8 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
     boss.x,
     boss.y - 10,
     18,
-    isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : isEspresso ? '#F7D488' : '#FF6B4A',
-    isGolem ? '#FFF5B8' : isHawk ? '#FFE680' : isEspresso ? '#FF573B' : '#FFE58F',
+    isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : isEspresso ? '#F7D488' : isOnsen ? '#8CF2FF' : '#FF6B4A',
+    isGolem ? '#FFF5B8' : isHawk ? '#FFE680' : isEspresso ? '#FF573B' : isOnsen ? '#FFF4A8' : '#FFE58F',
     40,
     132,
   );
@@ -3724,14 +3745,14 @@ function enterBossPhase2(state: GameState, boss: Enemy): void {
       Math.round((isHawk ? 98 : 92) * affixMods.orbSpeedMult),
       orbDmg,
     );
-  } else if (isHound || isEspresso) {
+  } else if (isHound || isEspresso || isOnsen) {
     spawnBossPlasmaRing(
       state,
       boss.x,
       boss.y,
-      8 + affixMods.extraOrbs,
+      (isOnsen ? 10 : 8) + affixMods.extraOrbs,
       baseAng,
-      Math.round((isEspresso ? 94 : 96) * affixMods.orbSpeedMult),
+      Math.round((isEspresso ? 94 : isOnsen ? 92 : 96) * affixMods.orbSpeedMult),
       orbDmg,
     );
   } else {
@@ -3782,6 +3803,7 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
   const isHound = kind === 'boss_mecha_hound';
   const isHawk = kind === 'boss_nighthawk_drone';
   const isEspresso = kind === 'boss_espresso_titan';
+  const isOnsen = kind === 'boss_onsen_tanuki';
   const affixMods = computeBossAffixMods(state.activeAffixes);
   const maxHp =
     state.coop.active && !state.training.active
@@ -3826,7 +3848,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
             ? '星辉夜鹰无人机 O-IV'
             : isEspresso
               ? '蒸汽浓缩咖啡泰坦 E-X'
-              : '巨型暴走扫地机 MK-V'
+              : isOnsen
+                ? '晴雪温泉机械狸猫 T-VI'
+                : '巨型暴走扫地机 MK-V'
       : '',
     bossSubtitle: tpl.isBoss
       ? isGolem
@@ -3837,7 +3861,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
             ? '星轨巡弋模式'
             : isEspresso
               ? '浓缩压煮模式'
-              : '客厅清理模式'
+              : isOnsen
+                ? '踏雪泡汤模式'
+                : '客厅清理模式'
       : '',
     bossLaserAngle: 0,
     bossSlamTargetX: x,
@@ -3868,8 +3894,8 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
       vx: 0,
       vy: 0,
       size: 92,
-      color: isGolem ? '#6CE5FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : isEspresso ? '#E8A85C' : '#FF4242',
-      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#FFF0A6' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : '#FFE58F',
+      color: isGolem ? '#6CE5FF' : isHound ? '#FF7A2E' : isHawk ? '#6CEEFF' : isEspresso ? '#E8A85C' : isOnsen ? '#62D4E6' : '#FF4242',
+      colorAlt: isGolem ? '#9B5CF6' : isHound ? '#FFF0A6' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : isOnsen ? '#FFF4A8' : '#FFE58F',
       angle: 0,
       life: 0.52,
       maxLife: 0.52,
@@ -3880,8 +3906,8 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
       x,
       y - 10,
       16,
-      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : isEspresso ? '#F7D488' : '#FFE58F',
-      isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : '#FF5A4E',
+      isGolem ? '#8CF2FF' : isHound ? '#FFF0A6' : isHawk ? '#6CEEFF' : isEspresso ? '#F7D488' : isOnsen ? '#8CF2FF' : '#FFE58F',
+      isGolem ? '#9B5CF6' : isHound ? '#D62832' : isHawk ? '#FF5CA8' : isEspresso ? '#FF573B' : isOnsen ? '#FFF4A8' : '#FF5A4E',
       36,
       118,
     );
@@ -3895,7 +3921,9 @@ export function spawnEnemy(state: GameState, kind: EnemyKind, customPos?: { x: n
             ? 'BOSS 来袭! 星辉夜鹰 O-IV'
             : isEspresso
               ? 'BOSS 来袭! 浓缩泰坦 E-X'
-              : 'BOSS 来袭! 暴走扫地机 MK-V';
+              : isOnsen
+                ? 'BOSS 来袭! 温泉狸猫 T-VI'
+                : 'BOSS 来袭! 暴走扫地机 MK-V';
       state.bannerText = affixTags ? `${baseBanner} [${affixTags}]` : baseBanner;
       state.bannerTimer = 1.65;
     }
@@ -6107,7 +6135,10 @@ function updatePlayer(
       (p.activeCat === 'haru' && p.comboStep === 3 && p.attackTimer > 0 && p.attackHitDone);
     const dx = moveLen > 0.05 ? mx : Math.cos(p.aimAngle);
     const dy = moveLen > 0.05 ? my : Math.sin(p.aimAngle);
-    const baseCd = cfg.dodgeCooldown * mods.dodgeCooldownMult;
+    const baseCd =
+      cfg.dodgeCooldown *
+      mods.dodgeCooldownMult *
+      (1 - computeCodexBonuses(state.bossCodex).startDodgeCooldownBonus);
     p.dodgeDirX = dx;
     p.dodgeDirY = dy;
     p.dodgeTimer = cfg.dodgeDuration;
@@ -6594,6 +6625,11 @@ export const NIGHTHAWK_DIVE_LENGTH = 186;
 export const ESPRESSO_STEAM_LENGTH = 148;
 export const ESPRESSO_GEYSER_RADIUS = 30;
 export const ESPRESSO_BEAM_LENGTH = 144;
+
+/** 晴雪温泉机械狸猫 T-VI 柚子爆弹半径、竹筒水炮长度与雾隐滑行速度 */
+export const ONSEN_YUZU_RADIUS = 30;
+export const ONSEN_CANNON_LENGTH = 154;
+export const ONSEN_MIST_DASH_SPEED = 235;
 
 /** 生成雷霆魔像的落雷阵目标坐标（首枚锁住随机存活猫咪落点，其余均匀散布） */
 function buildGolemStrikeTargets(state: GameState, count: number): BossStrikeTarget[] {
@@ -7633,6 +7669,309 @@ function updateEspressoTitanBoss(
   }
 }
 
+/**
+ * 推进第六位高阶 Boss「晴雪温泉机械狸猫 T-VI」的三段招牌攻击循环：
+ * 1. yuzu_bomb（柚子爆弹阵）：3/5 个金柚靶圈轰炸损箱伤人，迸发水雾弧弹环（蓄力重击可打断）；
+ * 2. bamboo_cannon（竹筒水炮齐射）：154px 青碧高压水柱扇形预警与高速连射（蓄力重击可打断）；
+ * 3. onsen_mist（温泉雾隐冲阵）：半透明岚雾瞬闪位移，二阶段显形瞬间轰出双向螺旋青雾弹。
+ */
+function updateOnsenTanukiBoss(
+  state: GameState,
+  e: Enemy,
+  dt: number,
+  dx: number,
+  dy: number,
+  nx: number,
+  ny: number,
+): void {
+  const p = getNearestLivingFighter(state, e.x, e.y);
+  const p2 = e.bossPhase === 2;
+  const affixMods = computeBossAffixMods(state.activeAffixes);
+  e.bossLaserHitCd = Math.max(0, e.bossLaserHitCd - dt);
+
+  if (e.stunTimer > 0) {
+    e.stunTimer -= dt;
+    e.vx *= Math.pow(0.08, dt);
+    e.vy *= Math.pow(0.08, dt);
+    return;
+  }
+
+  if (e.behavior === 'windup') {
+    e.behaviorTimer -= dt;
+    e.vx *= Math.pow(0.05, dt);
+    e.vy *= Math.pow(0.05, dt);
+
+    if (e.bossPattern === 'yuzu_bomb') {
+      if (e.behaviorTimer <= 0) {
+        emitAudio(state, 'boss_yuzu', 1.2);
+        addShake(state, p2 ? 6.8 : 5.2, 0.28);
+        const orbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
+        for (const t of e.bossStrikeTargets) {
+          state.particles.push({
+            kind: 'boss_ring',
+            x: t.x,
+            y: t.y,
+            vx: 0,
+            vy: 0,
+            size: t.radius * 1.48,
+            color: p2 ? '#FF624F' : '#F5B636',
+            colorAlt: '#E0FCFF',
+            angle: 0,
+            life: 0.42,
+            maxLife: 0.42,
+          });
+          spawnBurst(state, 'steam_puff', t.x, t.y - 6, 7, '#FFFFFF', '#A8E8F5', 16, 62);
+          spawnBurst(state, 'spark', t.x, t.y - 4, 7, '#FFF4A8', p2 ? '#FF624F' : '#F5B636', 26, 84);
+          for (const f of getActiveFighters(state)) {
+            if (circlesOverlap(f.x, f.y, f.radius, t.x, t.y, t.radius)) {
+              if (!tryTriggerPerfectDodge(state, t.x, t.y, f)) {
+                damagePlayer(state, e.damage + (p2 ? 2 : 0), t.x, t.y, f);
+              }
+            }
+          }
+          for (const obs of state.obstacles) {
+            if (obs.destructible && Math.hypot(obs.x - t.x, obs.y - t.y) <= t.radius + 10) {
+              damageObstacle(state, obs, 34);
+            }
+          }
+        }
+        // 爆弹收尾迸发一圈冰青水雾弹环
+        spawnBossStaticRing(
+          state,
+          e.x,
+          e.y,
+          (p2 ? 8 : 6) + affixMods.extraOrbs,
+          Math.atan2(p.y - e.y, p.x - e.x),
+          Math.round((p2 ? 104 : 88) * affixMods.orbSpeedMult),
+          orbDmg,
+        );
+        e.bossStrikeTargets = [];
+        e.behavior = 'recover';
+        e.behaviorTimer = (p2 ? 0.56 : 0.74) * affixMods.bossCooldownMult;
+        e.bossPattern = 'none';
+      }
+    } else if (e.bossPattern === 'bamboo_cannon') {
+      if (e.behaviorTimer > 0.24) {
+        e.telegraphAngle = Math.atan2(dy, dx);
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'dash';
+        e.behaviorTimer = p2 ? 0.86 : 0.42;
+        e.bossVolleyTimer = 0.01;
+        e.bossVolleyStep = 0;
+        emitAudio(state, 'boss_water', 1.15);
+        addShake(state, 4.0, 0.2);
+      }
+    } else if (e.bossPattern === 'onsen_mist') {
+      if (e.behaviorTimer > 0.2) {
+        const ang = Math.atan2(dy, dx);
+        e.telegraphAngle = ang;
+        e.dashDirX = Math.cos(ang);
+        e.dashDirY = Math.sin(ang);
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'dash';
+        e.behaviorTimer = p2 ? 0.52 : 0.44;
+        e.bossVolleyTimer = 0.08;
+        emitAudio(state, 'boss_mist', 1.15);
+        spawnBurst(state, 'steam_puff', e.x, e.y - 8, 12, '#FFFFFF', '#98E8F5', 22, 86);
+        addShake(state, 3.2, 0.16);
+      }
+    }
+    return;
+  }
+
+  if (e.behavior === 'dash') {
+    e.behaviorTimer -= dt;
+
+    if (e.bossPattern === 'bamboo_cannon') {
+      e.vx *= Math.pow(0.04, dt);
+      e.vy *= Math.pow(0.04, dt);
+      e.bossVolleyTimer -= dt;
+      if (e.bossVolleyTimer <= 0) {
+        e.bossVolleyTimer = (p2 ? 0.44 : 0.5) * affixMods.bossCooldownMult;
+        const aimAng = Math.atan2(dy, dx);
+        e.telegraphAngle = aimAng;
+        const spread = p2 ? 0.56 : 0.42;
+        const pellets = (p2 ? 5 : 3) + affixMods.extraOrbs;
+        const orbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
+        const speed = Math.round((p2 ? 128 : 112) * affixMods.orbSpeedMult);
+        for (let i = 0; i < pellets; i++) {
+          const t = pellets > 1 ? i / (pellets - 1) - 0.5 : 0;
+          const ang = aimAng + t * spread * 2;
+          state.enemyOrbs.push({
+            id: state.nextEntityId++,
+            kind: 'static_orb',
+            x: e.x + Math.cos(ang) * 20,
+            y: e.y - 10 + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            radius: 5,
+            damage: orbDmg,
+            life: 2.5,
+            maxLife: 2.5,
+          });
+        }
+        // 高压竹筒水柱扇形瞬时冲击判定
+        for (const f of getActiveFighters(state)) {
+          const fx = f.x - e.x;
+          const fy = f.y - (e.y - 10);
+          const dist = Math.hypot(fx, fy);
+          if (dist <= ONSEN_CANNON_LENGTH) {
+            const angDiff = Math.abs(
+              Math.atan2(Math.sin(Math.atan2(fy, fx) - aimAng), Math.cos(Math.atan2(fy, fx) - aimAng)),
+            );
+            if (angDiff <= spread * 0.85) {
+              if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+                damagePlayer(state, Math.max(10, e.damage - 3), e.x, e.y, f);
+              }
+            }
+          }
+        }
+        emitAudio(state, 'boss_water', 1.0);
+        spawnBurst(
+          state,
+          'steam_puff',
+          e.x + Math.cos(aimAng) * 26,
+          e.y - 12 + Math.sin(aimAng) * 16,
+          10,
+          '#E0FCFF',
+          '#62D4E6',
+          42,
+          120,
+        );
+        e.bossVolleyStep += 1;
+      }
+      if (e.behaviorTimer <= 0) {
+        e.behavior = 'recover';
+        e.behaviorTimer = (p2 ? 0.54 : 0.72) * affixMods.bossCooldownMult;
+        e.bossPattern = 'none';
+      }
+      return;
+    }
+
+    if (e.bossPattern === 'onsen_mist') {
+      // 温泉雾隐滑行冲阵：切线侧绕逼近并沿途洒落轻盈雪雾颗粒
+      const dashSpd = ONSEN_MIST_DASH_SPEED * (p2 ? 1.15 : 0.94) * affixMods.bossSpeedMult;
+      e.vx = e.dashDirX * dashSpd;
+      e.vy = e.dashDirY * dashSpd;
+      e.bossVolleyTimer -= dt;
+      if (e.bossVolleyTimer <= 0) {
+        e.bossVolleyTimer = 0.08;
+        spawnBurst(state, 'steam_puff', e.x, e.y - 6, 3, '#FFFFFF', '#A8E8F5', 10, 32);
+      }
+      // 擦身接触亦可触发完美闪避子弹时间
+      for (const f of getActiveFighters(state)) {
+        if (circlesOverlap(f.x, f.y, f.radius, e.x, e.y, e.radius + 4)) {
+          if (!tryTriggerPerfectDodge(state, e.x, e.y, f)) {
+            damagePlayer(state, Math.max(10, e.damage - 2), e.x, e.y, f);
+          }
+        }
+      }
+      if (e.behaviorTimer <= 0) {
+        // 显形瞬间迸发冰青/金柚双环螺旋水雾弹，给予明确反打节点
+        const orbDmg = computeEnemyWaveStats(e.kind, getEffectiveStatsWave(state)).orbDamage;
+        const baseAng = Math.atan2(p.y - e.y, p.x - e.x);
+        spawnBossStaticRing(
+          state,
+          e.x,
+          e.y,
+          (p2 ? 10 : 6) + affixMods.extraOrbs,
+          baseAng,
+          Math.round((p2 ? 102 : 86) * affixMods.orbSpeedMult),
+          orbDmg,
+        );
+        if (p2) {
+          spawnBossPlasmaRing(
+            state,
+            e.x,
+            e.y,
+            6 + affixMods.extraOrbs,
+            baseAng + Math.PI / 6,
+            Math.round(78 * affixMods.orbSpeedMult),
+            Math.max(8, orbDmg - 1),
+          );
+        }
+        state.particles.push({
+          kind: 'boss_ring',
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          size: 74,
+          color: '#62D4E6',
+          colorAlt: p2 ? '#FF624F' : '#FFFFFF',
+          angle: 0,
+          life: 0.36,
+          maxLife: 0.36,
+        });
+        emitAudio(state, 'boss_mist', 1.2);
+        spawnBurst(state, 'steam_puff', e.x, e.y - 8, 12, '#FFFFFF', '#62D4E6', 24, 96);
+        e.vx *= 0.25;
+        e.vy *= 0.25;
+        e.behavior = 'recover';
+        e.behaviorTimer = (p2 ? 0.62 : 0.84) * affixMods.bossCooldownMult;
+        e.bossPattern = 'none';
+      }
+      return;
+    }
+
+    if (e.behaviorTimer <= 0) {
+      e.behavior = 'recover';
+      e.behaviorTimer = 0.64 * affixMods.bossCooldownMult;
+      e.bossPattern = 'none';
+    }
+    return;
+  }
+
+  if (e.behavior === 'recover') {
+    e.behaviorTimer -= dt;
+    e.vx *= Math.pow(0.06, dt);
+    e.vy *= Math.pow(0.06, dt);
+    if (e.behaviorTimer <= 0) {
+      e.behavior = 'chase';
+      e.attackCooldown = (p2 ? 0.64 : 0.92) * affixMods.bossCooldownMult;
+    }
+    return;
+  }
+
+  // chase 踏雪巡游与三段轮换起手（柚子爆弹阵 → 竹筒水炮齐射 → 温泉雾隐冲阵）
+  const blend = 1 - Math.exp(-5.8 * dt);
+  e.vx += (nx * e.speed - e.vx) * blend;
+  e.vy += (ny * e.speed - e.vy) * blend;
+
+  if (e.attackCooldown <= 0) {
+    const patternIndex = e.bossCycleStep % 3;
+    e.bossCycleStep += 1;
+    if (patternIndex === 0) {
+      e.bossPattern = 'yuzu_bomb';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.64 : 0.8, affixMods);
+      const count = (p2 ? 5 : 3) + affixMods.extraStrikes;
+      e.bossStrikeTargets = buildGolemStrikeTargets(state, count).map((t) => ({
+        ...t,
+        radius: ONSEN_YUZU_RADIUS,
+      }));
+      emitAudio(state, 'robovac_warn', 1.12);
+    } else if (patternIndex === 1) {
+      e.bossPattern = 'bamboo_cannon';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.48 : 0.62, affixMods);
+      e.telegraphAngle = Math.atan2(dy, dx);
+      emitAudio(state, 'robovac_warn', 1.1);
+    } else {
+      e.bossPattern = 'onsen_mist';
+      e.behavior = 'windup';
+      e.behaviorTimer = scaleBossWindup(p2 ? 0.44 : 0.56, affixMods);
+      const ang = Math.atan2(dy, dx);
+      e.telegraphAngle = ang;
+      e.dashDirX = Math.cos(ang);
+      e.dashDirY = Math.sin(ang);
+      emitAudio(state, 'robovac_warn', 1.16);
+    }
+  }
+}
+
 /** 推进巨型暴走扫地机 Boss 的三段招牌攻击循环 */
 function updateBossEnemy(
   state: GameState,
@@ -7657,6 +7996,10 @@ function updateBossEnemy(
   }
   if (e.kind === 'boss_espresso_titan') {
     updateEspressoTitanBoss(state, e, dt, dx, dy, nx, ny);
+    return;
+  }
+  if (e.kind === 'boss_onsen_tanuki') {
+    updateOnsenTanukiBoss(state, e, dt, dx, dy, nx, ny);
     return;
   }
   const p = getNearestLivingFighter(state, e.x, e.y);
@@ -8776,7 +9119,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
     state.p2.shieldCharges = mods.maxShields;
   }
 
-  // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9 → W4 温室 O-IV → W5 咖啡 E-X
+  // Boss 连战按场次固定切场景：W1 客厅 MK-V → W2 阳台 G-IX → W3 书房 K-9 → W4 温室 O-IV → W5 咖啡 E-X → W6 温泉 T-VI
   // 每日挑战从当日预设场景出发，每 5 波按顺序轮换至下一场景
   const baseStartTheme = state.mode === 'daily' ? state.dailyConfig.startTheme : state.selectedStartTheme;
   const nextTheme: ArenaThemeId =
@@ -8787,9 +9130,11 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
           ? 'study'
           : state.wave === 4
             ? 'greenhouse'
-            : state.wave >= 5
+            : state.wave === 5
               ? 'cafe'
-              : 'living'
+              : state.wave >= 6
+                ? 'onsen'
+                : 'living'
       : getThemeForWave(state.wave, baseStartTheme);
   const themeChanged = nextTheme !== state.arenaTheme;
   if (themeChanged) {
@@ -8818,11 +9163,13 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.waveTimer =
     state.mode === 'boss_rush' ? 0.95 : state.mode === 'sprint10' || state.mode === 'daily' ? 0.85 : 1.05;
   const themeName = ARENA_THEMES[nextTheme].name;
-  const rushLabel = state.wave === 2 ? 'G-IX' : state.wave === 3 ? 'K-9' : 'O-IV';
+  const rushBossId =
+    BOSS_RUSH_ORDER[Math.max(0, Math.min(BOSS_RUSH_ORDER.length - 1, state.wave - 1))];
+  const rushLabel = BOSS_CODEX_DEFS[rushBossId].codeName;
   state.bannerText = activatedSynergy
     ? `羁绊激活! ${activatedSynergy.name} · W${state.wave}`
     : state.mode === 'boss_rush'
-      ? `BOSS 连战 ${state.wave}/4 · ${rushLabel}`
+      ? `BOSS 连战 ${state.wave}/${BOSS_RUSH_ORDER.length} · ${rushLabel}`
       : state.mode === 'daily'
         ? state.wave % 5 === 0
           ? `每日挑战 ${state.wave}/10 · BOSS!`

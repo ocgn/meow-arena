@@ -38,7 +38,7 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     expect(GAME_MODE_ORDER).toEqual(['endless', 'sprint10', 'boss_rush', 'daily']);
     expect(GAME_MODE_DEFS.endless.maxWaves).toBe(0);
     expect(GAME_MODE_DEFS.sprint10.maxWaves).toBe(10);
-    expect(GAME_MODE_DEFS.boss_rush.maxWaves).toBe(5);
+    expect(GAME_MODE_DEFS.boss_rush.maxWaves).toBe(6);
 
     expect(formatDuration(0)).toBe('00:00');
     expect(formatDuration(65.9)).toBe('01:05');
@@ -47,7 +47,7 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
 
     expect(getModeWaveLabel('endless', 4, '客厅')).toBe('客厅 · W4');
     expect(getModeWaveLabel('sprint10', 10, '阳台')).toBe('十波 · 10/10');
-    expect(getModeWaveLabel('boss_rush', 2, '阳台')).toBe('连战 · 2/5');
+    expect(getModeWaveLabel('boss_rush', 2, '阳台')).toBe('连战 · 2/6');
 
     const normalized = normalizeModeRecords({
       sprint10Clears: 2.8,
@@ -119,17 +119,19 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     expect(bgm.filterCutoff).toBeGreaterThan(4500);
   });
 
-  it('Boss 连战依次轮换 MK-V→G-IX→K-9→O-IV→E-X，支持双连强化选卡、伙伴唤醒与五冠通关', () => {
+  it('Boss 连战依次轮换 MK-V→G-IX→K-9→O-IV→E-X→T-VI，支持双连强化选卡、伙伴唤醒与六冠通关', () => {
     expect(buildBossRushQueue(1)).toContain('boss_robovac');
     expect(buildBossRushQueue(2)).toContain('boss_vacuum_golem');
     expect(buildBossRushQueue(3)).toContain('boss_mecha_hound');
     expect(buildBossRushQueue(4)).toContain('boss_nighthawk_drone');
     expect(buildBossRushQueue(5)).toContain('boss_espresso_titan');
+    expect(buildBossRushQueue(6)).toContain('boss_onsen_tanuki');
     expect(getBossRushEffectiveWave(1)).toBe(5);
     expect(getBossRushEffectiveWave(2)).toBe(10);
     expect(getBossRushEffectiveWave(3)).toBe(15);
     expect(getBossRushEffectiveWave(4)).toBe(20);
     expect(getBossRushEffectiveWave(5)).toBe(25);
+    expect(getBossRushEffectiveWave(6)).toBe(30);
 
     const state = createGameState(undefined, 9002);
     selectStartMode(state, 'boss_rush');
@@ -209,7 +211,21 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     const titan = spawnEnemy(state, 'boss_espresso_titan', { x: 240, y: 120 });
     expect(titan.maxHp).toBe(1849);
 
-    // 通关第 5 场 Boss 达成 Boss 连战五冠胜利
+    // 清理第 5 场并选完双连卡进入晴雪温泉 T-VI（W30 阶梯 2232 HP）
+    state.enemies = [];
+    state.pendingSpawns = [];
+    state.waveState = 'fighting';
+    advance(state, 1.3);
+    expect(state.phase).toBe('upgrade');
+    chooseUpgrade(state, state.upgradeChoices[0]);
+    chooseUpgrade(state, state.upgradeChoices[0]);
+    expect(state.wave).toBe(6);
+    expect(state.arenaTheme).toBe('onsen');
+    expect(state.pendingSpawns).toContain('boss_onsen_tanuki');
+    const tanuki = spawnEnemy(state, 'boss_onsen_tanuki', { x: 240, y: 120 });
+    expect(tanuki.maxHp).toBe(2232);
+
+    // 通关第 6 场 Boss 达成 Boss 连战六冠胜利
     state.enemies = [];
     state.pendingSpawns = [];
     state.waveState = 'fighting';

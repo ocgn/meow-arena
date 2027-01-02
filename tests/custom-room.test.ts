@@ -85,7 +85,7 @@ describe('自定义挑战房配置规范化与短码编解码', () => {
       {
         startWave: 30,
         theme: 'study',
-        bosses: ['boss_espresso_titan', 'boss_nighthawk_drone', 'boss_mecha_hound', 'boss_vacuum_golem', 'boss_robovac'],
+        bosses: ['boss_onsen_tanuki', 'boss_espresso_titan', 'boss_nighthawk_drone', 'boss_mecha_hound', 'boss_vacuum_golem', 'boss_robovac'],
         affixes: ['frenzy', 'bullet_storm', 'double_elite'],
         upgrades: {
           sharp_claws: 4,
@@ -108,7 +108,7 @@ describe('自定义挑战房配置规范化与短码编解码', () => {
     for (const rawCfg of cases) {
       const expected = normalizeCustomRoomConfig(rawCfg);
       const code = encodeCustomRoomCode(expected);
-      expect(code).toMatch(/^MC2-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+      expect(code).toMatch(/^MC3-[0-9A-Z]{6}-[0-9A-Z]{6}-[0-9A-Z]{6}$/);
 
       const decoded = decodeCustomRoomCode(code);
       expect(decoded.ok).toBe(true);
@@ -414,7 +414,7 @@ describe('好友短码收藏夹与纯外观纪念角标', () => {
     expect(list.find((b) => b.id === targetId)?.name).toBe('阿猫四王练手');
     list = removeCustomRoomBookmark(list, targetId);
     expect(list).toHaveLength(MAX_CUSTOM_ROOM_BOOKMARKS - 1);
-    expect(buildDefaultBookmarkName(CUSTOM_ROOM_PRESETS[1].config)).toContain('咖啡');
+    expect(buildDefaultBookmarkName(CUSTOM_ROOM_PRESETS[1].config)).toContain('温泉');
   });
 
   it('外观纪念角标评估幂等、最高优先级选择准确且与常规存档隔离', () => {
@@ -428,15 +428,15 @@ describe('好友短码收藏夹与纯外观纪念角标', () => {
     expect(r1.newlyUnlocked).toEqual(['sandbox_visitor']);
     expect(getHighestCustomRoomBadge(r1.updated)).toBe('sandbox_visitor');
 
-    // 五王三词缀全开凯旋一次性解锁剩余 3 枚，最高优先级为「五王制霸」
-    const r2 = evaluateCustomRoomBadges(r1.updated, { victory: true, bossCount: 5, affixCount: 3 });
+    // 六王三词缀全开凯旋一次性解锁剩余 3 枚，最高优先级为「六王制霸」
+    const r2 = evaluateCustomRoomBadges(r1.updated, { victory: true, bossCount: 6, affixCount: 3 });
     expect(r2.newlyUnlocked).toEqual(['sandbox_clear', 'sandbox_four_kings', 'sandbox_affix_master']);
     expect(countUnlockedCustomRoomBadges(r2.updated)).toBe(4);
     expect(getHighestCustomRoomBadge(r2.updated)).toBe('sandbox_four_kings');
     expect(getCustomRoomBadgesSignature(r2.updated)).toBe('1111');
 
     // 再次通关幂等不重复提示
-    const r3 = evaluateCustomRoomBadges(r2.updated, { victory: true, bossCount: 5, affixCount: 3 });
+    const r3 = evaluateCustomRoomBadges(r2.updated, { victory: true, bossCount: 6, affixCount: 3 });
     expect(r3.newlyUnlocked).toEqual([]);
     expect(normalizeCustomRoomBadges({ sandbox_clear: 1, bad: true }).sandbox_clear).toBe(true);
     expect(normalizeCustomRoomBadges(null).sandbox_visitor).toBe(false);
