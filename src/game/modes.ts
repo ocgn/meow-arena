@@ -14,6 +14,8 @@ import {
   TITLE_ORDER,
 } from './meta';
 import { normalizeDisplayedToybox, type ToyboxItemId } from './toybox';
+import { MICRO_CHALLENGE_DEFS, type MicroChallengeId } from './micro-challenges';
+import { BOSS_CODEX_DEFS, BOSS_CODEX_ORDER } from './codex';
 import type {
   ArenaThemeId,
   BattleHistoryEntry,
@@ -416,15 +418,25 @@ export function createBattleHistoryEntry(
   endedAt = 0,
 ): BattleHistoryEntry {
   const modeDef = GAME_MODE_DEFS[state.mode];
+  const microKind = state.micro.active ? state.micro.kind : null;
+  const microDef = microKind ? MICRO_CHALLENGE_DEFS[microKind] : null;
+  const microBossKind = microKind === 'boss_echo' ? state.micro.bossKind ?? undefined : undefined;
+  const microLabel =
+    microKind === 'boss_echo' && microBossKind
+      ? `${BOSS_CODEX_DEFS[microBossKind].codeName} 残影`
+      : microKind === 'daily_bounty' && state.micro.bountyContract
+        ? state.micro.bountyContract.title
+        : undefined;
+  const microStars = microKind ? state.micro.earnedStars : undefined;
   return {
     id,
     endedAt,
     mode: state.mode,
-    modeName: modeDef.name,
+    modeName: microDef ? microDef.shortName : modeDef.name,
     arenaTheme: state.arenaTheme,
     victory: report.victory,
     wave: state.wave,
-    maxWaves: modeDef.maxWaves,
+    maxWaves: microKind === 'boss_echo' ? 1 : microKind === 'daily_bounty' ? 2 : modeDef.maxWaves,
     score: Math.max(0, Math.round(state.score)),
     maxCombo: Math.max(0, Math.floor(state.maxCombo)),
     kills: Math.max(0, Math.floor(state.kills)),
@@ -459,6 +471,10 @@ export function createBattleHistoryEntry(
     ...(report.dailyDateKey ? { dailyDateKey: report.dailyDateKey } : {}),
     ...(report.dailySeedCode ? { dailySeedCode: report.dailySeedCode } : {}),
     ...(report.dailyBiasName ? { dailyBiasName: report.dailyBiasName } : {}),
+    ...(microKind ? { microKind } : {}),
+    ...(microBossKind ? { microBossKind } : {}),
+    ...(microLabel ? { microLabel } : {}),
+    ...(microStars !== undefined ? { microStars } : {}),
     ...(report.affixes && report.affixes.length > 0 ? { affixes: normalizeBossAffixes(report.affixes) } : {}),
     equippedTitle: state.meta.equippedTitle,
     haruAccessories: { ...state.meta.equippedHaruAccessories },
@@ -564,15 +580,30 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
       C: '#C8D0DA',
     };
 
+    const validMicroKind: MicroChallengeId | undefined =
+      rec.microKind === 'boss_echo' || rec.microKind === 'daily_bounty' ? rec.microKind : undefined;
+    const validMicroBoss: BossKind | undefined =
+      validMicroKind === 'boss_echo' && BOSS_CODEX_ORDER.includes(rec.microBossKind as BossKind)
+        ? (rec.microBossKind as BossKind)
+        : undefined;
+    const validMicroStars: 0 | 1 | 2 | 3 | undefined =
+      validMicroKind && (rec.microStars === 0 || rec.microStars === 1 || rec.microStars === 2 || rec.microStars === 3)
+        ? rec.microStars
+        : undefined;
     out.push({
       id: nonNegInt(rec.id) || out.length + 1,
       endedAt: nonNegInt(rec.endedAt),
       mode,
-      modeName: modeDef.name,
+      modeName: validMicroKind ? MICRO_CHALLENGE_DEFS[validMicroKind].shortName : modeDef.name,
       arenaTheme,
       victory: Boolean(rec.victory),
       wave: Math.max(1, nonNegInt(rec.wave)),
-      maxWaves: modeDef.maxWaves,
+      maxWaves:
+        validMicroKind === 'boss_echo'
+          ? 1
+          : validMicroKind === 'daily_bounty'
+            ? 2
+            : modeDef.maxWaves,
       score: nonNegInt(rec.score),
       maxCombo: nonNegInt(rec.maxCombo),
       kills: nonNegInt(rec.kills),
@@ -603,6 +634,12 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
       ...(typeof rec.dailyDateKey === 'string' && rec.dailyDateKey ? { dailyDateKey: rec.dailyDateKey } : {}),
       ...(typeof rec.dailySeedCode === 'string' && rec.dailySeedCode ? { dailySeedCode: rec.dailySeedCode } : {}),
       ...(typeof rec.dailyBiasName === 'string' && rec.dailyBiasName ? { dailyBiasName: rec.dailyBiasName } : {}),
+      ...(validMicroKind ? { microKind: validMicroKind } : {}),
+      ...(validMicroBoss ? { microBossKind: validMicroBoss } : {}),
+      ...(validMicroKind && typeof rec.microLabel === 'string' && rec.microLabel
+        ? { microLabel: rec.microLabel.slice(0, 24) }
+        : {}),
+      ...(validMicroStars !== undefined ? { microStars: validMicroStars } : {}),
       ...(rec.affixes && normalizeBossAffixes(rec.affixes).length > 0
         ? { affixes: normalizeBossAffixes(rec.affixes) }
         : {}),
@@ -637,9 +674,73 @@ export function getBattleHistorySignature(history: readonly BattleHistoryEntry[]
   return history
     .map(
       (e) =>
-        `${e.id}:${e.mode}:${e.victory ? 1 : 0}:${e.score}:${e.wave}:${e.cansEarned}:${(e.affixes ?? []).join('.')}`,
+        `${e.id}:${e.mode}:${e.victory ? 1 : 0}:${e.score}:${e.wave}:${e.cansEarned}:${(e.affixes ?? []).join('.')}${e.microKind ? `:${e.microKind}` : ''}`,
     )
     .join('|');
+}
+
+/** 战绩列表与对比曲线图多模式筛选条件 */
+export type HistoryFilterMode = 'all' | GameMode | 'micro';
+
+/** 多模式筛选按钮固定展示顺序 */
+export const HISTORY_FILTER_ORDER: readonly HistoryFilterMode[] = [
+  'all',
+  'endless',
+  'sprint10',
+  'boss_rush',
+  'daily',
+  'micro',
+] as const;
+
+/** 多模式筛选短标签 */
+export const HISTORY_FILTER_LABELS: Record<HistoryFilterMode, string> = {
+  all: '全部',
+  endless: '无尽',
+  sprint10: '十波',
+  boss_rush: '连战',
+  daily: '每日',
+  micro: '微挑战',
+};
+
+/** 判断单条战报是否命中当前模式筛选器（微挑战单独归类，不混入常规十波/连战） */
+export function matchesHistoryFilter(
+  entry: BattleHistoryEntry,
+  filter: HistoryFilterMode,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'micro') return Boolean(entry.microKind);
+  return !entry.microKind && entry.mode === filter;
+}
+
+/** 按模式筛选历史战报列表（保持原新→旧顺序） */
+export function filterBattleHistory(
+  history: readonly BattleHistoryEntry[],
+  filter: HistoryFilterMode,
+): BattleHistoryEntry[] {
+  if (filter === 'all') return [...history];
+  return history.filter((entry) => matchesHistoryFilter(entry, filter));
+}
+
+/** 统计各个筛选模式下的战报数量 */
+export function countHistoryByFilter(
+  history: readonly BattleHistoryEntry[],
+): Record<HistoryFilterMode, number> {
+  const counts: Record<HistoryFilterMode, number> = {
+    all: history.length,
+    endless: 0,
+    sprint10: 0,
+    boss_rush: 0,
+    daily: 0,
+    micro: 0,
+  };
+  for (const e of history) {
+    if (e.microKind) {
+      counts.micro += 1;
+    } else if (e.mode in counts) {
+      counts[e.mode] += 1;
+    }
+  }
+  return counts;
 }
 
 /** 战绩对比曲线图单点快照（按时间旧 → 新正序排列） */
@@ -694,7 +795,11 @@ export function buildHistoryComparisonStats(
       index: i + 1,
       label: `#${i + 1}`,
       modeName: e.modeName,
-      shortMode: GAME_MODE_DEFS[e.mode].shortName,
+      shortMode: e.microKind
+        ? e.microKind === 'boss_echo'
+          ? '残影'
+          : '悬赏'
+        : GAME_MODE_DEFS[e.mode].shortName,
       score: Math.max(0, Math.round(e.score)),
       totalDamage: Math.max(0, Math.round(e.totalDamage)),
       haruDamage: Math.max(0, Math.round(e.haruDamage)),
@@ -777,11 +882,16 @@ export function buildHistoryComparisonStats(
   };
 }
 
-/** 生成战绩对比曲线图 PNG 的安全下载文件名 */
-export function formatComparisonChartFilename(runCount: number, dateTag?: string): string {
+/** 生成战绩对比曲线图 PNG 的安全下载文件名（向后兼容未传 filterMode 的默认命名） */
+export function formatComparisonChartFilename(
+  runCount: number,
+  dateTag?: string,
+  filterMode?: HistoryFilterMode,
+): string {
   const safeCount = Math.max(1, Math.min(99, Math.floor(runCount)));
   const cleanDate = dateTag ? dateTag.replace(/[^0-9]/g, '').slice(0, 8) : '';
+  const filterSlug = filterMode && filterMode !== 'all' ? `-${filterMode}` : '';
   return cleanDate
-    ? `meow-arena-compare-${safeCount}runs-${cleanDate}.png`
-    : `meow-arena-compare-${safeCount}runs.png`;
+    ? `meow-arena-compare${filterSlug}-${safeCount}runs-${cleanDate}.png`
+    : `meow-arena-compare${filterSlug}-${safeCount}runs.png`;
 }

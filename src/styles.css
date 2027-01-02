@@ -5733,7 +5733,460 @@ body[data-touch-active='true'] .dojo-bar {
   color: #f3a668;
 }
 
+/* ==================== v0.42 限时微挑战 & 战绩多模式筛选 ==================== */
+
+.title-micro-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  font-family: inherit;
+  border: 2px solid #7ceeff;
+  background: linear-gradient(180deg, #1d2b46 0%, #141c30 100%);
+  color: #cbf8ff;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(10, 9, 24, 0.9);
+}
+
+.title-micro-pill.pending {
+  border-color: #ff9a66;
+  background: linear-gradient(180deg, #4a231c 0%, #2c1414 100%);
+  color: #ffe3b8;
+}
+
+.title-micro-pill:hover {
+  filter: brightness(1.14);
+}
+
+.micro-icon-sm {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background-size: 32px 16px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.micro-icon-sprite {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  background-size: 64px 32px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.micro-modal-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 10, 18, 0.78);
+  pointer-events: auto;
+}
+
+.micro-modal-wrap[hidden] {
+  display: none;
+}
+
+.micro-panel {
+  width: min(94vw, 800px);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  background: linear-gradient(180deg, #1a1b2b 0%, #14131f 100%);
+  border: 3px solid #6fa7dc;
+  box-shadow:
+    inset 0 0 0 2px rgba(124, 238, 255, 0.2),
+    0 0 0 3px #0a0914,
+    0 16px 38px rgba(0, 0, 0, 0.65);
+}
+
+.micro-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.micro-head-badge {
+  background: #7ceeff;
+  color: #101626;
+}
+
+.micro-modal-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #fff4d6;
+}
+
+.micro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.micro-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(14, 15, 26, 0.9);
+  border: 2px solid #415175;
+}
+
+.micro-echo-card {
+  border-color: #4a7ba8;
+}
+
+.micro-bounty-card {
+  border-color: #9e563b;
+}
+
+.micro-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.micro-card-head-text h3 {
+  margin: 0;
+  font-size: 14px;
+  color: #fff2cc;
+}
+
+.micro-card-head-text span {
+  font-size: 10px;
+  color: #c8d4e8;
+}
+
+.micro-boss-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.micro-boss-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  font-family: inherit;
+  text-align: left;
+  background: rgba(24, 28, 46, 0.92);
+  border: 2px solid #3c4666;
+  color: #e8eef8;
+  cursor: pointer;
+}
+
+.micro-boss-card:hover {
+  border-color: var(--boss-accent, #7ceeff);
+}
+
+.micro-boss-card.selected {
+  border-color: var(--boss-accent, #7ceeff);
+  background: linear-gradient(90deg, rgba(46, 66, 102, 0.95) 0%, rgba(24, 30, 50, 0.95) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.micro-boss-icon {
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.micro-boss-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.micro-boss-top,
+.micro-boss-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.micro-boss-top strong {
+  font-size: 12px;
+  color: var(--boss-accent, #ffe066);
+}
+
+.micro-today-tag {
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #161016;
+  background: #ffe066;
+}
+
+.micro-theme-mini {
+  margin-left: auto;
+  font-size: 10px;
+  color: #aab8cc;
+}
+
+.micro-stars i {
+  font-style: normal;
+  font-size: 11px;
+  color: #464c5f;
+}
+
+.micro-stars i.on {
+  color: #ffe066;
+  text-shadow: 0 0 4px rgba(255, 224, 102, 0.55);
+}
+
+.micro-time-mini {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: #b7eaf7;
+}
+
+.micro-bounty-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  background: linear-gradient(180deg, #2d1b18 0%, #221414 100%);
+  border: 2px dashed var(--bounty-accent, #ff9a66);
+}
+
+.micro-ticket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.micro-ticket-top strong {
+  font-size: 13px;
+}
+
+.micro-ticket-code {
+  padding: 1px 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f6e4c8;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid #755340;
+}
+
+.micro-ticket-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #e4d4c1;
+}
+
+.micro-ticket-tags,
+.micro-wave-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.micro-enemy-tag {
+  padding: 1px 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #e6d6bf;
+  background: rgba(16, 14, 22, 0.85);
+  border: 1px solid #69554a;
+}
+
+.micro-enemy-tag.elite {
+  border-color: #ffe066;
+  color: #ffe899;
+}
+
+.micro-enemy-tag.theme {
+  border-color: #8fb8ff;
+  color: #c8dcff;
+}
+
+.micro-wave-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.micro-wave-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffb88c;
+  flex-shrink: 0;
+}
+
+.micro-bounty-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(34, 18, 18, 0.8);
+  border: 1px solid #6b3d30;
+  font-size: 10px;
+  text-align: center;
+  color: #d8c2b0;
+}
+
+.micro-bounty-stats strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #ffe59b;
+}
+
+.micro-rule-strip {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  font-size: 9.5px;
+  color: #a9cbe8;
+  background: rgba(20, 26, 42, 0.72);
+  border-left: 3px solid #7ceeff;
+}
+
+.micro-rule-strip.warm {
+  color: #e6cab2;
+  background: rgba(42, 22, 18, 0.72);
+  border-left-color: #ff9a66;
+}
+
+.micro-launch-btn {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.micro-launch-btn.echo {
+  background: linear-gradient(180deg, #7ceeff 0%, #3ca6d9 100%);
+  border-color: #0e243a;
+  color: #0c1829;
+  box-shadow: inset 0 2px 0 #dcffff, 0 3px 0 #0a1424;
+}
+
+.micro-launch-btn.bounty {
+  background: linear-gradient(180deg, #ffb46e 0%, #e06a3e 100%);
+  border-color: #36150e;
+  color: #1f0d08;
+  box-shadow: inset 0 2px 0 #ffe4bf, 0 3px 0 #260d08;
+}
+
+.micro-foot-note {
+  font-size: 10px;
+  text-align: center;
+  color: #a9b4c9;
+}
+
+.micro-end-banner {
+  border-color: #7ceeff;
+  color: #e0fbff;
+  background: rgba(22, 46, 66, 0.92);
+}
+
+.micro-timeout-banner {
+  border-color: #ff8b6e;
+  color: #ffd9ce;
+  background: rgba(58, 22, 20, 0.92);
+}
+
+.history-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.history-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  font-family: inherit;
+  color: #d6c5ad;
+  background: rgba(28, 22, 20, 0.9);
+  border: 2px solid #594436;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.history-filter-chip em {
+  font-style: normal;
+  font-size: 9px;
+  color: #9e8d7a;
+}
+
+.history-filter-chip.empty {
+  opacity: 0.6;
+}
+
+.history-filter-chip:hover {
+  border-color: #c9a775;
+}
+
+.history-filter-chip.active {
+  color: #18110c;
+  background: #ffe066;
+  border-color: #fff6c9;
+}
+
+.history-filter-chip.active em {
+  color: #4d3510;
+}
+
+.history-filter-chip.filter-micro.active {
+  color: #0e1a2b;
+  background: #7ceeff;
+  border-color: #d9ffff;
+}
+
+.history-filter-chip.filter-micro.active em {
+  color: #19425e;
+}
+
+.history-compare-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
+.history-micro-stars {
+  font-size: 10px;
+  color: #ffe066;
+  letter-spacing: -1px;
+}
+
+.history-filter-empty {
+  padding: 18px 12px;
+  gap: 8px;
+}
+
 @media (max-width: 720px) {
+  .micro-grid {
+    grid-template-columns: 1fr;
+  }
   .cr-top-grid,
   .cr-mid-grid {
     grid-template-columns: 1fr;

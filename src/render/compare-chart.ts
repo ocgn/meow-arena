@@ -14,7 +14,9 @@ import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import {
   buildHistoryComparisonStats,
   formatComparisonChartFilename,
+  HISTORY_FILTER_LABELS,
   type ComparisonDataPoint,
+  type HistoryFilterMode,
 } from '../game/modes';
 import type { ArenaThemeId, BattleHistoryEntry } from '../game/types';
 import type { SpriteAssets } from './assets';
@@ -26,6 +28,8 @@ export interface CompareChartRenderDeps {
   assets: SpriteAssets;
   getBackground: (theme: ArenaThemeId) => HTMLCanvasElement;
   versionLabel?: string;
+  /** 可选：当前对比曲线图对应的模式筛选条件 */
+  filterMode?: HistoryFilterMode;
 }
 
 /** 渲染带深色描边的像素锐利文本 */
@@ -222,8 +226,9 @@ export function renderComparisonChartCanvas(
   history: readonly BattleHistoryEntry[],
   deps: CompareChartRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, getBackground, versionLabel = 'v0.41' } = deps;
+  const { assets, getBackground, versionLabel = 'v0.42', filterMode = 'all' } = deps;
   const stats = buildHistoryComparisonStats(history);
+  const filterName = filterMode !== 'all' ? HISTORY_FILTER_LABELS[filterMode] : '';
   const latestTheme: ArenaThemeId =
     history.length > 0 && ARENA_THEMES[history[0].arenaTheme] ? history[0].arenaTheme : 'living';
 
@@ -252,9 +257,20 @@ export function renderComparisonChartCanvas(
   ctx.fillStyle = '#FFE066';
   ctx.fillRect(42, 38, 242, 22);
   drawText(ctx, `MEOW ARENA · ${versionLabel}`, 163, 42, '#1A120E', 12, 'center', 'bold', 0);
+  if (filterName) {
+    ctx.fillStyle = filterMode === 'micro' ? '#7CEEFF' : '#F2A265';
+    ctx.fillRect(294, 38, 126, 22);
+    drawText(ctx, `筛选：${filterName}`, 357, 42, '#1A120E', 12, 'center', 'bold', 0);
+  }
   drawText(
     ctx,
-    stats.runCount <= 1 ? '战绩对比曲线图（基线记录）' : `最近 ${stats.runCount} 局战绩对比曲线图`,
+    filterName
+      ? stats.runCount <= 1
+        ? `「${filterName}」战绩对比（基线记录）`
+        : `「${filterName}」${stats.runCount} 局战绩对比曲线图`
+      : stats.runCount <= 1
+        ? '战绩对比曲线图（基线记录）'
+        : `最近 ${stats.runCount} 局战绩对比曲线图`,
     42,
     66,
     '#FFF6E3',
@@ -266,8 +282,12 @@ export function renderComparisonChartCanvas(
   drawText(
     ctx,
     stats.runCount <= 1
-      ? '按时间正序展示 · 再完成 1 局即可生成完整成长折线'
-      : '按时间正序（旧 → 新）· 得分走势 / 双猫输出 / 完美闪避率 / 词缀标记',
+      ? filterName
+        ? `当前仅筛选到 1 局「${filterName}」· 再完成 1 局同模式即可形成成长折线`
+        : '按时间正序展示 · 再完成 1 局即可生成完整成长折线'
+      : filterName
+        ? `已按模式「${filterName}」筛选 · 得分走势 / 双猫输出 / 完美闪避率 / 词缀标记`
+        : '按时间正序（旧 → 新）· 得分走势 / 双猫输出 / 完美闪避率 / 词缀标记',
     42,
     98,
     '#D9C7AC',
@@ -486,8 +506,9 @@ export function downloadComparisonChartPng(
   canvas: HTMLCanvasElement,
   runCount: number,
   dateTag?: string,
+  filterMode?: HistoryFilterMode,
 ): Promise<{ ok: boolean; filename: string }> {
-  const filename = formatComparisonChartFilename(runCount, dateTag);
+  const filename = formatComparisonChartFilename(runCount, dateTag, filterMode);
   return new Promise((resolve) => {
     const triggerDownload = (url: string, revoke: boolean) => {
       const a = document.createElement('a');

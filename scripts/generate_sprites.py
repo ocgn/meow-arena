@@ -7723,6 +7723,112 @@ def build_custom_badges_sheet() -> Image.Image:
     return sheet
 
 
+def build_micro_icons_sheet() -> Image.Image:
+    """
+    限时微挑战专属图标表（32×16，2 枚 16×16 图标）：
+    0: boss_echo（Boss 残影速通）— 深曜青紫底 + 发光电青/银霜残影沙漏
+    1: daily_bounty（每日精英悬赏）— 深绯棕底 + 暖金羊皮悬赏令绯红十字星靶
+    """
+    sheet = Image.new("RGBA", (32, 16), (0, 0, 0, 0))
+
+    def draw_frame(cv: PixelCanvas, fill: str, rim_hi: str, rim_md: str, outline: str) -> None:
+        fc = hex_rgba(fill)
+        rh = hex_rgba(rim_hi)
+        rm = hex_rgba(rim_md)
+        ol = hex_rgba(outline)
+        for y in range(1, 15):
+            for x in range(1, 15):
+                if x in (1, 14) and y in (1, 14):
+                    continue
+                is_ol = (
+                    y == 1 or y == 14 or x == 1 or x == 14
+                    or (x in (2, 13) and y in (2, 13))
+                )
+                if is_ol:
+                    cv.set(x, y, ol)
+                elif y == 2 or x == 2:
+                    cv.set(x, y, rh if (x + y <= 13) else rm)
+                elif y == 13 or x == 13:
+                    cv.set(x, y, rm)
+                else:
+                    cv.set(x, y, fc)
+
+    # --- 0: Boss 残影速通（发光电青/银霜残影沙漏） ---
+    cv0 = PixelCanvas(16, 16)
+    draw_frame(cv0, "#121026", "#7CEEFF", "#3E5FA8", "#0A0918")
+    # 两侧对称残影微光（表达疾速残影）
+    for (gx, gy, gc) in [
+        (3, 5, "#285B8A"), (3, 6, "#2D719E"), (3, 9, "#285B8A"), (3, 10, "#21466E"),
+        (12, 5, "#3E4794"), (12, 6, "#4A56A8"), (12, 9, "#3E4794"), (12, 10, "#2B346E"),
+    ]:
+        cv0.set(gx, gy, hex_rgba(gc))
+    # 上下黄铜帽托（与边框保留清晰冷暖对比）
+    cv0.fill_rect(4, 3, 8, 1, hex_rgba("#D99E30"))
+    cv0.fill_rect(5, 3, 5, 1, hex_rgba("#FFE58F"))
+    cv0.fill_rect(4, 4, 8, 1, hex_rgba("#8A581B"))
+    cv0.fill_rect(5, 4, 4, 1, hex_rgba("#C48A2D"))
+    cv0.fill_rect(4, 11, 8, 1, hex_rgba("#A66C20"))
+    cv0.fill_rect(5, 11, 5, 1, hex_rgba("#FFD25C"))
+    cv0.fill_rect(4, 12, 8, 1, hex_rgba("#6E4212"))
+    # 玻璃腔体高光外壁
+    glass_walls = [
+        (5, 5, "#9BE8F7"), (10, 5, "#3F7EA3"),
+        (5, 6, "#C2F5FF"), (10, 6, "#4D94B3"),
+        (6, 7, "#E8FFFF"), (9, 7, "#59B9D4"),
+        (7, 8, "#FFFFFF"), (8, 8, "#7CEEFF"),
+        (6, 9, "#C2F5FF"), (9, 9, "#4D94B3"),
+        (5, 10, "#9BE8F7"), (10, 10, "#3F7EA3"),
+    ]
+    for gx, gy, gc in glass_walls:
+        cv0.set(gx, gy, hex_rgba(gc))
+    # 上腔：上部留深蓝空腔，下部存银霜星沙
+    cv0.fill_rect(6, 5, 4, 1, hex_rgba("#1A2040"))
+    cv0.set(6, 5, hex_rgba("#2B3D6B"))
+    cv0.fill_rect(6, 6, 4, 1, hex_rgba("#E0F8FF"))
+    cv0.set(9, 6, hex_rgba("#8CEBFF"))
+    cv0.set(7, 7, hex_rgba("#FFFFFF"))
+    cv0.set(8, 7, hex_rgba("#7CEEFF"))
+    # 下腔细流与堆叠电青残影沙
+    cv0.set(7, 9, hex_rgba("#D8FFFF"))
+    cv0.set(8, 9, hex_rgba("#5AD2F0"))
+    cv0.fill_rect(6, 10, 4, 1, hex_rgba("#64E3FF"))
+    cv0.set(7, 10, hex_rgba("#E8FFFF"))
+    cv0.set(8, 10, hex_rgba("#B5F7FF"))
+    cv0.set(9, 10, hex_rgba("#3EB7D9"))
+    sheet.alpha_composite(cv0.img, (0, 0))
+
+    # --- 1: 每日精英悬赏（对称绯红十字星靶悬赏印） ---
+    cv1 = PixelCanvas(16, 16)
+    draw_frame(cv1, "#2A1214", "#F2A265", "#9C3B2B", "#140708")
+    # 中心暖金悬赏圆靶底（严格四向对称：完整绯红圆环 + 奶油底面 + 红心白星）
+    for y in range(4, 12):
+        for x in range(4, 12):
+            dist2 = (x - 7.5) ** 2 + (y - 7.5) ** 2
+            if dist2 <= 14.5:
+                if dist2 >= 9.0:
+                    cv1.set(x, y, hex_rgba("#FF6E57" if (x <= 7 and y <= 7) else "#D94236"))
+                elif dist2 >= 3.0:
+                    cv1.set(x, y, hex_rgba("#FCE4B6"))
+                else:
+                    cv1.set(x, y, hex_rgba("#D94236"))
+    # 四向锋利金色准星尖标（严格止于圆环外缘，保持圆环完整不碎）
+    cv1.set(7, 3, hex_rgba("#FFE58F"))
+    cv1.set(8, 3, hex_rgba("#F0B941"))
+    cv1.set(7, 12, hex_rgba("#F0B941"))
+    cv1.set(8, 12, hex_rgba("#B87A1D"))
+    cv1.set(3, 7, hex_rgba("#FFE58F"))
+    cv1.set(3, 8, hex_rgba("#F0B941"))
+    cv1.set(12, 7, hex_rgba("#F0B941"))
+    cv1.set(12, 8, hex_rgba("#B87A1D"))
+    # 中心炙白金十字靶心
+    cv1.fill_rect(7, 7, 2, 2, hex_rgba("#FFF5D1"))
+    cv1.set(7, 7, hex_rgba("#FFFFFF"))
+    cv1.set(8, 8, hex_rgba("#FFE066"))
+    sheet.alpha_composite(cv1.img, (16, 0))
+
+    return sheet
+
+
 def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = os.path.join(root, "public", "assets", "sprites")
@@ -7766,6 +7872,7 @@ def main() -> None:
         "toybox_sheet.png": build_toybox_sheet(),
         "toybox_mini_sheet.png": build_toybox_mini_sheet(),
         "custom_badges_sheet.png": build_custom_badges_sheet(),
+        "micro_icons_sheet.png": build_micro_icons_sheet(),
     }
 
     for name, img in assets.items():

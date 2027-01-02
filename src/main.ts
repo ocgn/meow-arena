@@ -33,13 +33,22 @@ import {
 } from './game/daily';
 import {
   createEmptyModeRecords,
+  filterBattleHistory,
   getBattleHistorySignature,
   getModeRecordsSignature,
   HISTORY_STORAGE_KEY,
   MODE_STORAGE_KEY,
   normalizeBattleHistory,
   normalizeModeRecords,
+  type HistoryFilterMode,
 } from './game/modes';
+import {
+  getMicroRecordsSignature,
+  MICRO_CHALLENGE_STORAGE_KEY,
+  normalizeMicroRecords,
+  type MicroChallengeId,
+  type MicroChallengeRecords,
+} from './game/micro-challenges';
 import {
   ACCESSIBILITY_STORAGE_KEY,
   type AccessibilitySettings,
@@ -107,10 +116,12 @@ import {
   setCoopEnabled,
   setCustomRoomBadges,
   setDailyChallenge,
+  setMicroRecords,
   setSelectedAffixes,
   setSkitsEnabled,
   skipSkit,
   startCustomRoom,
+  startMicroChallenge,
   startNewGame,
   startTrainingDojo,
   syncToyboxFromProgress,
@@ -271,6 +282,26 @@ function loadBattleHistory(): BattleHistoryEntry[] {
 function saveBattleHistory(history: BattleHistoryEntry[]): void {
   try {
     window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
+/** 读取本地限时微挑战纪录（独立键 meow-arena-micro-v1） */
+function loadMicroRecords(dateKey: string): MicroChallengeRecords {
+  try {
+    const raw = window.localStorage.getItem(MICRO_CHALLENGE_STORAGE_KEY);
+    if (!raw) return normalizeMicroRecords(null, dateKey);
+    return normalizeMicroRecords(JSON.parse(raw) as Partial<MicroChallengeRecords>, dateKey);
+  } catch {
+    return normalizeMicroRecords(null, dateKey);
+  }
+}
+
+/** 写入本地限时微挑战纪录 */
+function saveMicroRecords(records: MicroChallengeRecords): void {
+  try {
+    window.localStorage.setItem(MICRO_CHALLENGE_STORAGE_KEY, JSON.stringify(records));
   } catch {
     // 忽略存储限制异常
   }
@@ -532,6 +563,7 @@ async function bootstrap(): Promise<void> {
   let initialCustomRoom = loadCustomRoomDraft();
   const initialCustomBookmarks = loadCustomRoomBookmarks();
   setCustomRoomBadges(state, loadCustomRoomBadges());
+  setMicroRecords(state, loadMicroRecords(initialDateKey));
   let openedFromShareUrl = false;
   try {
     const roomParam = new URLSearchParams(window.location.search).get('room');
@@ -578,6 +610,7 @@ async function bootstrap(): Promise<void> {
   let lastSavedHistorySig = getBattleHistorySignature(state.battleHistory);
   let lastSavedDailySig = getDailyRecordSignature(state.dailyRecord);
   let lastSavedCustomBadgeSig = getCustomRoomBadgesSignature(state.customRoom.badges);
+  let lastSavedMicroSig = getMicroRecordsSignature(state.micro.records);
   let lastDateCheckTs = performance.now();
 
   const ui = new UiOverlay(
@@ -614,6 +647,13 @@ async function bootstrap(): Promise<void> {
         saveCustomRoomDraft(config);
         startCustomRoom(state, config, catId);
       },
+      onStartMicroChallenge: (
+        kind: MicroChallengeId,
+        bossKind?: import('./game/types').BossKind,
+      ) => {
+        audio.unlock();
+        startMicroChallenge(state, kind, { bossKind, catId: state.selectedStartCat });
+      },
       onSaveCustomRoomDraft: (config: CustomRoomConfig) => {
         saveCustomRoomDraft(config);
       },
@@ -642,7 +682,12 @@ async function bootstrap(): Promise<void> {
       },
       onRestart: () => {
         audio.unlock();
-        if (state.customRoom.active) {
+        if (state.micro.active && state.micro.kind) {
+          startMicroChallenge(state, state.micro.kind, {
+            bossKind: state.micro.bossKind ?? undefined,
+            catId: state.selectedStartCat,
+          });
+        } else if (state.customRoom.active) {
           startCustomRoom(state, state.customRoom.config, state.selectedStartCat);
         } else {
           startNewGame(state, state.selectedStartCat);
@@ -793,9 +838,18 @@ async function bootstrap(): Promise<void> {
         const cardCanvas = renderer.createShareCardCanvas(entry);
         return downloadShareCardPng(cardCanvas, entry);
       },
-      onExportCompareChart: async (history: readonly BattleHistoryEntry[]) => {
-        const chartCanvas = renderer.createComparisonChartCanvas(history);
-        return downloadComparisonChartPng(chartCanvas, history.length, getBeijingDateKey(Date.now()));
+      onExportCompareChart: async (
+        history: readonly BattleHistoryEntry[],
+        filterMode: HistoryFilterMode = 'all',
+      ) => {
+        const filtered = filterBattleHistory(history, filterMode);
+        const chartCanvas = renderer.createComparisonChartCanvas(filtered, filterMode);
+        return downloadComparisonChartPng(
+          chartCanvas,
+          filtered.length,
+          getBeijingDateKey(Date.now()),
+          filterMode,
+        );
       },
       onExportPolaroid: async (snapshot: PolaroidSnapshot) => {
         const polaroidCanvas = renderer.createPolaroidCanvas(snapshot);
@@ -931,6 +985,15 @@ async function bootstrap(): Promise<void> {
       if (!inInput && code === 'Enter' && !ev.repeat) {
         ev.preventDefault();
         ui.launchCustomRoom(state.selectedStartCat);
+      }
+      return;
+    }
+
+    // 限时微挑战选单弹窗优先处理 ESC 关闭
+    if (ui.isMicroOpen()) {
+      if (code === 'Escape') {
+        ev.preventDefault();
+        ui.closeMicro();
       }
       return;
     }
@@ -1223,6 +1286,13 @@ async function bootstrap(): Promise<void> {
     if (currentCustomBadgeSig !== lastSavedCustomBadgeSig) {
       lastSavedCustomBadgeSig = currentCustomBadgeSig;
       saveCustomRoomBadges(state.customRoom.badges);
+    }
+
+    // 若限时微挑战纪录发生变化则持久化至独立键
+    const currentMicroSig = getMicroRecordsSignature(state.micro.records);
+    if (currentMicroSig !== lastSavedMicroSig) {
+      lastSavedMicroSig = currentMicroSig;
+      saveMicroRecords(state.micro.records);
     }
 
     // 标题页每 30 秒检查一次北京时间是否跨天，自动轮换今日种子挑战

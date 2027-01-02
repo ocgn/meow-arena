@@ -2,6 +2,30 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 10:53（北京时间）· v0.42.0 「Boss 残影速通 / 每日精英悬赏」限时微挑战与战绩曲线图多模式筛选
+
+- **本次目标**：推进阶段十二第二项——上线两套 60–90 秒紧凑刺激的 **限时微挑战（`boss_echo` 残影速通 & `daily_bounty` 每日精英悬赏）**，以及 **`喵星档案 → 战绩` 六档多模式筛选与过滤版 `960×540` 战绩对比曲线 PNG 导出**，全端版本号对齐 **`v0.42`**。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_micro_icons_sheet()` 并输出 `public/assets/sprites/micro_icons_sheet.png`（`32×16`，2 枚 `16×16` 图标）；
+  - 经三轮 `12×` 棋盘底放大目检精雕：帧 0 **`boss_echo`（残影沙漏）** 收敛上腔空腔与下积电青/银霜星沙、黄铜帽托与左右对称疾速残影光带；帧 1 **`daily_bounty`（悬赏星靶）** 修正圆环缺口与斜向高光杂点，打磨出严格四向对称的完整绯红圆环 + 金色准星尖标 + 炙白金靶心。
+- **核心纯逻辑、独立存储与严格隔离**：
+  - 新增零 DOM / Canvas 依赖的纯逻辑模块 [`src/game/micro-challenges.ts`](src/game/micro-challenges.ts)：管理 `BOSS_ECHO_TIME_LIMIT_SEC = 90`（`★≤90s / ★★≤55s / ★★★≤35s`）、`DAILY_BOUNTY_TIME_LIMIT_SEC = 60`（`★≤60s / ★★≤42s / ★★★≤28s`）、六大每日悬赏模板（`MB-YYMMDD-XXXX` 确定性种子）、防刷罐阶梯奖励、独立连签幂等算法、独立键 `meow-arena-micro-v1` 及 `formatMicroCountdown`；
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/modes.ts`](src/game/modes.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：
+    - `isSandboxRun` 纳入 `state.micro.active`，严格隔离主线 `highScore`、`modeRecords`、`dailyRecord`、`bossCodex`、`achievements`、`toybox`、`titles` 与 `meta.stats`（含修复罐头拾取计数 `totalCansPicked` 守卫）；
+    - `startMicroChallenge`、`finishMicroTimeout`、`setMicroRecords` 实现残影直入满能+2层磨爪、悬赏双波无缝切换（不弹强化卡）、倒计时归零安全结算与 `clear` 尾声防误判超时；
+    - 新增 `HistoryFilterMode`（`all | endless | sprint10 | boss_rush | daily | micro`）、`matchesHistoryFilter`、`filterBattleHistory`、`countHistoryByFilter` 与向后兼容的 `formatComparisonChartFilename` / `getBattleHistorySignature`（将 `microKind` 追加于签名末尾，兼容全部历史单测断言）。
+- **渲染、HUD、UI 精雕与实机校验**：
+  - 在 [`src/render/assets.ts`](src/render/assets.ts)、[`src/render/renderer.ts`](src/render/renderer.ts)、[`src/render/compare-chart.ts`](src/render/compare-chart.ts)、[`src/render/polaroid-card.ts`](src/render/polaroid-card.ts)、[`src/render/share-card.ts`](src/render/share-card.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/main.ts`](src/main.ts) 与 [`src/styles.css`](src/styles.css) 完成全链路接入：
+    - 标题页 `.title-badge-row` 新增常驻像素胶囊（未领暖橙提示 / 已领电青显示 `★X/15`），维持 `536 === 536` 零滚动溢出与单行 5 枚模式胶囊；
+    - 新增独立双栏 `microSlot` 选单弹窗（`794×548 === 548`），左列 5 张 Boss 残影卡（含 `今日推荐` 金标与评星），右列虚线绯金每日悬赏令票券（双波阵容/赠予词条/独立连签），支持 `ESC` 关闭与结算直达重开；
+    - 单人与 2P 顶部 HUD 接入实时倒计时（≤15s 切换 0.1s 小数与警示绯红闪烁，兼容 `reduceFlash`）；
+    - 「喵星档案 → 战绩」重构为单行 `25px` 六档筛选胶囊 + 动态导出按钮，导出 `960×540` 曲线图同步绘制筛选色带徽章与模式后缀文件名。
+  - 经 Headless Chrome CDP 对 `1280×720` 下默认标题页（`v0.42`）、未解锁及带星级/连签态微挑战弹窗、`K-9` 残影速通实战 HUD 及混合战报「全部 / 微挑战」筛选页逐帧截图目检，控制台 **0 报错**。
+- **测试覆盖与校验**：新增 [`tests/micro-challenges.test.ts`](tests/micro-challenges.test.ts)（7 项测试，覆盖评星门槛与倒计时格式、每日确定性生成与轮换、坏数据归一化与跨天刷新、防刷罐经济与连签幂等、残影初始化与零主线污染、悬赏无缝第 2 波与超时结算、多模式筛选与曲线文件名兼容）；修复 `getBattleHistorySignature` 末尾追加兼容后，全套 **36 文件 / 192 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.42.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（勾选阶段十二第二项完成）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：推进阶段十二第三项——新增双猫第 4 款限定配色皮肤与季节限定小窝装扮（雨夜咖啡角主题猫窝与双猫冬季围巾）。
+
 ## 2027-01-02 09:45（北京时间）· v0.41.0 扩展「喵星玩具箱」至 10 件（蒸汽拉花小铜壶 & 五冠喵星杯）与 5×2 展示柜
 
 - **本次目标**：正式开启阶段十二第一项——将 **「喵星玩具箱」扩展至 10 件**，新增 E-X 专属纪念品 **「蒸汽拉花小铜壶（`steam_pitcher`）」** 与五冠全破荣耀 **「五冠喵星杯（`five_crown_cup`）」**，同步升级为 **5×2 暖胡桃木展示柜** 并保持 `1280×720` 下零纵向滚动溢出与全端版本号对齐 `v0.41`。

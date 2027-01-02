@@ -9,7 +9,8 @@ import { ARENA_DECOR, ARENA_THEMES, THEME_TRANSITION_DURATION } from '../game/ar
 import { BOSS_AFFIX_DEFS } from '../game/affixes';
 import { COOP_HUD_CONTROLS_LINE } from '../game/coop';
 import { ARENA_EVENT_DEFS, isGoldenCatnipActive } from '../game/events';
-import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel } from '../game/modes';
+import { formatDuration, GAME_MODE_DEFS, getModeWaveLabel, type HistoryFilterMode } from '../game/modes';
+import { formatMicroCountdown } from '../game/micro-challenges';
 import {
   getSkitCurrentLine,
   getSkitVisibleText,
@@ -433,18 +434,20 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.41',
+      versionLabel: 'v0.42',
     });
   }
 
   /** 生成 960×540 精细像素风最近战绩对比曲线图 Canvas */
   public createComparisonChartCanvas(
     history: readonly import('../game/types').BattleHistoryEntry[],
+    filterMode: HistoryFilterMode = 'all',
   ): HTMLCanvasElement {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.41',
+      versionLabel: 'v0.42',
+      filterMode,
     });
   }
 
@@ -454,7 +457,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.41',
+      versionLabel: 'v0.42',
     });
   }
 
@@ -3877,34 +3880,48 @@ export class GameRenderer {
     const remain = state.enemies.length + state.pendingSpawns.length;
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
     const isCustom = state.customRoom.active;
+    const isMicro = state.micro.active;
+    const microUrgent = isMicro && state.micro.timeRemainingSec <= 15;
     const waveLabel = isTraining
       ? `2P道场 · ${themeShort}`
-      : isCustom
-        ? state.customRoom.totalBossStages > 0
-          ? `2P自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
-          : `2P自定 · W${state.wave}`
-        : getModeWaveLabel(state.mode, state.wave, themeShort);
+      : isMicro
+        ? state.micro.kind === 'boss_echo'
+          ? '2P · 残影速通'
+          : `2P · 悬赏${state.wave}/2`
+        : isCustom
+          ? state.customRoom.totalBossStages > 0
+            ? `2P自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
+            : `2P自定 · W${state.wave}`
+          : getModeWaveLabel(state.mode, state.wave, themeShort);
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(142, 6, 96, 32);
     ctx.strokeStyle = isTraining
       ? '#7CE8A6'
-      : isCustom
-        ? '#D99EFF'
-        : ARENA_THEMES[state.arenaTheme].accentColor;
+      : isMicro
+        ? microUrgent && (reduceFlash || Math.floor(state.time * 8) % 2 === 0)
+          ? '#FF6B5C'
+          : state.micro.kind === 'boss_echo'
+            ? '#7CEEFF'
+            : '#FF9A66'
+        : isCustom
+          ? '#D99EFF'
+          : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(142.5, 6.5, 95, 31);
     drawOutlinedText(
       ctx,
       waveLabel,
       190,
       9,
-      isTraining ? '#B6FFCE' : isCustom ? '#F0D4FF' : '#FFE59B',
+      isTraining ? '#B6FFCE' : isMicro ? (microUrgent ? '#FFD0C8' : '#FFE8A8') : isCustom ? '#F0D4FF' : '#FFE59B',
       7,
       'center',
     );
     const infoLine = isTraining
       ? `DPS ${state.training.currentDps} · 峰${state.training.peakHit}`
-      : `${state.score.toString().padStart(6, '0')} · 剩${remain}`;
-    drawOutlinedText(ctx, infoLine, 190, 22, '#DCE2EA', 6, 'center');
+      : isMicro
+        ? `余${formatMicroCountdown(state.micro.timeRemainingSec)} · 剩${remain}`
+        : `${state.score.toString().padStart(6, '0')} · 剩${remain}`;
+    drawOutlinedText(ctx, infoLine, 190, 22, microUrgent ? '#FF9A8A' : '#DCE2EA', 6, 'center');
 
     // 顶部中央偏右：双人合体共鸣槽（双按判定 + 3 颗默契点）
     const synPct = Math.max(0, Math.min(1, p1.synergy / p1.maxSynergy));
@@ -4283,46 +4300,60 @@ export class GameRenderer {
     const themeShort = ARENA_THEMES[state.arenaTheme].shortName;
     const isTraining = state.training.active;
     const isCustom = state.customRoom.active;
+    const isMicro = state.micro.active;
+    const microUrgent = isMicro && state.micro.timeRemainingSec <= 15;
     const waveLabel = isTraining
       ? `道场 · ${themeShort}`
-      : isCustom
-        ? state.customRoom.totalBossStages > 0
-          ? `自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
-          : `自定 · W${state.wave}`
-        : getModeWaveLabel(state.mode, state.wave, themeShort);
-    const isChallenge = state.mode !== 'endless' || isCustom;
+      : isMicro
+        ? state.micro.kind === 'boss_echo'
+          ? '残影速通'
+          : `悬赏 ${state.wave}/2`
+        : isCustom
+          ? state.customRoom.totalBossStages > 0
+            ? `自定 ${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages}`
+            : `自定 · W${state.wave}`
+          : getModeWaveLabel(state.mode, state.wave, themeShort);
+    const isChallenge = state.mode !== 'endless' || isCustom || isMicro;
     ctx.fillStyle = 'rgba(22, 16, 15, 0.94)';
     ctx.fillRect(180, 6, 74, 24);
     ctx.strokeStyle = isTraining
       ? '#7CE8A6'
-      : isCustom
-        ? '#D99EFF'
-        : isChallenge
-          ? GAME_MODE_DEFS[state.mode].accentColor
-          : ARENA_THEMES[state.arenaTheme].accentColor;
+      : isMicro
+        ? microUrgent && (reduceFlash || Math.floor(state.time * 8) % 2 === 0)
+          ? '#FF6B5C'
+          : state.micro.kind === 'boss_echo'
+            ? '#7CEEFF'
+            : '#FF9A66'
+        : isCustom
+          ? '#D99EFF'
+          : isChallenge
+            ? GAME_MODE_DEFS[state.mode].accentColor
+            : ARENA_THEMES[state.arenaTheme].accentColor;
     ctx.strokeRect(180.5, 6.5, 73, 23);
     drawOutlinedText(
       ctx,
       waveLabel,
       217,
       8,
-      isTraining ? '#B6FFCE' : isCustom ? '#F0D4FF' : '#FFE59B',
+      isTraining ? '#B6FFCE' : isMicro ? (microUrgent ? '#FFD0C8' : '#FFE8A8') : isCustom ? '#F0D4FF' : '#FFE59B',
       7,
       'center',
     );
     const subLabel = isTraining
       ? `DPS ${state.training.currentDps}`
-      : isCustom
-        ? `W${state.wave} · 剩${remain}`
-        : isChallenge
-          ? `剩${remain} · ${formatDuration(state.runDuration)}`
-          : `剩余 ${remain}`;
+      : isMicro
+        ? `${formatMicroCountdown(state.micro.timeRemainingSec)} · 剩${remain}`
+        : isCustom
+          ? `W${state.wave} · 剩${remain}`
+          : isChallenge
+            ? `剩${remain} · ${formatDuration(state.runDuration)}`
+            : `剩余 ${remain}`;
     drawOutlinedText(
       ctx,
       subLabel,
       217,
       19,
-      isTraining ? '#FFE478' : isCustom ? '#E5C6FF' : isChallenge ? '#A8F0FF' : '#DCE2EA',
+      isTraining ? '#FFE478' : isMicro ? (microUrgent ? '#FF9A8A' : '#FFE8C2') : isCustom ? '#E5C6FF' : isChallenge ? '#A8F0FF' : '#DCE2EA',
       6,
       'center',
     );

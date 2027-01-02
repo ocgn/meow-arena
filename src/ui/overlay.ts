@@ -64,15 +64,31 @@ import {
 } from '../game/meta';
 import {
   buildBattleReport,
+  countHistoryByFilter,
   createBattleHistoryEntry,
+  filterBattleHistory,
   formatDuration,
   formatHistoryTime,
   GAME_MODE_DEFS,
   GAME_MODE_ORDER,
   getBattleHistorySignature,
   getModeRecordsSignature,
+  HISTORY_FILTER_LABELS,
+  HISTORY_FILTER_ORDER,
   MAX_BATTLE_HISTORY,
+  type HistoryFilterMode,
 } from '../game/modes';
+import {
+  BOSS_ECHO_STAR_THRESHOLDS,
+  BOSS_ECHO_THEME_MAP,
+  BOUNTY_STAR_THRESHOLDS,
+  getDailyBountyContract,
+  getDailyEchoBoss,
+  getMicroProgressSummary,
+  getMicroRecordsSignature,
+  MICRO_CHALLENGE_DEFS,
+  type MicroChallengeId,
+} from '../game/micro-challenges';
 import {
   buildPolaroidFromHistory,
   buildPolaroidFromState,
@@ -128,6 +144,7 @@ import type {
   ArenaThemeId,
   BattleHistoryEntry,
   BossAffixId,
+  BossKind,
   CatId,
   CompanionCommand,
   EquippedAccessories,
@@ -169,6 +186,7 @@ import {
   getAffixesSheetUrl,
   getBossIconUrl,
   getCustomBadgesSheetUrl,
+  getMicroIconsSheetUrl,
   getModeIconsSheetUrl,
   getNestDecorSheetUrl,
   getSpriteUrl,
@@ -186,6 +204,7 @@ export interface OverlayCallbacks {
   onStart: (catId: CatId) => void;
   onStartTraining: (catId: CatId) => void;
   onStartCustomRoom: (config: CustomRoomConfig, catId: CatId) => void;
+  onStartMicroChallenge: (kind: MicroChallengeId, bossKind?: BossKind) => void;
   onSaveCustomRoomDraft: (config: CustomRoomConfig) => void;
   onSaveCustomRoomBookmarks: (list: CustomRoomBookmark[]) => void;
   onToggleTrainingSparring: () => boolean;
@@ -226,7 +245,10 @@ export interface OverlayCallbacks {
   onTestShake: () => void;
   onOpenSettingsAutoPause: () => void;
   onExportShareCard: (entry: BattleHistoryEntry) => Promise<{ ok: boolean; filename: string }>;
-  onExportCompareChart: (history: readonly BattleHistoryEntry[]) => Promise<{ ok: boolean; filename: string }>;
+  onExportCompareChart: (
+    history: readonly BattleHistoryEntry[],
+    filterMode?: HistoryFilterMode,
+  ) => Promise<{ ok: boolean; filename: string }>;
   onExportPolaroid: (snapshot: PolaroidSnapshot) => Promise<{ ok: boolean; filename: string }>;
   getPortraitPreviewUrl: (
     catId: CatId,
@@ -388,6 +410,7 @@ export class UiOverlay {
   private readonly phaseSlot: HTMLElement;
   private readonly settingsSlot: HTMLElement;
   private readonly customRoomSlot: HTMLElement;
+  private readonly microSlot: HTMLElement;
   private readonly dojoBar: HTMLElement;
   private readonly audioDock: HTMLElement;
   private readonly callbacks: OverlayCallbacks;
@@ -403,6 +426,9 @@ export class UiOverlay {
   private audioPanelOpen = false;
   private settingsOpen = false;
   private customRoomOpen = false;
+  private microOpen = false;
+  private selectedEchoBoss: BossKind | null = null;
+  private historyFilter: HistoryFilterMode = 'all';
   private customRoomDraft: CustomRoomConfig;
   private customRoomBookmarks: CustomRoomBookmark[] = [];
   private customRoomCodeInput = '';
@@ -478,6 +504,9 @@ export class UiOverlay {
     this.customRoomSlot = document.createElement('div');
     this.customRoomSlot.className = 'custom-room-modal-wrap';
     this.customRoomSlot.hidden = true;
+    this.microSlot = document.createElement('div');
+    this.microSlot.className = 'micro-modal-wrap';
+    this.microSlot.hidden = true;
     this.dojoBar = document.createElement('div');
     this.dojoBar.className = 'dojo-bar';
     this.dojoBar.hidden = true;
@@ -525,6 +554,7 @@ export class UiOverlay {
     this.root.appendChild(this.dojoBar);
     this.root.appendChild(this.settingsSlot);
     this.root.appendChild(this.customRoomSlot);
+    this.root.appendChild(this.microSlot);
     this.root.appendChild(this.audioDock);
 
     // 招式训练道场左下角快捷操作栏（与右下角音频坞对称对齐，不遮挡战斗地板）
@@ -563,6 +593,7 @@ export class UiOverlay {
     this.refreshAudioDock();
     this.bindSettingsEvents();
     this.bindCustomRoomEvents();
+    this.bindMicroEvents();
 
     // 音频混音坞独立事件监听（避免冒泡触发 canvas 或其他按钮）
     this.audioDock.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -813,6 +844,16 @@ export class UiOverlay {
         return;
       }
 
+      const filterBtn = target.closest<HTMLElement>('[data-history-filter]');
+      if (filterBtn) {
+        const nextFilter = filterBtn.dataset.historyFilter as HistoryFilterMode;
+        if (HISTORY_FILTER_ORDER.includes(nextFilter) && nextFilter !== this.historyFilter) {
+          this.historyFilter = nextFilter;
+          this.lastKey = '';
+        }
+        return;
+      }
+
       const exportHistoryBtn = target.closest<HTMLElement>('[data-export-history]');
       if (exportHistoryBtn) {
         const targetId = Number(exportHistoryBtn.dataset.exportHistory);
@@ -918,6 +959,8 @@ export class UiOverlay {
             ? this.latestStateRef.customRoom.config
             : undefined,
         );
+      } else if (action === 'micro-open') {
+        this.openMicro();
       } else if (action === 'copy-active-room-code' && this.latestStateRef?.customRoom.active) {
         const code = this.latestStateRef.customRoom.shareCode;
         void this.copyTextToClipboard(code).then((ok) => {
@@ -951,7 +994,7 @@ export class UiOverlay {
       } else if (action === 'export-report' && this.latestReportEntry) {
         this.triggerShareExport(this.latestReportEntry);
       } else if (action === 'export-compare' && this.latestHistoryRef.length > 0) {
-        this.triggerCompareExport(this.latestHistoryRef);
+        this.triggerCompareExport(this.latestHistoryRef, this.historyFilter);
       } else if (action === 'export-polaroid-report' && this.latestReportEntry && this.latestStateRef) {
         const snap = buildPolaroidFromHistory(
           this.latestReportEntry,
@@ -988,12 +1031,23 @@ export class UiOverlay {
     });
   }
 
-  /** 执行最近战绩对比曲线图 PNG 导出并显示非阻塞反馈 */
-  private triggerCompareExport(history: readonly BattleHistoryEntry[]): void {
-    this.exportNotice = '正在生成 960×540 战绩对比曲线图...';
+  /** 执行最近战绩对比曲线图 PNG 导出并显示非阻塞反馈（支持按当前模式筛选导出） */
+  private triggerCompareExport(
+    history: readonly BattleHistoryEntry[],
+    filterMode: HistoryFilterMode = 'all',
+  ): void {
+    const filtered = filterBattleHistory(history, filterMode);
+    if (filtered.length === 0) {
+      this.exportNotice = '当前筛选下暂无战报，请先切换至「全部」';
+      this.exportNoticeKind = 'warn';
+      this.lastKey = '';
+      return;
+    }
+    const label = filterMode === 'all' ? '' : `「${HISTORY_FILTER_LABELS[filterMode]}」`;
+    this.exportNotice = `正在生成 960×540 ${label}战绩对比曲线图...`;
     this.exportNoticeKind = 'ok';
     this.lastKey = '';
-    void this.callbacks.onExportCompareChart(history).then((res) => {
+    void this.callbacks.onExportCompareChart(history, filterMode).then((res) => {
       if (res.ok) {
         this.exportNotice = `已导出对比曲线：${res.filename}`;
         this.exportNoticeKind = 'ok';
@@ -1003,6 +1057,214 @@ export class UiOverlay {
       }
       this.lastKey = '';
     });
+  }
+
+  /** 判断限时微挑战选单是否打开 */
+  public isMicroOpen(): boolean {
+    return this.microOpen;
+  }
+
+  /** 打开限时微挑战选单弹窗（Boss 残影速通 / 每日精英悬赏） */
+  public openMicro(): void {
+    if (this.settingsOpen) this.closeSettings();
+    if (this.customRoomOpen) this.closeCustomRoom();
+    this.microOpen = true;
+    this.microSlot.hidden = false;
+    if (this.latestStateRef && !this.selectedEchoBoss) {
+      this.selectedEchoBoss = getDailyEchoBoss(this.latestStateRef.dailyConfig.dateKey);
+    }
+    this.renderMicroModal();
+  }
+
+  /** 关闭限时微挑战选单弹窗 */
+  public closeMicro(): void {
+    this.microOpen = false;
+    this.microSlot.hidden = true;
+  }
+
+  /** 绑定限时微挑战弹窗交互事件 */
+  private bindMicroEvents(): void {
+    this.microSlot.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    this.microSlot.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (target === this.microSlot) {
+        this.closeMicro();
+        return;
+      }
+      const actionBtn = target.closest<HTMLElement>('[data-micro-action]');
+      if (actionBtn) {
+        const act = actionBtn.dataset.microAction;
+        if (act === 'close') {
+          this.closeMicro();
+        } else if (act === 'start-echo') {
+          const dateKey = this.latestStateRef?.dailyConfig.dateKey ?? '2027-01-01';
+          const boss = this.selectedEchoBoss ?? getDailyEchoBoss(dateKey);
+          this.closeMicro();
+          this.callbacks.onStartMicroChallenge('boss_echo', boss);
+        } else if (act === 'start-bounty') {
+          this.closeMicro();
+          this.callbacks.onStartMicroChallenge('daily_bounty');
+        }
+        return;
+      }
+      const bossBtn = target.closest<HTMLElement>('[data-echo-boss]');
+      if (bossBtn) {
+        const boss = bossBtn.dataset.echoBoss as BossKind;
+        if (BOSS_CODEX_ORDER.includes(boss)) {
+          this.selectedEchoBoss = boss;
+          this.renderMicroModal();
+        }
+      }
+    });
+  }
+
+  /** 渲染「限时微挑战（Boss 残影速通 / 每日精英悬赏）」独立弹窗 */
+  private renderMicroModal(): void {
+    if (!this.microOpen || !this.latestStateRef) return;
+    const state = this.latestStateRef;
+    const dateKey = state.dailyConfig.dateKey;
+    const dailyEcho = getDailyEchoBoss(dateKey);
+    const chosenBoss = this.selectedEchoBoss ?? dailyEcho;
+    this.selectedEchoBoss = chosenBoss;
+    const contract = getDailyBountyContract(dateKey);
+    const rec = state.micro.records;
+    const summary = getMicroProgressSummary(rec, dateKey);
+    const microIconsUrl = getMicroIconsSheetUrl();
+
+    const renderStars = (stars: number) =>
+      `<span class="micro-stars" aria-label="${stars}/3星">${[1, 2, 3]
+        .map((n) => `<i class="${n <= stars ? 'on' : ''}">★</i>`)
+        .join('')}</span>`;
+
+    const bossCardsHtml = BOSS_CODEX_ORDER.map((bk) => {
+      const def = BOSS_CODEX_DEFS[bk];
+      const theme = ARENA_THEMES[BOSS_ECHO_THEME_MAP[bk]];
+      const bestTime = rec.bestEchoTimes[bk] ?? 0;
+      const stars = rec.echoStars[bk] ?? 0;
+      const selected = bk === chosenBoss;
+      const isToday = bk === dailyEcho;
+      return `
+        <button
+          type="button"
+          class="micro-boss-card ${selected ? 'selected' : ''}"
+          data-echo-boss="${bk}"
+          aria-pressed="${selected ? 'true' : 'false'}"
+          style="--boss-accent:${def.accentColor}"
+        >
+          <img src="${getBossIconUrl(def.iconFile)}" width="20" height="20" alt="${def.codeName}" class="micro-boss-icon" />
+          <div class="micro-boss-meta">
+            <div class="micro-boss-top">
+              <strong>${def.codeName}</strong>
+              ${isToday ? '<span class="micro-today-tag">今日推荐</span>' : ''}
+              <span class="micro-theme-mini">${theme.shortName}</span>
+            </div>
+            <div class="micro-boss-bottom">
+              ${renderStars(stars)}
+              <span class="micro-time-mini">${bestTime > 0 ? `${bestTime.toFixed(1)}s` : '未破'}</span>
+            </div>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    const renderWaveTags = (wave: readonly string[]) => {
+      const counts = new Map<string, number>();
+      for (const k of wave) {
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+      const names: Record<string, string> = {
+        mouse: '发条鼠',
+        yarn: '毛线怪',
+        robovac: '扫地先锋',
+        elite_mouse: '强化鼠',
+        elite_yarn: '静电球',
+      };
+      return [...counts.entries()]
+        .map(
+          ([k, cnt]) =>
+            `<span class="micro-enemy-tag ${k.startsWith('elite_') ? 'elite' : ''}">${names[k] ?? k}×${cnt}</span>`,
+        )
+        .join('');
+    };
+
+    const echoDef = MICRO_CHALLENGE_DEFS.boss_echo;
+    const bountyDef = MICRO_CHALLENGE_DEFS.daily_bounty;
+    const chosenDef = BOSS_CODEX_DEFS[chosenBoss];
+    const bonusUpgDef = UPGRADE_DEFS[contract.bonusUpgrade];
+
+    this.microSlot.innerHTML = `
+      <div class="panel micro-panel" role="dialog" aria-modal="true" aria-label="限时微挑战">
+        <div class="settings-header micro-header">
+          <div class="micro-title-wrap">
+            <span class="title-badge micro-head-badge">TIMED MICRO CHALLENGES · 60–90s</span>
+            <h2 class="modal-title micro-modal-title">限时微挑战 · 残影速通 & 每日精英悬赏</h2>
+          </div>
+          <button type="button" class="modal-close-btn" data-micro-action="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="micro-grid">
+          <section class="micro-card micro-echo-card">
+            <div class="micro-card-head">
+              <span class="micro-icon-sprite" style="background-image:url('${microIconsUrl}');background-position:0 0;" aria-hidden="true"></span>
+              <div class="micro-card-head-text">
+                <h3>${echoDef.name}</h3>
+                <span>${echoDef.timeLimitSec}s 极限单挑 · 已获 ${summary.totalStars}/${summary.maxStars}★</span>
+              </div>
+            </div>
+            <div class="micro-boss-list">${bossCardsHtml}</div>
+            <div class="micro-rule-strip">
+              <span>开局：满能量 + 60% 协同 + 磨爪利刃×2</span>
+              <span>★≤${BOSS_ECHO_STAR_THRESHOLDS.star1}s · ★★≤${BOSS_ECHO_STAR_THRESHOLDS.star2}s · ★★★≤${BOSS_ECHO_STAR_THRESHOLDS.star3}s</span>
+            </div>
+            <button type="button" class="primary-btn micro-launch-btn echo" data-micro-action="start-echo">
+              速通 ${chosenDef.codeName} 残影 (${echoDef.timeLimitSec}s)
+            </button>
+          </section>
+          <section class="micro-card micro-bounty-card">
+            <div class="micro-card-head">
+              <span class="micro-icon-sprite" style="background-image:url('${microIconsUrl}');background-position:-32px 0;" aria-hidden="true"></span>
+              <div class="micro-card-head-text">
+                <h3>${bountyDef.name}</h3>
+                <span>${bountyDef.timeLimitSec}s 双波全歼 · ${rec.todayBountyCleared ? '今日已领赏 ✓' : '今日待接取'}</span>
+              </div>
+            </div>
+            <div class="micro-bounty-ticket" style="--bounty-accent:${contract.accentColor}">
+              <div class="micro-ticket-top">
+                <strong style="color:${contract.accentColor}">${contract.title}</strong>
+                <span class="micro-ticket-code">${contract.code}</span>
+              </div>
+              <p class="micro-ticket-desc">${contract.desc}</p>
+              <div class="micro-ticket-tags">
+                <span class="micro-enemy-tag theme">场景 · ${ARENA_THEMES[contract.theme].name}</span>
+                <span class="micro-enemy-tag buff" style="border-color:${bonusUpgDef.accentColor};color:${bonusUpgDef.accentColor}">赠 · ${bonusUpgDef.name}</span>
+              </div>
+              <div class="micro-wave-row">
+                <span class="micro-wave-lbl">第1波</span>
+                <div class="micro-wave-tags">${renderWaveTags(contract.waves[0])}</div>
+              </div>
+              <div class="micro-wave-row">
+                <span class="micro-wave-lbl">第2波</span>
+                <div class="micro-wave-tags">${renderWaveTags(contract.waves[1])}</div>
+              </div>
+            </div>
+            <div class="micro-bounty-stats">
+              <span>今日最佳 <strong>${rec.todayBountyBestTime > 0 ? `${rec.todayBountyBestTime.toFixed(1)}s` : '--'}</strong></span>
+              <span>悬赏连签 <strong>${rec.bountyStreak}天</strong></span>
+              <span>历史通关 <strong>${rec.totalBountyClears}次</strong></span>
+            </div>
+            <div class="micro-rule-strip warm">
+              <span>首通 +22罐（3星再+6罐）· 独立连签不干扰每日十波</span>
+              <span>★≤${BOUNTY_STAR_THRESHOLDS.star1}s · ★★≤${BOUNTY_STAR_THRESHOLDS.star2}s · ★★★≤${BOUNTY_STAR_THRESHOLDS.star3}s</span>
+            </div>
+            <button type="button" class="primary-btn micro-launch-btn bounty" data-micro-action="start-bounty">
+              ${rec.todayBountyCleared ? '重刷今日悬赏' : '接取今日悬赏'} (${bountyDef.timeLimitSec}s)
+            </button>
+          </section>
+        </div>
+        <div class="micro-foot-note">说明：限时微挑战不污染主线最高波次、Boss 首破图鉴与成就徽章，战报自动标注「微挑战」可供曲线图筛选复盘。</div>
+      </div>
+    `;
   }
 
   /** 执行双猫凯旋/日常像素拍立得合照 PNG 导出并显示非阻塞反馈 */
@@ -1151,6 +1413,7 @@ export class UiOverlay {
   /** 打开无障碍与自定义键位设置弹窗（战斗中自动触发暂停） */
   public openSettings(): void {
     this.audioPanelOpen = false;
+    if (this.microOpen) this.closeMicro();
     this.callbacks.onOpenSettingsAutoPause();
     this.settingsOpen = true;
     this.rebindingAction = null;
@@ -1431,6 +1694,9 @@ export class UiOverlay {
   public openCustomRoom(config?: CustomRoomConfig, notice?: string): void {
     if (this.settingsOpen) {
       this.closeSettings();
+    }
+    if (this.microOpen) {
+      this.closeMicro();
     }
     this.archiveOpen = false;
     this.renamingBookmarkId = null;
@@ -2469,30 +2735,70 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「最近 5 局战绩回顾」标签内容 */
+  /** 渲染「最近 5 局战绩回顾」标签内容（支持多模式筛选与按筛选条件导出对比曲线图） */
   private renderHistoryTab(state: GameState): string {
     const history = state.battleHistory;
     if (history.length === 0) {
       return `
         <div class="history-empty">
           <strong>暂无历史战斗简报</strong>
-          <span>完成任意一局「无尽守护 / 极速十波 / Boss 连战 / 每日挑战」后，将自动收录最近 ${MAX_BATTLE_HISTORY} 局完整战报。</span>
+          <span>完成任意一局「无尽守护 / 极速十波 / Boss 连战 / 每日挑战 / 限时微挑战」后，将自动收录最近 ${MAX_BATTLE_HISTORY} 局完整战报。</span>
         </div>
       `;
     }
 
+    const filterCounts = countHistoryByFilter(history);
+    const filteredHistory = filterBattleHistory(history, this.historyFilter);
+    const activeFilterLabel = HISTORY_FILTER_LABELS[this.historyFilter];
     const modeIconsUrl = getModeIconsSheetUrl();
+    const microIconsUrl = getMicroIconsSheetUrl();
     const upgradesUrl = getUpgradesSheetUrl();
     const affixesUrl = getAffixesSheetUrl();
-    const cards = history
+
+    const filterBarHtml = HISTORY_FILTER_ORDER.map((fid) => {
+      const cnt = filterCounts[fid];
+      const active = this.historyFilter === fid;
+      return `<button
+        type="button"
+        class="history-filter-chip ${active ? 'active' : ''} ${cnt === 0 ? 'empty' : ''} filter-${fid}"
+        data-history-filter="${fid}"
+        aria-pressed="${active ? 'true' : 'false'}"
+      >${HISTORY_FILTER_LABELS[fid]}<em>${cnt}</em></button>`;
+    }).join('');
+
+    const cards = filteredHistory.length === 0
+      ? `
+        <div class="history-empty history-filter-empty">
+          <strong>「${activeFilterLabel}」下暂无近期战报</strong>
+          <span>完成对应模式后即可在此按模式对比得分、双猫输出与闪避率。</span>
+          <button type="button" class="mini-action-btn" data-history-filter="all">查看全部 (${history.length})</button>
+        </div>
+      `
+      : filteredHistory
       .map((entry, idx) => {
         const modeDef = GAME_MODE_DEFS[entry.mode];
         const themeName = ARENA_THEMES[entry.arenaTheme]?.name ?? '午后客厅';
         const timeStr = formatHistoryTime(entry.endedAt);
-        const waveText = entry.maxWaves > 0 ? `${Math.min(entry.wave, entry.maxWaves)}/${entry.maxWaves}` : `W${entry.wave}`;
+        const waveText = entry.microKind === 'boss_echo'
+          ? (entry.microLabel ?? '残影速通')
+          : entry.microKind === 'daily_bounty'
+            ? `${Math.min(entry.wave, 2)}/2 波`
+            : entry.maxWaves > 0
+              ? `${Math.min(entry.wave, entry.maxWaves)}/${entry.maxWaves}`
+              : `W${entry.wave}`;
         const outcomeBadge = entry.victory
           ? '<span class="history-outcome win">凯旋</span>'
           : '<span class="history-outcome loss">歇业</span>';
+        const modeIconHtml = entry.microKind
+          ? `<span class="micro-icon-sm" style="background-image:url('${microIconsUrl}');background-position:-${entry.microKind === 'daily_bounty' ? 16 : 0}px 0;" aria-hidden="true"></span>`
+          : `<span class="mode-icon-sprite" style="background-image:url('${modeIconsUrl}');background-position:-${modeDef.iconIndex * 16}px 0;" aria-hidden="true"></span>`;
+        const modeTitleColor = entry.microKind
+          ? entry.microKind === 'boss_echo' ? '#7CEEFF' : '#FF9A66'
+          : modeDef.accentColor;
+        const microStarsHtml =
+          entry.microKind && entry.victory && (entry.microStars ?? 0) > 0
+            ? `<span class="history-micro-stars">${'★'.repeat(entry.microStars ?? 0)}</span>`
+            : '';
         const haruW = entry.totalDamage > 0 ? entry.haruSharePct : 50;
         const chuyiW = entry.totalDamage > 0 ? entry.chuyiSharePct : 50;
         const haruPort = this.callbacks.getPortraitPreviewUrl('haru', entry.haruSkin, entry.haruAccessories);
@@ -2529,8 +2835,9 @@ export class UiOverlay {
             <div class="history-main">
               <div class="history-top-row">
                 <div class="history-title-group">
-                  <span class="mode-icon-sprite" style="background-image:url('${modeIconsUrl}');background-position:-${modeDef.iconIndex * 16}px 0;" aria-hidden="true"></span>
-                  <strong style="color:${modeDef.accentColor}">${entry.modeName}</strong>
+                  ${modeIconHtml}
+                  <strong style="color:${modeTitleColor}">${entry.modeName}</strong>
+                  ${microStarsHtml}
                   ${outcomeBadge}
                   <span class="history-meta-tag">${waveText} · ${themeName}</span>
                   ${timeStr ? `<span class="history-time">${timeStr}</span>` : ''}
@@ -2592,13 +2899,16 @@ export class UiOverlay {
       : '';
     return `
       <div class="history-toolbar">
-        <span class="nest-tip history-tip-inline">本地保存最近 ${MAX_BATTLE_HISTORY} 局战报（${history.length}/${MAX_BATTLE_HISTORY} 局），可导出单局战报卡或走势对比曲线。</span>
+        <div class="history-filter-bar" role="group" aria-label="按模式筛选战绩与对比曲线">
+          ${filterBarHtml}
+        </div>
         <button
           type="button"
           class="history-compare-btn"
           data-action="export-compare"
-          title="导出 960×540 像素最近战绩对比曲线图 PNG"
-        >导出对比曲线 PNG</button>
+          ${filteredHistory.length === 0 ? 'disabled' : ''}
+          title="按当前筛选导出 960×540 像素战绩对比曲线图 PNG"
+        >${this.historyFilter === 'all' ? '导出对比曲线 PNG' : `导出${activeFilterLabel}曲线 (${filteredHistory.length}局)`}</button>
       </div>
       ${noticeHtml}
       <div class="history-list">${cards}</div>
@@ -2968,6 +3278,12 @@ export class UiOverlay {
             state.customRoom.bossStageIndex,
             getCustomRoomBadgesSignature(state.customRoom.badges),
             state.customRoom.newBadges.join(','),
+            state.micro.active ? 1 : 0,
+            state.micro.kind ?? '',
+            state.micro.timedOut ? 1 : 0,
+            state.micro.earnedStars,
+            getMicroRecordsSignature(state.micro.records),
+            this.historyFilter,
             this.customRoomBookmarks.length,
             state.selectedStartCat,
             state.selectedStartTheme,
@@ -3247,11 +3563,17 @@ export class UiOverlay {
           ? `已启 ${affixMods.count}/3 · 分 +${Math.round((affixMods.scoreMult - 1) * 100)}% · Boss +${affixMods.bossCanBonus}罐`
           : '默认标准 · 可叠选增罐加分';
 
+      const microSummary = getMicroProgressSummary(state.micro.records, state.dailyConfig.dateKey);
+      const microIconsUrl = getMicroIconsSheetUrl();
+      const microPillText = microSummary.bountyClearedToday
+        ? `限时微挑战 · ★${microSummary.totalStars}/${microSummary.maxStars}`
+        : `今日悬赏待领 · ★${microSummary.totalStars}/${microSummary.maxStars}`;
+
       this.phaseSlot.innerHTML = `
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.41</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.42</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -3259,6 +3581,12 @@ export class UiOverlay {
                 style="border-color:${equippedTitleDef.accentColor};color:${equippedTitleDef.accentColor}"
                 title="点击打开双猫配饰叠戴与胜场称号墙"
               >「${equippedTitleDef.name}」· 胜场 ${totalWins}</button>
+              <button
+                type="button"
+                class="title-micro-pill ${microSummary.bountyClearedToday ? 'cleared' : 'pending'}"
+                data-action="micro-open"
+                title="打开 60–90 秒限时微挑战：Boss 残影速通 & 每日精英悬赏"
+              ><span class="micro-icon-sm" style="background-image:url('${microIconsUrl}');background-position:-${microSummary.bountyClearedToday ? 0 : 16}px 0;" aria-hidden="true"></span>${microPillText}</button>
             </div>
             <h1 class="game-title">喵星竞技场</h1>
             <div class="game-subtitle">MEOW ARENA · Haru 与 Chuyi 的昼夜守护战</div>
@@ -3406,8 +3734,9 @@ export class UiOverlay {
             <button type="button" class="secondary-btn" data-action="settings-open">无障碍与键位设置</button>
             <button type="button" class="secondary-btn" data-action="cycle-touch-modal">触控手柄：${this.touchMode === 'on' ? '强制开启' : this.touchMode === 'off' ? '已关闭' : '自动识别'}</button>
             ${inCustom ? '<button type="button" class="secondary-btn" data-action="custom-open">编辑挑战房配置</button>' : ''}
+            ${state.micro.active ? '<button type="button" class="secondary-btn" data-action="micro-open">切换微挑战</button>' : ''}
             ${inDojo ? '' : '<button type="button" class="secondary-btn" data-action="restart">重新开局</button>'}
-            <button type="button" class="secondary-btn" data-action="title">${inDojo ? '退出道场' : inCustom ? '退出挑战房' : '返回选角'}</button>
+            <button type="button" class="secondary-btn" data-action="title">${inDojo ? '退出道场' : inCustom ? '退出挑战房' : state.micro.active ? '退出微挑战' : '返回选角'}</button>
           </div>
         </div>
       `;
@@ -3466,13 +3795,19 @@ export class UiOverlay {
         : '';
 
       const inCustom = state.customRoom.active;
+      const inMicro = state.micro.active && state.micro.kind !== null;
+      const microDefEnd = inMicro && state.micro.kind ? MICRO_CHALLENGE_DEFS[state.micro.kind] : null;
       const waveProgress = inCustom
         ? state.customRoom.totalBossStages > 0
           ? `${state.customRoom.bossStageIndex + 1}/${state.customRoom.totalBossStages} (W${state.wave})`
           : `W${state.wave}`
-        : modeDef.maxWaves > 0
-          ? `${Math.min(state.wave, modeDef.maxWaves)}/${modeDef.maxWaves}`
-          : `W${state.wave}`;
+        : inMicro
+          ? state.micro.kind === 'boss_echo'
+            ? state.micro.bossKind ? `${BOSS_CODEX_DEFS[state.micro.bossKind].codeName} 残影` : '残影速通'
+            : `${Math.min(state.wave, 2)}/2 波`
+          : modeDef.maxWaves > 0
+            ? `${Math.min(state.wave, modeDef.maxWaves)}/${modeDef.maxWaves}`
+            : `W${state.wave}`;
       const haruBarW = report.totalDamage > 0 ? report.haruSharePct : 50;
       const chuyiBarW = report.totalDamage > 0 ? report.chuyiSharePct : 50;
 
@@ -3502,22 +3837,42 @@ export class UiOverlay {
         ? report.victory
           ? '★ SANDBOX CLEAR · 自定义挑战房通关 ★'
           : 'SANDBOX · 自定义挑战房演练'
-        : report.victory
-          ? `★ VICTORY · ${modeDef.name}通关 ★`
-          : state.newBestScore
-            ? `★ 新纪录诞生 · ${modeDef.name} ★`
-            : `BATTLE OVER · ${modeDef.name}`;
+        : inMicro && microDefEnd
+          ? report.victory
+            ? `★ MICRO CLEAR · ${microDefEnd.name}达成 ★`
+            : state.micro.timedOut
+              ? `TIME UP · ${microDefEnd.name}超时`
+              : `CHALLENGE OVER · ${microDefEnd.name}`
+          : report.victory
+            ? `★ VICTORY · ${modeDef.name}通关 ★`
+            : state.newBestScore
+              ? `★ 新纪录诞生 · ${modeDef.name} ★`
+              : `BATTLE OVER · ${modeDef.name}`;
       const headTitle = inCustom
         ? report.victory
           ? '自定义挑战房通关!'
           : '挑战房演练结束'
-        : report.victory
-          ? state.mode === 'boss_rush'
-            ? '五冠制霸大凯旋!'
-            : state.mode === 'daily'
-              ? '每日种子挑战凯旋!'
-              : '十波守护大胜利!'
-          : '双猫歇业中';
+        : inMicro
+          ? report.victory
+            ? state.micro.kind === 'boss_echo'
+              ? '残影速通达成!'
+              : '今日悬赏达成!'
+            : state.micro.timedOut
+              ? '时限已到 · 差一点!'
+              : '微挑战歇业中'
+          : report.victory
+            ? state.mode === 'boss_rush'
+              ? '五冠制霸大凯旋!'
+              : state.mode === 'daily'
+                ? '每日种子挑战凯旋!'
+                : '十波守护大胜利!'
+            : '双猫歇业中';
+      const microEndBanner =
+        inMicro && report.victory
+          ? `<div class="unlock-banner micro-end-banner">★ 获评 ${'★'.repeat(state.micro.earnedStars)}${'☆'.repeat(Math.max(0, 3 - state.micro.earnedStars))} · 用时 <strong>${state.runDuration.toFixed(1)}s</strong>${state.micro.microCansEarned > 0 ? ` · 赏罐 <strong>+${state.micro.microCansEarned}</strong>` : ''}${state.micro.newMicroRecord ? ' · 刷新最佳速通!' : ''}</div>`
+          : inMicro && state.micro.timedOut
+            ? `<div class="unlock-banner micro-timeout-banner">倒计时已归零（时限 ${state.micro.timeLimitSec}s）· 战报已归档至「微挑战」筛选栏</div>`
+            : '';
       const customCodeBanner = inCustom
         ? `<div class="unlock-banner custom-room-end-banner">沙盒短码：<strong>${state.customRoom.shareCode}</strong> · ${formatCustomRoomSummary(state.customRoom.config)}（零存档污染） <button type="button" class="mini-action-btn" data-action="copy-active-room-code">复制短码</button> <button type="button" class="mini-action-btn cr-bm-end-btn" data-action="bookmark-active-room">收藏短码</button></div>`
         : '';
@@ -3559,12 +3914,13 @@ export class UiOverlay {
           </div>
           ${customCodeBanner}
           ${customNewBadgeBanner}
-          ${inCustom ? '' : dailyBannerNote}
-          ${inCustom ? '' : recordNote}
-          ${inCustom ? '' : unlockNote}
-          ${inCustom ? '' : achNote}
-          ${inCustom ? '' : titleNote}
-          ${inCustom ? '' : toyboxNote}
+          ${microEndBanner}
+          ${inCustom || inMicro ? '' : dailyBannerNote}
+          ${inCustom || inMicro ? '' : recordNote}
+          ${inCustom || inMicro ? '' : unlockNote}
+          ${inCustom || inMicro ? '' : achNote}
+          ${inCustom || inMicro ? '' : titleNote}
+          ${inCustom || inMicro ? '' : toyboxNote}
           <div class="summary-grid report-kpi-grid">
             <div class="summary-item"><span>本局得分</span><strong>${state.score}</strong></div>
             <div class="summary-item"><span>波次进度</span><strong>${waveProgress}</strong></div>

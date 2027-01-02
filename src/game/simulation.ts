@@ -195,6 +195,18 @@ import {
   type ToyboxItemId,
 } from './toybox';
 import {
+  BOSS_ECHO_EFFECTIVE_WAVE,
+  BOSS_ECHO_THEME_MAP,
+  createEmptyMicroState,
+  getDailyBountyContract,
+  getDailyEchoBoss,
+  MICRO_CHALLENGE_DEFS,
+  normalizeMicroRecords,
+  recordMicroChallengeResult,
+  type MicroChallengeId,
+  type MicroChallengeRecords,
+} from './micro-challenges';
+import {
   type AccessoryId,
   ARENA_BOUNDS,
   type ArenaEventId,
@@ -522,6 +534,7 @@ export function createGameState(
     training: createEmptyTrainingState(),
     trainingDummies: [],
     customRoom: createEmptyCustomRoomState(),
+    micro: createEmptyMicroState(null, resolvedDailyConfig.dateKey),
     companion: createInitialCompanionState('haru', false),
     coop: createInitialCoopState(false),
     p2: null,
@@ -542,15 +555,16 @@ export function setDailyChallenge(
 ): void {
   state.dailyConfig = config;
   state.dailyRecord = normalizeDailyRecord(record ?? state.dailyRecord, config.dateKey);
+  state.micro.records = normalizeMicroRecords(state.micro.records, config.dateKey);
   if (state.phase === 'title' && state.selectedStartMode === 'daily') {
     state.arenaTheme = config.startTheme;
     syncThemeObstacles(state, config.startTheme);
   }
 }
 
-/** 判断当前对局是否处于沙盒隔离态（招式道场或自定义挑战房，严禁写入任何局外存档） */
+/** 判断当前对局是否处于沙盒/限时微挑战隔离态（严禁污染主线榜单、图鉴与成就） */
 function isSandboxRun(state: GameState): boolean {
-  return state.training.active || state.customRoom.active;
+  return state.training.active || state.customRoom.active || state.micro.active;
 }
 
 /** 发放局外猫罐头并累加到本局战利品统计（沙盒模式严禁发奖） */
@@ -933,8 +947,14 @@ function recordCatDamage(state: GameState, dmg: number, sourceCat: CatId, shared
   recordLiveDpsDamage(state.liveDps, safe, sourceCat, state.time, sharedDuo);
 }
 
-/** 计算当前模式下敌方数值缩放对应的标准波次（Boss 连战按 W5/W10/W15 阶梯，自定义房直用当前波次） */
+/** 计算当前模式下敌方数值缩放对应的标准波次（Boss 连战按 W5/W10/W15 阶梯，微挑战按残影/悬赏标定） */
 function getEffectiveStatsWave(state: GameState): number {
+  if (state.micro.active) {
+    if (state.micro.kind === 'boss_echo' && state.micro.bossKind) {
+      return BOSS_ECHO_EFFECTIVE_WAVE[state.micro.bossKind];
+    }
+    return 3;
+  }
   if (state.customRoom.active) return state.wave;
   return state.mode === 'boss_rush' ? getBossRushEffectiveWave(state.wave) : state.wave;
 }
@@ -1048,12 +1068,36 @@ function awardCustomRoomBadgesOnEnd(state: GameState, victory: boolean): void {
   state.customRoom.newBadges = newlyUnlocked;
 }
 
-/** 挑战模式（极速十波 / Boss 连战 / 自定义挑战房）通关凯旋结算 */
+/** 载入限时微挑战持久化纪录（独立键 meow-arena-micro-v1） */
+export function setMicroRecords(state: GameState, raw?: Partial<MicroChallengeRecords> | null): void {
+  state.micro.records = normalizeMicroRecords(raw, state.dailyConfig.dateKey);
+}
+
+/** 限时微挑战超时结算（倒计时归零，仅写入战报历史供筛选复盘，不污染主线纪录） */
+function finishMicroTimeout(state: GameState): void {
+  state.micro.timeRemainingSec = 0;
+  state.micro.timedOut = true;
+  state.micro.earnedStars = 0;
+  state.micro.newMicroRecord = false;
+  state.micro.microCansEarned = 0;
+  state.phase = 'gameover';
+  state.victory = false;
+  state.bannerText = '';
+  emitAudio(state, 'gameover', 1);
+  const report = buildBattleReport(state);
+  const maxExistingId = state.battleHistory.reduce((acc, item) => Math.max(acc, item.id), 0);
+  const entry = createBattleHistoryEntry(state, report, maxExistingId + 1, 0);
+  state.battleHistory = appendBattleHistory(state.battleHistory, entry);
+}
+
+/** 挑战模式（极速十波 / Boss 连战 / 自定义挑战房 / 限时微挑战）通关凯旋结算 */
 function finishRunVictory(state: GameState): void {
   const isCustom = state.customRoom.active;
-  const titlesBefore = isCustom
-    ? []
-    : getUnlockedTitles(state.meta, buildTitleSnapshot(state));
+  const isMicro = state.micro.active && state.micro.kind !== null;
+  const titlesBefore =
+    isCustom || isMicro
+      ? []
+      : getUnlockedTitles(state.meta, buildTitleSnapshot(state));
   state.phase = 'gameover';
   state.victory = true;
   state.pendingUpgradePicks = 0;
@@ -1065,7 +1109,32 @@ function finishRunVictory(state: GameState): void {
     state.p2.animTime = 0;
   }
   const affixMods = computeBossAffixMods(state.activeAffixes);
-  if (!isCustom) {
+  if (isMicro && state.micro.kind) {
+    const timeBonus = Math.round(Math.max(0, state.micro.timeRemainingSec) * 18);
+    state.score += 600 + timeBonus;
+    const microRes = recordMicroChallengeResult(state.micro.records, {
+      kind: state.micro.kind,
+      cleared: true,
+      elapsedSec: state.runDuration,
+      score: state.score,
+      dateKey: state.dailyConfig.dateKey,
+      bossKind: state.micro.bossKind,
+    });
+    state.micro.records = microRes.updated;
+    state.micro.newMicroRecord = microRes.newRecord;
+    state.micro.earnedStars = microRes.newStars;
+    state.micro.microCansEarned = microRes.cansEarned;
+    if (microRes.cansEarned > 0) {
+      // 微挑战仅发放受控阶梯罐头奖励，避免刷罐膨胀同时保留正向激励
+      state.meta.cans += microRes.cansEarned;
+      state.meta.totalCansEarned += microRes.cansEarned;
+      state.runCansEarned += microRes.cansEarned;
+    }
+    const finalReport = buildBattleReport(state);
+    const maxExistingId = state.battleHistory.reduce((acc, item) => Math.max(acc, item.id), 0);
+    const entry = createBattleHistoryEntry(state, finalReport, maxExistingId + 1, 0);
+    state.battleHistory = appendBattleHistory(state.battleHistory, entry);
+  } else if (!isCustom) {
     const clearBonus = GAME_MODE_DEFS[state.mode].clearCanBonus;
     if (clearBonus > 0) {
       awardMetaCans(state, clearBonus + affixMods.clearCanBonus);
@@ -1113,7 +1182,9 @@ function finishRunVictory(state: GameState): void {
     life: 1.1,
     maxLife: 1.1,
   });
-  if (!isCustom) {
+  if (isMicro) {
+    // 限时微挑战保留轻量庆祝特效，不覆盖主线凯旋小剧场与常规档案
+  } else if (!isCustom) {
     finalizeRunEnd(state, true, titlesBefore);
     // 触发凯旋双猫对话气泡小剧场（优先无伤 / 四冠 / 每日 / 均衡双猫专属对白）
     const endReport = buildBattleReport(state);
@@ -1167,6 +1238,7 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
   state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
+  state.micro = createEmptyMicroState(state.micro.records, state.dailyConfig.dateKey);
   if (!isCoop) {
     state.selectedStartCat = chosen;
   }
@@ -1371,6 +1443,7 @@ export function startTrainingDojo(state: GameState, catId?: CatId): void {
   state.phase = 'playing';
   state.activeAffixes = [];
   state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
+  state.micro = createEmptyMicroState(state.micro.records, state.dailyConfig.dateKey);
   state.victory = false;
   state.runDuration = 0;
   state.pendingUpgradePicks = 0;
@@ -1792,6 +1865,7 @@ export function startCustomRoom(
   }
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
+  state.micro = createEmptyMicroState(state.micro.records, state.dailyConfig.dateKey);
   state.customRoom = {
     active: true,
     config,
@@ -1932,12 +2006,173 @@ export function startCustomRoom(
   emitAudio(state, 'wave_start', 1);
 }
 
+/**
+ * 开启一局「限时微挑战」（`boss_echo` 残影速通 / `daily_bounty` 每日精英悬赏）
+ * - 独立于主线波次、Boss 图鉴与成就系统，保留合理阶梯罐头与专属速度星级纪录；
+ * - 战报以 `microKind` 标签收入 `battleHistory`，可在「战绩回顾」与对比曲线图中独立筛选。
+ */
+export function startMicroChallenge(
+  state: GameState,
+  kind: MicroChallengeId,
+  options?: { bossKind?: import('./types').BossKind; catId?: CatId },
+): void {
+  const isCoop = state.coop.enabled;
+  const chosen = isCoop ? 'haru' : (options?.catId ?? state.selectedStartCat);
+  const dateKey = state.dailyConfig.dateKey;
+  const def = MICRO_CHALLENGE_DEFS[kind];
+
+  if (!isCoop) {
+    state.selectedStartCat = chosen;
+  }
+  state.training = createEmptyTrainingState();
+  state.trainingDummies = [];
+  state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
+
+  const echoBoss =
+    kind === 'boss_echo' ? (options?.bossKind ?? getDailyEchoBoss(dateKey)) : null;
+  const contract = kind === 'daily_bounty' ? getDailyBountyContract(dateKey) : null;
+  const theme: ArenaThemeId =
+    kind === 'boss_echo' && echoBoss
+      ? BOSS_ECHO_THEME_MAP[echoBoss]
+      : contract?.theme ?? 'living';
+
+  state.micro = {
+    active: true,
+    kind,
+    bossKind: echoBoss,
+    bountyContract: contract,
+    timeLimitSec: def.timeLimitSec,
+    timeRemainingSec: def.timeLimitSec,
+    timedOut: false,
+    earnedStars: 0,
+    newMicroRecord: false,
+    microCansEarned: 0,
+    records: normalizeMicroRecords(state.micro.records, dateKey),
+  };
+
+  state.mode = kind === 'boss_echo' ? 'boss_rush' : 'daily';
+  state.activeAffixes = [];
+  state.victory = false;
+  state.runDuration = 0;
+  state.pendingUpgradePicks = 0;
+  state.newModeRecord = false;
+  state.newBestScore = false;
+  state.newBossUnlocks = [];
+  state.newAchievements = [];
+  state.newTitles = [];
+  state.newToyboxUnlocks = [];
+  state.runCansEarned = 0;
+  state.runStats = createEmptyRunStats(chosen);
+  state.arenaTheme = theme;
+  state.themeTransitionTimer = 0;
+  state.phase = 'playing';
+  state.time = 0;
+  state.nextEntityId = 1;
+  if (contract) {
+    // 每日悬赏锁定当日种子，保证同一天全服面对完全一致的刷新节奏
+    state.rngState = contract.seed | 0;
+  }
+
+  state.player = createInitialPlayer(chosen);
+  const upgrades = createEmptyUpgrades();
+  let totalTaken = 0;
+  if (kind === 'boss_echo') {
+    upgrades.sharp_claws = 2;
+    totalTaken = 2;
+    state.player.synergy = 60;
+    state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
+    state.player.roster.chuyi.energy = state.player.roster.chuyi.maxEnergy;
+  } else if (contract) {
+    upgrades[contract.bonusUpgrade] = 1;
+    totalTaken = 1;
+    state.player.synergy = 40;
+    state.player.roster.haru.energy = 75;
+    state.player.roster.chuyi.energy = 75;
+  }
+  state.upgrades = upgrades;
+  state.upgradeChoices = [];
+  state.totalUpgradesTaken = totalTaken;
+  if (upgrades.static_fluff > 0) {
+    state.player.shieldCharges = upgrades.static_fluff;
+  }
+
+  const keepCompanionEnabled = isCoop ? false : state.companion.enabled;
+  const keepCompanionCmd = state.companion.command;
+  state.companion = createInitialCompanionState(chosen, keepCompanionEnabled, keepCompanionCmd);
+  state.coop = createInitialCoopState(isCoop);
+  if (isCoop) {
+    state.coop.active = true;
+    state.player.x = 212;
+    state.player.y = 160;
+    state.player.facing = 1;
+    state.player.aimAngle = 0;
+    state.p2 = createCoopP2Player(state.player);
+    state.p2.x = 268;
+    state.p2.y = 160;
+    if (upgrades.static_fluff > 0) {
+      state.p2.shieldCharges = upgrades.static_fluff;
+    }
+  } else {
+    state.p2 = null;
+    if (keepCompanionEnabled) {
+      state.companion.active = true;
+      placeCompanionBesidePlayer(state.companion, state.player.x, state.player.y, state.player.facing);
+    }
+  }
+
+  state.enemies = [];
+  state.enemyOrbs = [];
+  state.projectiles = [];
+  state.obstacles = createInitialObstacles(() => state.nextEntityId++, state.arenaTheme);
+  state.pickups = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.wave = 1;
+  state.waveState = 'intro';
+  state.waveTimer = 0.65;
+  state.arenaEvent = createInitialArenaEventState();
+  resetArenaEventForWave(state.arenaEvent, 1, state.mode);
+
+  if (kind === 'boss_echo' && echoBoss) {
+    state.pendingSpawns = [echoBoss];
+    state.bannerText = `残影速通 · ${BOSS_CODEX_DEFS[echoBoss].codeName} (${def.timeLimitSec}s)`;
+  } else if (contract) {
+    state.pendingSpawns = [...contract.waves[0]];
+    state.bannerText = `${contract.title} · 1/2 (${def.timeLimitSec}s)`;
+  } else {
+    state.pendingSpawns = ['elite_mouse'];
+    state.bannerText = def.name;
+  }
+
+  state.spawnTimer = 0.12;
+  state.bannerTimer = 1.4;
+  state.eliteBannerShownWave = 0;
+  state.score = 0;
+  state.kills = 0;
+  state.perfectDodges = 0;
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.maxCombo = 0;
+  state.hitstopTimer = 0;
+  state.bulletTimeTimer = 0;
+  state.shakeTimer = 0;
+  state.shakeMagnitude = 0;
+  state.ultSpotlightTimer = 0;
+  state.duoUlt = createInitialDuoUlt();
+  skipSkitState(state.skit);
+  state.chainZapCooldown = 0;
+  state.decorBall = createInitialDecorBall();
+  state.liveDps = createEmptyLiveDpsState();
+  emitAudio(state, 'wave_start', 1);
+}
+
 /** 回到标题/选角画面 */
 export function returnToTitle(state: GameState): void {
   state.phase = 'title';
   state.training = createEmptyTrainingState();
   state.trainingDummies = [];
   state.customRoom = createEmptyCustomRoomState(state.customRoom.badges);
+  state.micro = createEmptyMicroState(state.micro.records, state.dailyConfig.dateKey);
   state.liveDps = createEmptyLiveDpsState();
   skipSkitState(state.skit);
   state.activeAffixes = [];
@@ -3901,7 +4136,7 @@ function tryTriggerPerfectDodge(
     recordDojoDrill(state, 'perfect_dodge');
   } else {
     state.perfectDodges += 1;
-    if (!state.customRoom.active) {
+    if (!isSandboxRun(state)) {
       state.meta.stats.totalPerfectDodges += 1;
     }
     state.score += 80;
@@ -4205,7 +4440,7 @@ export function castDuoUlt(state: GameState, source: 'p1' | 'p2' = 'p1'): boolea
     recordDojoDrill(state, 'duo_ult');
   } else {
     state.runStats.duoUlts += 1;
-    if (!state.customRoom.active) {
+    if (!isSandboxRun(state)) {
       state.meta.stats.totalDuoUlts += 1;
       checkAndUnlockAchievements(state, false);
     }
@@ -4991,7 +5226,16 @@ function damagePlayer(
     state.phase = 'gameover';
     state.bannerText = '';
     emitAudio(state, 'gameover', 1);
-    if (!state.customRoom.active) {
+    if (state.micro.active) {
+      // 限时微挑战战败仅写入战报历史供筛选复盘，不污染主线纪录
+      state.micro.earnedStars = 0;
+      state.micro.newMicroRecord = false;
+      state.micro.microCansEarned = 0;
+      const report = buildBattleReport(state);
+      const maxExistingId = state.battleHistory.reduce((acc, item) => Math.max(acc, item.id), 0);
+      const entry = createBattleHistoryEntry(state, report, maxExistingId + 1, 0);
+      state.battleHistory = appendBattleHistory(state.battleHistory, entry);
+    } else if (!state.customRoom.active) {
       if (state.score > state.highScore.bestScore) {
         state.highScore.bestScore = state.score;
         state.newBestScore = true;
@@ -7850,7 +8094,7 @@ function updatePickups(state: GameState, dt: number): void {
         addSynergy(state, 14 + mods.pickupBonusSynergy);
         if (!state.training.active) {
           state.score += 150 + mods.pickupBonusScore;
-          if (!state.customRoom.active) {
+          if (!isSandboxRun(state)) {
             state.meta.stats.totalCansPicked += 1;
             awardMetaCans(state, canMetaGain);
           }
@@ -8099,6 +8343,19 @@ function updateDecorBall(state: GameState, dt: number): void {
 /** 正式开始下一波并自动补充护盾、纸箱与检测场景主题切换 */
 function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
   state.wave += 1;
+  if (state.micro.active && state.micro.kind === 'daily_bounty' && state.micro.bountyContract) {
+    const waveIdx = Math.min(state.micro.bountyContract.waves.length - 1, state.wave - 1);
+    const mods = computeUpgradeMods(state.upgrades);
+    state.player.shieldCharges = mods.maxShields;
+    if (state.p2) state.p2.shieldCharges = mods.maxShields;
+    state.pendingSpawns = [...state.micro.bountyContract.waves[waveIdx]];
+    state.waveState = 'intro';
+    state.waveTimer = 0.45;
+    state.bannerText = `${state.micro.bountyContract.title} · 2/2 精英来袭!`;
+    state.bannerTimer = 1.2;
+    emitAudio(state, 'wave_start', 1);
+    return;
+  }
   if (state.customRoom.active) {
     const cr = state.customRoom;
     if (state.wave % 2 === 1 || cr.totalBossStages > 0) {
@@ -8329,21 +8586,30 @@ function updateWaves(state: GameState, dt: number): void {
       }
     } else if (state.enemies.length === 0) {
       const isCustom = state.customRoom.active;
+      const isMicro = state.micro.active;
       const modeDef = GAME_MODE_DEFS[state.mode];
-      const isFinalWave = isCustom
-        ? state.customRoom.totalBossStages > 0 &&
-          state.customRoom.bossStageIndex + 1 >= state.customRoom.totalBossStages
-        : modeDef.maxWaves > 0 && state.wave >= modeDef.maxWaves;
+      const isFinalWave = isMicro
+        ? state.micro.kind === 'boss_echo'
+          ? true
+          : state.wave >= 2
+        : isCustom
+          ? state.customRoom.totalBossStages > 0 &&
+            state.customRoom.bossStageIndex + 1 >= state.customRoom.totalBossStages
+          : modeDef.maxWaves > 0 && state.wave >= modeDef.maxWaves;
       const isBossGauntletStage =
-        state.mode === 'boss_rush' || (isCustom && state.customRoom.totalBossStages > 0);
+        !isMicro && (state.mode === 'boss_rush' || (isCustom && state.customRoom.totalBossStages > 0));
       state.waveState = 'clear';
-      state.waveTimer = isFinalWave
-        ? 1.05
-        : isBossGauntletStage
-          ? 0.95
-          : state.mode === 'sprint10' || state.mode === 'daily'
-            ? 0.9
-            : 1.35;
+      state.waveTimer = isMicro
+        ? isFinalWave
+          ? 0.65
+          : 0.45
+        : isFinalWave
+          ? 1.05
+          : isBossGauntletStage
+            ? 0.95
+            : state.mode === 'sprint10' || state.mode === 'daily'
+              ? 0.9
+              : 1.35;
       const waveClearMods = computeBossAffixMods(state.activeAffixes);
       state.score += Math.round(
         state.wave * 150 * waveClearMods.scoreMult * getArenaEventScoreMult(state.arenaEvent),
@@ -8396,13 +8662,17 @@ function updateWaves(state: GameState, dt: number): void {
         addSynergy(state, 12);
       }
       if (isFinalWave) {
-        state.bannerText = isCustom
-          ? '挑战房通关! 准备凯旋!'
-          : state.mode === 'boss_rush'
-            ? '四冠制霸! 准备凯旋!'
-            : state.mode === 'daily'
-              ? '每日通关! 准备凯旋!'
-              : '十波通关! 准备凯旋!';
+        state.bannerText = isMicro
+          ? state.micro.kind === 'boss_echo'
+            ? '残影击破! 速通达成!'
+            : '悬赏达成! 双猫凯旋!'
+          : isCustom
+            ? '挑战房通关! 准备凯旋!'
+            : state.mode === 'boss_rush'
+              ? '五冠制霸! 准备凯旋!'
+              : state.mode === 'daily'
+                ? '每日通关! 准备凯旋!'
+                : '十波通关! 准备凯旋!';
         state.bannerTimer = 1.25;
       } else if (state.bannerTimer > 0 && state.bannerText.includes('图鉴解锁')) {
         state.bannerText = `W${state.wave} 通关 · ${state.bannerText}`;
@@ -8420,12 +8690,21 @@ function updateWaves(state: GameState, dt: number): void {
     state.waveTimer -= dt;
     if (state.waveTimer <= 0) {
       const isCustom = state.customRoom.active;
-      const isFinalClear = isCustom
-        ? state.customRoom.totalBossStages > 0 &&
-          state.customRoom.bossStageIndex + 1 >= state.customRoom.totalBossStages
-        : GAME_MODE_DEFS[state.mode].maxWaves > 0 && state.wave >= GAME_MODE_DEFS[state.mode].maxWaves;
+      const isMicro = state.micro.active;
+      const isFinalClear = isMicro
+        ? state.micro.kind === 'boss_echo'
+          ? true
+          : state.wave >= 2
+        : isCustom
+          ? state.customRoom.totalBossStages > 0 &&
+            state.customRoom.bossStageIndex + 1 >= state.customRoom.totalBossStages
+          : GAME_MODE_DEFS[state.mode].maxWaves > 0 && state.wave >= GAME_MODE_DEFS[state.mode].maxWaves;
       if (isFinalClear) {
         finishRunVictory(state);
+        return;
+      }
+      if (isMicro) {
+        beginNextWave(state);
         return;
       }
       const modeDef = GAME_MODE_DEFS[state.mode];
@@ -8797,6 +9076,15 @@ export function tickGame(
   // 仅在正式战斗活跃阶段累加纯战斗竞速用时（排除训练道场/暂停/强化选卡/结算停留）
   if (!state.training.active) {
     state.runDuration += dt;
+  }
+
+  // 限时微挑战倒计时：仅在未进入 clear 尾声前推进，避免击杀最后一只怪后在庆祝瞬间误判超时
+  if (state.micro.active && state.waveState !== 'clear') {
+    state.micro.timeRemainingSec = Math.max(0, state.micro.timeRemainingSec - dt);
+    if (state.micro.timeRemainingSec <= 0) {
+      finishMicroTimeout(state);
+      return;
+    }
   }
 
   state.shakeTimer = Math.max(0, state.shakeTimer - dt);

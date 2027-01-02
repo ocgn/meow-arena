@@ -259,6 +259,7 @@ export type TitleId =
   | 'meow_emperor';
 
 import type { CustomRoomState } from './custom-room';
+import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
 import type { ToyboxItemId } from './toybox';
 
 /** 累计生涯统计 */
@@ -958,6 +959,11 @@ export interface BattleHistoryEntry {
   dailyDateKey?: string;
   dailySeedCode?: string;
   dailyBiasName?: string;
+  /** 可选：限时微挑战标签（Boss 残影速通 / 每日精英悬赏） */
+  microKind?: MicroChallengeId;
+  microBossKind?: BossKind;
+  microLabel?: string;
+  microStars?: 0 | 1 | 2 | 3;
   /** 可选：本局激活的进阶 Boss 挑战词缀快照 */
   affixes?: BossAffixId[];
   /** 可选：结算时刻佩戴的胜场称号、双猫配饰、小窝装扮与陈列纪念品快照（供战绩卡与拍立得合照 PNG 复原） */
@@ -1228,6 +1234,8 @@ export interface GameState {
   trainingDummies: TrainingDummy[];
   /** 自定义挑战房沙盒运行态（自由配置波次/Boss/词缀/词条，严格零污染存档） */
   customRoom: CustomRoomState;
+  /** 限时微挑战运行态（Boss 残影速通 / 每日精英悬赏，独立持久化） */
+  micro: MicroChallengeState;
   /** 智能猫咪 AI 援护跟随伙伴状态（实验开关，默认关闭） */
   companion: CompanionState;
   /** 本地双人同屏合作模式状态（默认关闭；与 AI 伙伴互斥） */

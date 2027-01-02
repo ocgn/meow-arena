@@ -41,6 +41,7 @@ export interface SpriteAssets {
   toyboxSheet: HTMLImageElement;
   toyboxMiniSheet: HTMLImageElement;
   customBadgesSheet: HTMLImageElement;
+  microIconsSheet: HTMLImageElement;
 }
 
 /** 精灵图精确切片矩形（与 scripts/generate_sprites.py 一致） */
@@ -117,6 +118,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     toyboxSheet,
     toyboxMiniSheet,
     customBadgesSheet,
+    microIconsSheet,
   ] = await Promise.all([
     loadImage(`${base}haru_sheet.png`),
     loadImage(`${base}chuyi_sheet.png`),
@@ -155,6 +157,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}toybox_sheet.png`),
     loadImage(`${base}toybox_mini_sheet.png`),
     loadImage(`${base}custom_badges_sheet.png`),
+    loadImage(`${base}micro_icons_sheet.png`),
   ]);
 
   return {
@@ -195,6 +198,7 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     toyboxSheet,
     toyboxMiniSheet,
     customBadgesSheet,
+    microIconsSheet,
   };
 }
 
@@ -246,6 +250,11 @@ export function getAccessoriesSheetUrl(): string {
 /** 获取进阶 Boss 挑战词缀像素图标表 URL（48×16，3 枚 16×16） */
 export function getAffixesSheetUrl(): string {
   return `${import.meta.env.BASE_URL}assets/sprites/affixes_sheet.png`;
+}
+
+/** 获取限时微挑战像素图标表 URL（32×16，2 枚 16×16：残影沙漏 / 悬赏星靶） */
+export function getMicroIconsSheetUrl(): string {
+  return `${import.meta.env.BASE_URL}assets/sprites/micro_icons_sheet.png`;
 }
 
 /** 获取「喵星玩具箱」像素纪念品陈列图 URL（320×32，10 枚 32×32） */
