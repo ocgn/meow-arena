@@ -2,6 +2,24 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 15:01（北京时间）· v0.46.0 「双猫羁绊剧情图鉴」页签（19 段全收录 + 实时剧场重温与连播）
+
+- **本次目标**：推进阶段十三第二项——在「喵星档案」新增第 9 枚单行页签 **「剧情 (X/19)」**，完整收录全部 **19 部** 双猫对话气泡小剧场（**开场 9 / Boss 击败 5 / 凯旋 5**），提供带打字机与芯片风语音滴答音的「双猫羁绊剧场舞台」、分类筛选、未收录悬念保护与「连播已收录」体验，全端版本号对齐 **`v0.46`**。
+- **核心纯逻辑模块与独立存储（[`src/game/skit-codex.ts`](src/game/skit-codex.ts)）**：
+  - 零 DOM / Canvas 依赖，与 `SKIT_SCRIPTS` 严格 1:1 键集合对齐，集中管理 19 部剧目的中文短标题、触发分类、标签、强调色与解锁提示；
+  - 采用独立持久化键 `meow-arena-skit-codex-v1`（不改动/不污染 `meow-arena-meta-v1`），提供 `normalizeSkitCodex`、`recordSkitSeen`（幂等）、`countSeenSkits`、`filterSkitCodexIds`、`buildSkitPlaylist`、`formatSkitCodexSummary`、`getSkitDialogueStats`、`getSkitCodexSignature` 及单源情绪角标 helper `getSkitMoodBadge`；
+  - 新增 `syncSkitCodexFromProgress` 老存档静默补发机制，启动时仅根据既有主题、Boss 击破与挑战模式/无伤/均衡胜利纪录补录对应条目，绝不虚发猫罐头或剧透未体验剧目。
+- **模拟层、音频与沙盒隔离**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)（新增 `SkitCodexData` 与 `GameState.skitCodex`）与 [`src/game/simulation.ts`](src/game/simulation.ts)（新增 `setSkitCodex` / `syncGameSkitCodex`，在非沙盒开局、`boss_ko` 与凯旋三处自动收录——即使设置关闭气泡弹窗也静默收录；`startCustomRoom`、`startTrainingDojo` 与 `startMicroChallenge` 严格保持零污染隔离）；
+  - 扩展 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增 `playSkitBlip(speaker)` 独立试播入口，在 [`src/main.ts`](src/main.ts) 接入按签名脏检查持久化至 `localStorage` 与 `onPlaySkitBlip` 回调。
+- **像素剧场 UI 与两轮实机目检精雕**：
+  - 在 [`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 新增第 9 枚单行页签 **`剧情 (X/19)`**（`.archive-panel` 微扩至 `946px` 并紧凑排布，保持 **9 枚页签严格单行齐平**），上部构建实时换肤/配饰同步的 **「双猫羁绊剧场舞台」**（轻量 `40ms` 定时器仅增量刷新舞台节点零整页闪烁，支持上句/补全/下句/重播/换段/`♪ 滴答` 试音开关与 `连播已收录`），下部呈 **`5×4` 对称 20 格矩阵**（第 20 格嵌入 `羁绊档案` / `★ 默契满格 100%` 统计卡：`Haru 19句 · Chuyi 19句`），并统一局内 `syncSkitDom` 复用 `getSkitMoodBadge`；
+  - 经 Headless Chrome CDP 在 `1280×720` 下实机核验并完成精雕（将原生 emoji 喇叭替换为复古字符 `♪ 滴答` / `× 静音`，为空舞台头像对齐 `56×56` 尺寸，为 19/19 进度条新增满格鎏金渐变）：**标题页** `v0.46`（`536 === 536`）、**剧情图鉴 9 页签** `tabRows: 1`、**`panelH: 590 === 590`**、**`bodyH: 433 === 433` 零滚动溢出**，并核验 Haru 冰蓝气泡态与 Chuyi 暖琥珀金 `吼!` 狮吼发言态，控制台 **0 报错**。
+- **全端版本同步**：`package.json`、`index.html`、`src/ui/overlay.ts`、`src/render/renderer.ts`、`src/render/compare-chart.ts`、`src/render/polaroid-card.ts`、`src/render/share-card.ts` 与 `README.md` 统一对齐至 **`v0.46`** / **`v0.46.0`**（`docs/sw.js` 自动刷新为 **`meow-arena-precache-v0.46.0-f0843f572b`**，预缓存 **48** 项约 **865 KB**）。
+- **测试覆盖与校验**：新增 [`tests/skit-codex.test.ts`](tests/skit-codex.test.ts)（4 项测试，覆盖 19 部单源对齐与统计/情绪标签、规范化清洗与连播列表、老存档静默补发无剧透、模拟层自动收录与沙盒零污染隔离）；全套 **39 文件 / 208 项用例**、`npm run typecheck`、`npm run build` 全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，零新增外部图片资产，`public/assets/sprites/` 精确维持 38 项、`public/assets/icons/` 精确维持 5 项。
+- **下一轮建议**：推进阶段十三第三项——新增进阶连招机制「空中/冲刺取消拍」与局内连击评级（C→B→A→S→SS→喵星传说）实时浮动徽记。
+
 ## 2027-01-02 13:49（北京时间）· v0.45.0 PWA 离线清单（`manifest.webmanifest`）与 Service Worker 静态资源缓存（阶段十三启动）
 
 - **本次目标**：正式开启阶段十三第一项——为《喵星竞技场》上线完整 **Progressive Web App（PWA）离线直玩与桌面快捷安装能力**：生成 5 枚原生整数像素应用图标，配置 `public/manifest.webmanifest` 与构建期自动生成的哈希化 `docs/sw.js`，提供零打扰的新版本更新提示与「⚙ 设置」离线状态管理栏，全端版本号对齐 **`v0.45`**。

@@ -36,7 +36,29 @@ import {
   getPwaStatusHint,
   type PwaStatusSnapshot,
 } from '../game/pwa';
-import { getSkitCurrentLine, getSkitDomSignature, getSkitVisibleText } from '../game/skit';
+import {
+  getSkitCurrentLine,
+  getSkitDomSignature,
+  getSkitVisibleText,
+  SKIT_BLIP_STEP,
+  SKIT_SCRIPTS,
+  SKIT_TYPE_SPEED,
+} from '../game/skit';
+import {
+  buildSkitPlaylist,
+  countSeenSkits,
+  filterSkitCodexIds,
+  formatSkitCodexSummary,
+  getSkitCodexSignature,
+  getSkitDialogueStats,
+  getSkitMoodBadge,
+  isSkitSeen,
+  SKIT_CODEX_DEFS,
+  SKIT_CODEX_FILTER_LABELS,
+  SKIT_CODEX_FILTER_ORDER,
+  SKIT_CODEX_ORDER,
+  type SkitCodexFilter,
+} from '../game/skit-codex';
 import {
   BOSS_CODEX_DEFS,
   BOSS_CODEX_ORDER,
@@ -202,7 +224,7 @@ import {
   getUpgradesSheetUrl,
 } from '../render/assets';
 
-export type ArchiveTab = 'boss' | 'enemy' | 'moves' | 'ach' | 'history' | 'nest' | 'wardrobe' | 'toybox';
+export type ArchiveTab = 'boss' | 'enemy' | 'moves' | 'ach' | 'history' | 'nest' | 'wardrobe' | 'toybox' | 'skit';
 
 export interface OverlayCallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -248,6 +270,7 @@ export interface OverlayCallbacks {
   onAdvanceSkit: () => void;
   onSkipSkit: () => void;
   onReplayVictorySkit: () => void;
+  onPlaySkitBlip: (speaker: CatId) => void;
   onDismissMilestoneToast: () => void;
   onPreviewMilestoneToast: () => void;
   onInstallPwa: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
@@ -463,6 +486,18 @@ export class UiOverlay {
   private movesLastTickTs = 0;
   private movesFrameIndex = 0;
   private movesTimerId: number | null = null;
+  private skitFilter: SkitCodexFilter = 'all';
+  private skitSelectedId: string | null = null;
+  private skitLineIndex = 0;
+  private skitVisibleChars = 0;
+  private skitTypeTimer = 0;
+  private skitHoldTimer = 0;
+  private skitLastBlipChar = 0;
+  private skitPlaying = false;
+  private skitPlaylistActive = false;
+  private skitPreviewSound = true;
+  private skitLastTickTs = 0;
+  private skitTimerId: number | null = null;
   private wardrobeCat: CatId = 'haru';
   private exportNotice = '';
   private exportNoticeKind: 'ok' | 'warn' | '' = '';
@@ -749,6 +784,96 @@ export class UiOverlay {
             this.movesFrameIndex = 0;
             this.movesPlaying = true;
           }
+          if (tab !== 'skit') {
+            this.stopSkitCodexTimer();
+            this.skitPlaylistActive = false;
+          } else if (this.latestStateRef) {
+            this.ensureValidSkitSelection(this.latestStateRef, true);
+          }
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const skitFilterBtn = target.closest<HTMLElement>('[data-skit-codex-filter]');
+      if (skitFilterBtn) {
+        const nextFilter = skitFilterBtn.dataset.skitCodexFilter as SkitCodexFilter;
+        if (SKIT_CODEX_FILTER_ORDER.includes(nextFilter) && nextFilter !== this.skitFilter) {
+          this.skitFilter = nextFilter;
+          this.skitPlaylistActive = false;
+          if (this.latestStateRef) {
+            this.ensureValidSkitSelection(this.latestStateRef, false);
+          }
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const skitSelectBtn = target.closest<HTMLElement>('[data-skit-codex-select]');
+      if (skitSelectBtn && this.latestStateRef) {
+        const scriptId = skitSelectBtn.dataset.skitCodexSelect ?? '';
+        if (scriptId && isSkitSeen(this.latestStateRef.skitCodex, scriptId)) {
+          this.skitPlaylistActive = false;
+          this.startSkitCodexPlayback(scriptId);
+          this.lastKey = '';
+        }
+        return;
+      }
+
+      const skitCodexActBtn = target.closest<HTMLElement>('[data-skit-codex-action]');
+      if (skitCodexActBtn && this.latestStateRef) {
+        const act = skitCodexActBtn.dataset.skitCodexAction;
+        const state = this.latestStateRef;
+        const playlist = buildSkitPlaylist(state.skitCodex, this.skitFilter);
+        if (act === 'toggle-sound') {
+          this.skitPreviewSound = !this.skitPreviewSound;
+          this.refreshSkitCodexStageDom(state);
+        } else if (act === 'playlist') {
+          if (this.skitPlaylistActive) {
+            this.skitPlaylistActive = false;
+            this.refreshSkitCodexStageDom(state);
+          } else if (playlist.length > 0) {
+            this.skitPlaylistActive = true;
+            const targetId =
+              this.skitSelectedId && playlist.includes(this.skitSelectedId)
+                ? this.skitSelectedId
+                : playlist[0];
+            this.startSkitCodexPlayback(targetId);
+            this.lastKey = '';
+          }
+        } else if (act === 'replay' && this.skitSelectedId) {
+          this.startSkitCodexPlayback(this.skitSelectedId);
+          this.refreshSkitCodexStageDom(state);
+        } else if (act === 'prev-line' && this.skitSelectedId) {
+          const script = SKIT_SCRIPTS[this.skitSelectedId];
+          if (script) {
+            this.skitLineIndex = Math.max(0, this.skitLineIndex - 1);
+            this.resetSkitLinePlayback();
+            this.refreshSkitCodexStageDom(state);
+          }
+        } else if (act === 'next-line' && this.skitSelectedId) {
+          const script = SKIT_SCRIPTS[this.skitSelectedId];
+          if (script) {
+            const line = script.lines[this.skitLineIndex];
+            if (line && this.skitVisibleChars < line.text.length) {
+              this.skitVisibleChars = line.text.length;
+              this.skitTypeTimer = 0;
+              this.skitHoldTimer = line.duration ?? 2.1;
+              this.refreshSkitCodexStageDom(state);
+            } else if (this.skitLineIndex + 1 < script.lines.length) {
+              this.skitLineIndex += 1;
+              this.resetSkitLinePlayback();
+              this.refreshSkitCodexStageDom(state);
+            } else if (playlist.length > 1) {
+              this.jumpToNextSkitInPlaylist(playlist);
+              this.lastKey = '';
+            } else {
+              this.startSkitCodexPlayback(this.skitSelectedId);
+              this.refreshSkitCodexStageDom(state);
+            }
+          }
+        } else if (act === 'next-script' && playlist.length > 0) {
+          this.jumpToNextSkitInPlaylist(playlist);
           this.lastKey = '';
         }
         return;
@@ -984,6 +1109,8 @@ export class UiOverlay {
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
         this.stopMovesTimer();
+        this.stopSkitCodexTimer();
+        this.skitPlaylistActive = false;
         this.lastKey = '';
       } else if (action === 'cycle-touch-modal') {
         this.touchMode = this.callbacks.onCycleTouchMode();
@@ -1748,7 +1875,7 @@ export class UiOverlay {
           const pwaBadge = formatPwaStatusBadge(this.pwaStatus);
           const pwaHint = getPwaStatusHint(this.pwaStatus);
           const pwaMeta = this.pwaStatus.cachedAssetCount > 0
-            ? `v${this.pwaStatus.cacheVersion || '0.45.0'} · ${this.pwaStatus.cachedAssetCount}项`
+            ? `v${this.pwaStatus.cacheVersion || '0.46.0'} · ${this.pwaStatus.cachedAssetCount}项`
             : '离线直玩 · PWA';
           return `
             <div class="pwa-settings-bar">
@@ -1794,6 +1921,9 @@ export class UiOverlay {
       this.closeMicro();
     }
     this.archiveOpen = false;
+    this.stopMovesTimer();
+    this.stopSkitCodexTimer();
+    this.skitPlaylistActive = false;
     this.renamingBookmarkId = null;
     this.renamingBookmarkDraft = '';
     if (config) {
@@ -2361,6 +2491,9 @@ export class UiOverlay {
   public closeCodex(): void {
     if (this.archiveOpen) {
       this.archiveOpen = false;
+      this.stopMovesTimer();
+      this.stopSkitCodexTimer();
+      this.skitPlaylistActive = false;
       this.lastKey = '';
     }
   }
@@ -2504,6 +2637,295 @@ export class UiOverlay {
           <em>${codexBonus.dualMastered ? '已生效' : '待达成'}</em>
         </span>
       </div>
+    `;
+  }
+
+  /** 确保剧情图鉴选中有效的已收录剧目 */
+  private ensureValidSkitSelection(state: GameState, resetPlayback: boolean): void {
+    const playlist = buildSkitPlaylist(state.skitCodex, this.skitFilter);
+    if (playlist.length === 0) {
+      this.skitSelectedId = null;
+      this.skitPlaying = false;
+      this.skitPlaylistActive = false;
+      return;
+    }
+    if (!this.skitSelectedId || !playlist.includes(this.skitSelectedId)) {
+      this.startSkitCodexPlayback(playlist[0]);
+    } else if (resetPlayback) {
+      this.startSkitCodexPlayback(this.skitSelectedId);
+    }
+  }
+
+  /** 启动指定剧目的第 1 句打字机重温 */
+  private startSkitCodexPlayback(scriptId: string): void {
+    this.skitSelectedId = scriptId;
+    this.skitLineIndex = 0;
+    this.resetSkitLinePlayback();
+  }
+
+  /** 重置当前剧目当前句子的打字机进度 */
+  private resetSkitLinePlayback(): void {
+    const script = this.skitSelectedId ? SKIT_SCRIPTS[this.skitSelectedId] : null;
+    const line = script?.lines[this.skitLineIndex];
+    this.skitVisibleChars = 0;
+    this.skitTypeTimer = 0;
+    this.skitLastBlipChar = 0;
+    this.skitHoldTimer = Math.min(1.9, line?.duration ?? 1.9);
+    this.skitPlaying = Boolean(line);
+  }
+
+  /** 跳转至当前分类播放列表的下一段已收录剧目 */
+  private jumpToNextSkitInPlaylist(playlist: readonly string[]): void {
+    if (playlist.length === 0) return;
+    const curIdx = this.skitSelectedId ? playlist.indexOf(this.skitSelectedId) : -1;
+    const nextIdx = (curIdx + 1) % playlist.length;
+    this.startSkitCodexPlayback(playlist[nextIdx]);
+  }
+
+  /** 启动剧情图鉴轻量打字机定时器（40ms 步进，仅刷新上方舞台） */
+  private ensureSkitCodexTimer(): void {
+    if (this.skitTimerId !== null) return;
+    this.skitLastTickTs = performance.now();
+    this.skitTimerId = window.setInterval(() => {
+      const state = this.latestStateRef;
+      if (!this.archiveOpen || this.archiveTab !== 'skit' || !state || state.phase !== 'title') {
+        this.stopSkitCodexTimer();
+        return;
+      }
+      const now = performance.now();
+      const dt = Math.min(0.12, Math.max(0, (now - this.skitLastTickTs) / 1000));
+      this.skitLastTickTs = now;
+      if (!this.skitPlaying || !this.skitSelectedId) return;
+      const script = SKIT_SCRIPTS[this.skitSelectedId];
+      const line = script?.lines[this.skitLineIndex];
+      if (!script || !line) {
+        this.skitPlaying = false;
+        return;
+      }
+      let dirty = false;
+      if (this.skitVisibleChars < line.text.length) {
+        this.skitTypeTimer += dt;
+        const step = 1 / SKIT_TYPE_SPEED;
+        while (this.skitTypeTimer >= step && this.skitVisibleChars < line.text.length) {
+          this.skitTypeTimer -= step;
+          this.skitVisibleChars += 1;
+          dirty = true;
+          const ch = line.text[this.skitVisibleChars - 1];
+          if (
+            this.skitPreviewSound &&
+            ch &&
+            !/[\s，。！？—…·、]/.test(ch) &&
+            this.skitVisibleChars - this.skitLastBlipChar >= SKIT_BLIP_STEP
+          ) {
+            this.skitLastBlipChar = this.skitVisibleChars;
+            this.callbacks.onPlaySkitBlip(line.speaker);
+          }
+        }
+      } else {
+        this.skitHoldTimer -= dt;
+        if (this.skitHoldTimer <= 0) {
+          if (this.skitLineIndex + 1 < script.lines.length) {
+            this.skitLineIndex += 1;
+            this.resetSkitLinePlayback();
+            dirty = true;
+          } else if (this.skitPlaylistActive) {
+            const playlist = buildSkitPlaylist(state.skitCodex, this.skitFilter);
+            if (playlist.length > 0) {
+              this.jumpToNextSkitInPlaylist(playlist);
+              this.lastKey = '';
+            } else {
+              this.skitPlaylistActive = false;
+              this.skitPlaying = false;
+              dirty = true;
+            }
+          } else {
+            this.skitPlaying = false;
+            dirty = true;
+          }
+        }
+      }
+      if (dirty) {
+        this.refreshSkitCodexStageDom(state);
+      }
+    }, 40);
+  }
+
+  /** 停止剧情图鉴打字机定时器，保证非当前页签零后台开销 */
+  private stopSkitCodexTimer(): void {
+    if (this.skitTimerId !== null) {
+      window.clearInterval(this.skitTimerId);
+      this.skitTimerId = null;
+    }
+  }
+
+  /** 增量刷新剧情图鉴上方「双猫羁绊剧场舞台」节点（避免整页重建闪烁） */
+  private refreshSkitCodexStageDom(state: GameState): void {
+    const host = this.phaseSlot.querySelector<HTMLElement>('[data-skit-codex-stage]');
+    if (!host) return;
+    const haruUrl = this.callbacks.getPortraitPreviewUrl(
+      'haru',
+      state.meta.equippedHaruSkin,
+      state.meta.equippedHaruAccessories,
+    );
+    const chuyiUrl = this.callbacks.getPortraitPreviewUrl(
+      'chuyi',
+      state.meta.equippedChuyiSkin,
+      state.meta.equippedChuyiAccessories,
+    );
+    const playlist = buildSkitPlaylist(state.skitCodex, this.skitFilter);
+    const scriptId = this.skitSelectedId;
+    const script = scriptId ? SKIT_SCRIPTS[scriptId] : null;
+    const def = scriptId ? SKIT_CODEX_DEFS[scriptId] : null;
+
+    if (!script || !def || !isSkitSeen(state.skitCodex, def.id)) {
+      host.innerHTML = `
+        <div class="skit-codex-empty-stage">
+          <div class="skit-portrait skit-codex-portrait listening cat-haru"><img src="${haruUrl}" width="64" height="64" alt="Haru" /></div>
+          <div class="skit-empty-msg">
+            <strong>暂未收录该分类的双猫小剧场</strong>
+            <span>开局出战、击破 Boss 或挑战凯旋即可自动收录并随时重温（不剧透未解锁台词）。</span>
+          </div>
+          <div class="skit-portrait skit-codex-portrait listening cat-chuyi"><img src="${chuyiUrl}" width="64" height="64" alt="Chuyi" /></div>
+        </div>
+      `;
+      return;
+    }
+
+    const safeLineIdx = Math.min(script.lines.length - 1, Math.max(0, this.skitLineIndex));
+    const line = script.lines[safeLineIdx];
+    const isHaru = line.speaker === 'haru';
+    const moodInfo = getSkitMoodBadge(line.mood);
+    const typing = this.skitVisibleChars < line.text.length;
+    const visibleText = line.text.slice(0, Math.min(line.text.length, Math.max(0, this.skitVisibleChars)));
+    const dots = script.lines
+      .map((_, i) => `<span class="skit-dot ${i === safeLineIdx ? 'active' : ''}"></span>`)
+      .join('');
+    const playlistPos = playlist.indexOf(def.id);
+    const playlistHint = this.skitPlaylistActive && playlist.length > 0
+      ? `连播 ${playlistPos + 1}/${playlist.length}`
+      : def.tagLabel;
+
+    host.innerHTML = `
+      <div class="skit-strip skit-codex-strip speaker-${line.speaker}">
+        <div class="skit-portrait skit-codex-portrait ${isHaru ? 'speaking' : 'listening'} cat-haru">
+          <img src="${haruUrl}" width="64" height="64" alt="Haru" />
+          ${isHaru ? `<span class="skit-mood-chip" title="${moodInfo.label}">${moodInfo.symbol}</span>` : ''}
+        </div>
+        <div class="skit-bubble skit-codex-bubble">
+          <span class="skit-tail ${isHaru ? 'left' : 'right'}" aria-hidden="true"></span>
+          <div class="skit-bubble-top">
+            <div class="skit-codex-head-left">
+              <span class="skit-name-pill">${isHaru ? 'HARU · 银霜' : 'CHUYI · 金鬃'}</span>
+              <strong class="skit-codex-now-title" style="color:${isHaru ? '#234263' : '#633B16'}">${def.title}</strong>
+            </div>
+            <span class="skit-meta-tip">${playlistHint} · ${moodInfo.label}</span>
+          </div>
+          <div class="skit-line-text skit-codex-text">${visibleText}<span class="skit-caret">${typing ? '▌' : ''}</span></div>
+          <div class="skit-bubble-foot skit-codex-foot">
+            <span class="skit-dots">${dots}</span>
+            <div class="skit-codex-ctrls">
+              <button type="button" class="skit-mini-btn" data-skit-codex-action="prev-line" ${safeLineIdx === 0 ? 'disabled' : ''}>◀ 上句</button>
+              <button type="button" class="skit-mini-btn" data-skit-codex-action="next-line">${typing ? '补全' : safeLineIdx + 1 < script.lines.length ? '下句 ▶' : '下段 ⏭'}</button>
+              <button type="button" class="skit-mini-btn" data-skit-codex-action="replay">↻ 重播</button>
+              <button type="button" class="skit-mini-btn" data-skit-codex-action="next-script" ${playlist.length <= 1 ? 'disabled' : ''}>⏭ 换段</button>
+              <button type="button" class="skit-mini-btn ${this.skitPreviewSound ? 'sound-on' : ''}" data-skit-codex-action="toggle-sound" title="切换剧场打字机滴答音">${this.skitPreviewSound ? '♪ 滴答' : '× 静音'}</button>
+            </div>
+          </div>
+        </div>
+        <div class="skit-portrait skit-codex-portrait ${!isHaru ? 'speaking' : 'listening'} cat-chuyi">
+          <img src="${chuyiUrl}" width="64" height="64" alt="Chuyi" />
+          ${!isHaru ? `<span class="skit-mood-chip" title="${moodInfo.label}">${moodInfo.symbol}</span>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  /** 渲染「双猫羁绊剧情图鉴」分页内容（顶部实时剧场 + 4×5 满版 19 剧目矩阵） */
+  private renderSkitCodexTab(state: GameState): string {
+    const summary = formatSkitCodexSummary(state.skitCodex);
+    const ids = filterSkitCodexIds(this.skitFilter);
+    const playlist = buildSkitPlaylist(state.skitCodex, this.skitFilter);
+    const dialogueStats = getSkitDialogueStats();
+
+    const filterBtns = SKIT_CODEX_FILTER_ORDER.map((fid) => {
+      const total = filterSkitCodexIds(fid).length;
+      const seen = countSeenSkits(state.skitCodex, fid);
+      const active = this.skitFilter === fid;
+      return `<button
+        type="button"
+        class="skit-filter-chip ${active ? 'active' : ''}"
+        data-skit-codex-filter="${fid}"
+        aria-pressed="${active ? 'true' : 'false'}"
+      >${SKIT_CODEX_FILTER_LABELS[fid]}<em>${seen}/${total}</em></button>`;
+    }).join('');
+
+    const cardsHtml = ids
+      .map((id) => {
+        const def = SKIT_CODEX_DEFS[id];
+        const unlocked = isSkitSeen(state.skitCodex, id);
+        const active = unlocked && this.skitSelectedId === id;
+        const firstSpeaker = SKIT_SCRIPTS[id].lines[0].speaker;
+        const catDots = unlocked
+          ? `<span class="skit-card-dots"><i class="dot-h ${firstSpeaker === 'haru' ? 'lead' : ''}"></i><i class="dot-c ${firstSpeaker === 'chuyi' ? 'lead' : ''}"></i></span>`
+          : '';
+        return `
+          <button
+            type="button"
+            class="skit-card trigger-${def.trigger} ${unlocked ? 'unlocked' : 'locked'} ${active ? 'active' : ''}"
+            data-skit-codex-select="${id}"
+            style="${active ? `border-color:${def.accentColor};box-shadow:0 0 0 1px ${def.accentColor}55;` : unlocked ? `border-color:${def.accentColor}66;` : ''}"
+            ${unlocked ? '' : 'disabled'}
+            title="${unlocked ? `点击重温《${def.title}》（${def.tagLabel}）` : `解锁条件：${def.unlockHint}`}"
+          >
+            <div class="skit-card-head">
+              <span class="skit-card-tag" style="color:${unlocked ? def.accentColor : '#8e7f72'}">${def.tagLabel}</span>
+              ${unlocked ? catDots : '<span class="skit-card-lock">?</span>'}
+            </div>
+            <div class="skit-card-title">${unlocked ? def.title : '？？？未收录剧目'}</div>
+            <div class="skit-card-hint">${unlocked ? (active ? '正在重温 · 点击重播' : '点击重温对白') : def.unlockHint}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const extraStatCard =
+      this.skitFilter === 'all'
+        ? `
+          <div class="skit-card skit-summary-card ${summary.isComplete ? 'complete' : ''}">
+            <div class="skit-card-head">
+              <span class="skit-card-tag" style="color:${summary.isComplete ? '#ffe066' : '#d5b98e'}">${summary.isComplete ? '★ 默契满格' : '羁绊档案'}</span>
+              <span class="skit-summary-pct">${summary.pct}%</span>
+            </div>
+            <div class="skit-card-title">${dialogueStats.totalLines} 句冷幽默与狮吼</div>
+            <div class="skit-card-hint">Haru ${dialogueStats.haruLines}句 · Chuyi ${dialogueStats.chuyiLines}句 · 气泡${this.accessibilitySettings.showSkits ? '已开' : '已关'}</div>
+          </div>
+        `
+        : '';
+
+    const progressTip = summary.isComplete
+      ? '★ 19 段双猫羁绊全收录！'
+      : `开场 ${summary.introSeen}/${summary.introTotal} · Boss ${summary.bossSeen}/${summary.bossTotal} · 凯旋 ${summary.victorySeen}/${summary.victoryTotal}`;
+
+    return `
+      <div class="skit-codex-topbar">
+        <div class="skit-codex-progress">
+          <strong>收录 ${summary.seen}/${summary.total}</strong>
+          <div class="skit-codex-bar ${summary.isComplete ? 'complete' : ''}"><span style="width:${summary.pct}%"></span></div>
+          <span class="skit-codex-subtip">${progressTip}</span>
+        </div>
+        <div class="skit-codex-filters" role="group" aria-label="按类别筛选双猫小剧场">
+          ${filterBtns}
+          <button
+            type="button"
+            class="skit-playlist-btn ${this.skitPlaylistActive ? 'active' : ''}"
+            data-skit-codex-action="playlist"
+            ${playlist.length === 0 ? 'disabled' : ''}
+            title="连续自动播放当前分类下已收录的双猫小剧场"
+          >${this.skitPlaylistActive ? '■ 停止连播' : '▶ 连播已收录'}</button>
+        </div>
+      </div>
+      <div class="skit-codex-stage" data-skit-codex-stage></div>
+      <div class="skit-codex-grid filter-${this.skitFilter}">${cardsHtml}${extraStatCard}</div>
     `;
   }
 
@@ -3444,6 +3866,9 @@ export class UiOverlay {
             state.arenaTheme,
             this.archiveOpen ? 1 : 0,
             this.archiveTab,
+            this.skitFilter,
+            this.skitSelectedId ?? '',
+            getSkitCodexSignature(state.skitCodex),
             this.movesCat,
             this.movesSelectedId,
             this.wardrobeCat,
@@ -3492,6 +3917,8 @@ export class UiOverlay {
 
     if (state.phase !== 'title') {
       this.stopMovesTimer();
+      this.stopSkitCodexTimer();
+      this.skitPlaylistActive = false;
     }
     if (state.phase === 'title') {
       this.root.dataset.phase = 'title';
@@ -3499,9 +3926,13 @@ export class UiOverlay {
       const enemyCount = countDefeatedEnemies(state.meta);
       const achCount = countUnlockedAchievements(state.meta);
       const toyCount = countUnlockedToybox(state.meta);
+      const skitCount = countSeenSkits(state.skitCodex, 'all');
       const codexBonus = computeCodexBonuses(state.bossCodex);
 
       if (this.archiveOpen) {
+        if (this.archiveTab === 'skit') {
+          this.ensureValidSkitSelection(state, false);
+        }
         const bodyHtml =
           this.archiveTab === 'boss'
             ? this.renderBossTab(state)
@@ -3517,14 +3948,16 @@ export class UiOverlay {
                       ? this.renderWardrobeTab(state)
                       : this.archiveTab === 'toybox'
                         ? this.renderToyboxTab(state)
-                        : this.renderNestTab(state);
+                        : this.archiveTab === 'skit'
+                          ? this.renderSkitCodexTab(state)
+                          : this.renderNestTab(state);
 
         this.phaseSlot.innerHTML = `
           <div class="panel archive-panel">
             <div class="archive-top-header">
               <div class="archive-heading">
                 <div class="title-badge">MEOW ARCHIVE · 喵星档案</div>
-                <h2 class="modal-title archive-title">图鉴 · 招式 · 成就 · 战绩 · 小窝 · 配饰 · 玩具箱</h2>
+                <h2 class="modal-title archive-title">图鉴 · 招式 · 成就 · 战绩 · 小窝 · 配饰 · 玩具箱 · 剧情</h2>
               </div>
               <div class="can-wallet" title="累计可用局外猫罐头">
                 ${renderCanIconHtml(18)}
@@ -3557,6 +3990,9 @@ export class UiOverlay {
               <button type="button" class="archive-tab ${this.archiveTab === 'toybox' ? 'active' : ''}" data-archive-tab="toybox">
                 玩具箱 (${toyCount}/${TOYBOX_ORDER.length})
               </button>
+              <button type="button" class="archive-tab ${this.archiveTab === 'skit' ? 'active' : ''}" data-archive-tab="skit">
+                剧情 (${skitCount}/${SKIT_CODEX_ORDER.length})
+              </button>
             </div>
             <div class="archive-scroll-body">${bodyHtml}</div>
             <div class="archive-footer">
@@ -3570,9 +4006,16 @@ export class UiOverlay {
         } else {
           this.stopMovesTimer();
         }
+        if (this.archiveTab === 'skit') {
+          this.refreshSkitCodexStageDom(state);
+          this.ensureSkitCodexTimer();
+        } else {
+          this.stopSkitCodexTimer();
+        }
         return;
       }
       this.stopMovesTimer();
+      this.stopSkitCodexTimer();
 
       const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
         'haru',
@@ -3721,7 +4164,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.45</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.46</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -4175,18 +4618,7 @@ export class UiOverlay {
       state.meta.equippedChuyiSkin,
       state.meta.equippedChuyiAccessories,
     );
-    const moodTag =
-      line.mood === 'roar'
-        ? '吼!'
-        : line.mood === 'happy'
-          ? '♥'
-          : line.mood === 'shock'
-            ? '!'
-            : line.mood === 'smug'
-              ? '✦'
-              : line.mood === 'sleepy'
-                ? 'Z'
-                : '··';
+    const moodTag = getSkitMoodBadge(line.mood).symbol;
     const visibleText = getSkitVisibleText(state.skit);
     const dots = state.skit.lines
       .map((_, i) => `<span class="skit-dot ${i === state.skit.lineIndex ? 'active' : ''}"></span>`)

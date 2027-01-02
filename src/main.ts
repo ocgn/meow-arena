@@ -90,6 +90,12 @@ import {
 } from './game/custom-room';
 import { PwaController } from './ui/pwa-controller';
 import { getSkitHitZone } from './game/skit';
+import {
+  createEmptySkitCodex,
+  getSkitCodexSignature,
+  normalizeSkitCodex,
+  SKIT_CODEX_STORAGE_KEY,
+} from './game/skit-codex';
 import type { ToyboxItemId } from './game/toybox';
 import {
   advanceMilestoneToasts,
@@ -121,12 +127,14 @@ import {
   setDailyChallenge,
   setMicroRecords,
   setSelectedAffixes,
+  setSkitCodex,
   setSkitsEnabled,
   skipSkit,
   startCustomRoom,
   startMicroChallenge,
   startNewGame,
   startTrainingDojo,
+  syncGameSkitCodex,
   syncToyboxFromProgress,
   tickGame,
   toggleCatAccessory,
@@ -165,6 +173,7 @@ import {
   type MetaProgressData,
   type ModeRecords,
   type NestDecorId,
+  type SkitCodexData,
   type TitleId,
   type UpgradeId,
 } from './game/types';
@@ -438,6 +447,29 @@ function saveSelectedAffixes(affixes: readonly BossAffixId[]): void {
   }
 }
 
+/** 读取双猫羁绊剧情图鉴收录记录（独立键 meow-arena-skit-codex-v1） */
+function loadSkitCodex(): SkitCodexData {
+  try {
+    const raw = window.localStorage.getItem(SKIT_CODEX_STORAGE_KEY);
+    if (!raw) return createEmptySkitCodex();
+    return normalizeSkitCodex(JSON.parse(raw) as Partial<SkitCodexData>);
+  } catch {
+    return createEmptySkitCodex();
+  }
+}
+
+/** 写入双猫羁绊剧情图鉴收录记录 */
+function saveSkitCodex(codex: SkitCodexData): void {
+  try {
+    window.localStorage.setItem(
+      SKIT_CODEX_STORAGE_KEY,
+      JSON.stringify(normalizeSkitCodex(codex)),
+    );
+  } catch {
+    // 忽略存储限制异常
+  }
+}
+
 /** 写入本地双人同屏合作模式开关偏好 */
 function saveCoopEnabled(enabled: boolean): void {
   try {
@@ -678,6 +710,9 @@ async function bootstrap(): Promise<void> {
   }
   // 静默补发老存档已达成的「喵星玩具箱」纪念品（兼容既有 Boss 击破与每日通关记录）
   syncToyboxFromProgress(state);
+  // 载入独立剧情图鉴记录，并静默补发老存档已达成过的开场/Boss/凯旋剧目
+  setSkitCodex(state, loadSkitCodex());
+  syncGameSkitCodex(state);
 
   const applyAccessibility = (next: AccessibilitySettings): AccessibilitySettings => {
     accessibility = normalizeAccessibilitySettings(next);
@@ -709,6 +744,7 @@ async function bootstrap(): Promise<void> {
   let lastSavedDailySig = getDailyRecordSignature(state.dailyRecord);
   let lastSavedCustomBadgeSig = getCustomRoomBadgesSignature(state.customRoom.badges);
   let lastSavedMicroSig = getMicroRecordsSignature(state.micro.records);
+  let lastSavedSkitCodexSig = getSkitCodexSignature(state.skitCodex);
   let lastDateCheckTs = performance.now();
 
   const ui = new UiOverlay(
@@ -913,6 +949,9 @@ async function bootstrap(): Promise<void> {
       onReplayVictorySkit: () => {
         audio.unlock();
         replayVictorySkit(state);
+      },
+      onPlaySkitBlip: (speaker: CatId) => {
+        audio.playSkitBlip(speaker);
       },
       onDismissMilestoneToast: () => {
         dismissMilestoneToast(state);
@@ -1406,6 +1445,13 @@ async function bootstrap(): Promise<void> {
     if (currentMicroSig !== lastSavedMicroSig) {
       lastSavedMicroSig = currentMicroSig;
       saveMicroRecords(state.micro.records);
+    }
+
+    // 若双猫羁绊剧情图鉴收录记录发生变化则持久化至独立键
+    const currentSkitCodexSig = getSkitCodexSignature(state.skitCodex);
+    if (currentSkitCodexSig !== lastSavedSkitCodexSig) {
+      lastSavedSkitCodexSig = currentSkitCodexSig;
+      saveSkitCodex(state.skitCodex);
     }
 
     // 标题页每 30 秒检查一次北京时间是否跨天，自动轮换今日种子挑战

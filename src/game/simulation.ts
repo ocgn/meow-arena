@@ -45,6 +45,12 @@ import {
   stepSkit,
 } from './skit';
 import {
+  createEmptySkitCodex,
+  normalizeSkitCodex,
+  recordSkitSeen,
+  syncSkitCodexFromProgress,
+} from './skit-codex';
+import {
   ARENA_EVENT_DEFS,
   buildAirdropKinds,
   buildPatrolSpawnList,
@@ -550,6 +556,7 @@ export function createGameState(
     arenaEvent: createInitialArenaEventState(),
     liveDps: createEmptyLiveDpsState(),
     skit: createInitialSkitState(true),
+    skitCodex: createEmptySkitCodex(),
     nextEntityId: idCounter,
     rngState: seed | 0,
   };
@@ -913,7 +920,32 @@ export function replayVictorySkit(state: GameState): boolean {
 export function triggerSkit(state: GameState, scriptId: string, force = false): boolean {
   const script = SKIT_SCRIPTS[scriptId];
   if (!script) return false;
-  return startSkit(state.skit, script, force);
+  const started = startSkit(state.skit, script, force);
+  if (started && !isSandboxRun(state)) {
+    recordSkitSeen(state.skitCodex, script.id);
+  }
+  return started;
+}
+
+/** 载入双猫羁绊剧情图鉴持久化记录（独立存储键 meow-arena-skit-codex-v1） */
+export function setSkitCodex(
+  state: GameState,
+  raw?: Partial<import('./types').SkitCodexData> | null,
+): void {
+  state.skitCodex = normalizeSkitCodex(raw);
+}
+
+/** 静默补发老存档已体验过的剧情图鉴条目（严格基于既有主题/Boss/模式胜利纪录） */
+export function syncGameSkitCodex(state: GameState): string[] {
+  return syncSkitCodexFromProgress(state.skitCodex, {
+    visitedThemes: state.meta.stats.visitedThemes,
+    bossCodex: state.bossCodex,
+    sprint10Clears: state.modeRecords.sprint10Clears,
+    bossRushClears: state.modeRecords.bossRushClears,
+    dailyClears: state.dailyRecord.totalDailyClears,
+    totalFlawlessClears: state.meta.stats.totalFlawlessClears,
+    totalBalancedDuoRuns: state.meta.stats.totalBalancedDuoRuns,
+  });
 }
 
 /** 记录离散音效事件 */
@@ -1226,6 +1258,8 @@ function finishRunVictory(state: GameState): void {
         endReport.haruSharePct >= 40 &&
         endReport.haruSharePct <= 60,
     });
+    // 即使玩家关闭了弹出气泡，依然在剧情图鉴中静默收录本次凯旋剧本
+    recordSkitSeen(state.skitCodex, victoryScript.id);
     startSkit(state.skit, victoryScript);
   } else {
     // 自定义挑战房仅记录纯外观纪念角标，绝对不污染常规成就、猫罐头与排行榜
@@ -1366,12 +1400,17 @@ export function startNewGame(state: GameState, catId?: CatId): void {
   state.eliteBannerShownWave = 0;
   state.arenaEvent = createInitialArenaEventState();
   resetArenaEventForWave(state.arenaEvent, 1, mode);
-  // 开局播出一组轻量不阻塞战斗的双猫对话气泡小剧场
+  // 开局播出一组轻量不阻塞战斗的双猫对话气泡小剧场（即使关闭弹窗也静默收录图鉴）
   skipSkitState(state.skit);
-  startSkit(
-    state.skit,
-    selectIntroSkitScript(mode, state.arenaTheme, isCoop, chosen, state.dailyConfig.seed),
+  const introScript = selectIntroSkitScript(
+    mode,
+    state.arenaTheme,
+    isCoop,
+    chosen,
+    state.dailyConfig.seed,
   );
+  recordSkitSeen(state.skitCodex, introScript.id);
+  startSkit(state.skit, introScript);
   state.upgrades = createEmptyUpgrades();
   state.upgradeChoices = [];
   state.totalUpgradesTaken = 0;
@@ -2997,7 +3036,10 @@ function handleEnemyDefeated(
     }
     state.bannerTimer = 1.7;
     if (!inSandbox && isBossKind(enemy.kind)) {
-      startSkit(state.skit, selectBossKoSkitScript(enemy.kind));
+      const bossKoScript = selectBossKoSkitScript(enemy.kind);
+      // 即使关闭气泡弹窗也收录对应 Boss 击败吐槽剧场
+      recordSkitSeen(state.skitCodex, bossKoScript.id);
+      startSkit(state.skit, bossKoScript);
     }
     checkAndUnlockToybox(state, false);
     state.particles.push({

@@ -1131,6 +1131,12 @@ export interface SkitState {
   lastVictoryScriptId: string | null;
 }
 
+/** 双猫羁绊剧情图鉴持久化数据（独立存储键 meow-arena-skit-codex-v1） */
+export interface SkitCodexData {
+  /** 已收录并可随时重温的剧本 ID 列表 */
+  seenIds: string[];
+}
+
 /** 完整游戏世界状态 */
 export interface GameState {
   phase: GamePhase;
@@ -1252,6 +1258,8 @@ export interface GameState {
   liveDps: LiveDpsState;
   /** 双猫像素对话气泡小剧场运行态（开场 / Boss 击败 / 凯旋，默认开启可跳过） */
   skit: SkitState;
+  /** 双猫羁绊剧情图鉴收录记录（独立持久化键 meow-arena-skit-codex-v1） */
+  skitCodex: SkitCodexData;
   /** 自增实体 ID 计数 */
   nextEntityId: number;
   /** 伪随机状态种子 */

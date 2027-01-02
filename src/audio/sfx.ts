@@ -177,6 +177,13 @@ export class RetroAudio {
     this.playOne('select', 0.9);
   }
 
+  /** 在剧情图鉴内播放双猫对白滴答音（独立于战斗事件队列） */
+  public playSkitBlip(speaker: 'haru' | 'chuyi'): void {
+    this.unlock();
+    if (getEffectiveSfxGain(this.settings) <= 0) return;
+    this.playOne(speaker === 'haru' ? 'skit_blip_haru' : 'skit_blip_chuyi', 0.72);
+  }
+
   /** 在用户点击或按键时初始化/唤醒音频上下文 */
   public unlock(): void {
     if (typeof window === 'undefined') return;
