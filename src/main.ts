@@ -101,6 +101,8 @@ import {
   advanceMilestoneToasts,
   advanceSkit,
   autoFillToyboxDisplay,
+  setPolaroidFrame,
+  togglePolaroidStickers,
   chooseUpgrade,
   clearCatAccessories,
   clearToyboxDisplay,
@@ -173,6 +175,7 @@ import {
   type MetaProgressData,
   type ModeRecords,
   type NestDecorId,
+  type PolaroidFrameId,
   type SkitCodexData,
   type TitleId,
   type UpgradeId,
@@ -892,6 +895,14 @@ async function bootstrap(): Promise<void> {
       onAutoFillToyboxDisplay: () => {
         audio.unlock();
         autoFillToyboxDisplay(state);
+      },
+      onSetPolaroidFrame: (frameId: PolaroidFrameId) => {
+        audio.unlock();
+        setPolaroidFrame(state, frameId);
+      },
+      onTogglePolaroidStickers: () => {
+        audio.unlock();
+        togglePolaroidStickers(state);
       },
       onCycleTouchMode: () => {
         audio.unlock();

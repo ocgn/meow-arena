@@ -21,11 +21,12 @@ import {
   formatPolaroidDate,
   formatPolaroidFilename,
   getPolaroidStamp,
+  POLAROID_FRAME_DEFS,
   POLAROID_HEIGHT,
   POLAROID_WIDTH,
   type PolaroidSnapshot,
 } from '../game/polaroid';
-import type { ArenaThemeId, CatId, EquippedAccessories } from '../game/types';
+import type { ArenaThemeId, CatId, EquippedAccessories, PolaroidFrameId } from '../game/types';
 import { getSpriteAccessoryPlacements } from './accessory-anchors';
 import { ITEM_RECTS, PROP_RECTS, type SpriteAssets } from './assets';
 import type { SkinPaletteCache } from './skin-palette';
@@ -270,12 +271,235 @@ function drawBackdropDesk(ctx: CanvasRenderingContext2D, theme: ArenaThemeId): v
   }
 }
 
+/** 绘制 7×7 整数像素巡礼主题小贴纸（sun/wave/moon/flower/mug/snow） */
+function drawMiniThemeSticker(
+  ctx: CanvasRenderingContext2D,
+  kind: 0 | 1 | 2 | 3 | 4 | 5,
+  x: number,
+  y: number,
+  s = 3,
+): void {
+  const maps: Record<0 | 1 | 2 | 3 | 4 | 5, { rows: string[]; palette: Record<string, string> }> = {
+    // 客厅暖阳
+    0: {
+      rows: [
+        '..Y.Y..',
+        '.YYYYY.',
+        'YYWWWYY',
+        '.YWWWY.',
+        'YYWWWYY',
+        '.YYYYY.',
+        '..Y.Y..',
+      ],
+      palette: { Y: '#FFB836', W: '#FFF7B8' },
+    },
+    // 阳台暮霞
+    1: {
+      rows: [
+        '..OOO..',
+        '.OPPPO.',
+        '.PWWWP.',
+        'BBBBBBB',
+        'CCBBCCC',
+        '.BBBBB.',
+        '..CCC..',
+      ],
+      palette: { O: '#FF9E66', P: '#FF7088', W: '#FFE58F', B: '#4C2E54', C: '#875678' },
+    },
+    // 深夜书房星月
+    2: {
+      rows: [
+        '..YYY..',
+        '.YY...S',
+        'YY.....',
+        'YY..S..',
+        'YY.....',
+        '.YY....',
+        '..YYYY.',
+      ],
+      palette: { Y: '#FFE57F', S: '#9CEBFF' },
+    },
+    // 温室山茶
+    3: {
+      rows: [
+        '..PPP..',
+        '.PPWPP.',
+        'PPYWYPP',
+        '.PPWPP.',
+        '..PGP..',
+        '.GGGGG.',
+        '..G.G..',
+      ],
+      palette: { P: '#FF86A6', W: '#FFE0EA', Y: '#FFE066', G: '#5AD47A' },
+    },
+    // 雨夜咖啡
+    4: {
+      rows: [
+        '.S..S..',
+        '..S..S.',
+        'CCCCCC.',
+        'CWWWWCC',
+        'CWWWWC.',
+        '.CCCC..',
+        '.BBBB..',
+      ],
+      palette: { S: '#D9F2FF', C: '#F2E5CF', W: '#B87442', B: '#7A4A28' },
+    },
+    // 晴雪温泉
+    5: {
+      rows: [
+        '..W.W..',
+        '.BWWWB.',
+        'WWCCCWW',
+        '.WWCWW.',
+        'WWCCCWW',
+        '.BWWWB.',
+        '..W.W..',
+      ],
+      palette: { W: '#FFFFFF', B: '#8FD8FF', C: '#52C4E6' },
+    },
+  };
+  const { rows, palette } = maps[kind];
+  // 白色相纸贴纸衬底边（圆角像素轮廓）
+  ctx.fillStyle = '#FFFFFF';
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < rows[r].length; c++) {
+      if (rows[r][c] === '.') continue;
+      ctx.fillRect(x + (c - 1) * s, y + r * s, s, s);
+      ctx.fillRect(x + (c + 1) * s, y + r * s, s, s);
+      ctx.fillRect(x + c * s, y + (r - 1) * s, s, s);
+      ctx.fillRect(x + c * s, y + (r + 1) * s, s, s);
+    }
+  }
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c];
+      if (ch === '.') continue;
+      ctx.fillStyle = palette[ch] ?? '#FFE066';
+      ctx.fillRect(x + c * s, y + r * s, s, s);
+    }
+  }
+}
+
+/** 绘制拍立得「双倍幸运 ×2」或「6/6★ 巡礼」对称小徽章贴纸（整数像素） */
+function drawPolaroidRibbonTag(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  bg: string,
+  border: string,
+  textColor: string,
+): void {
+  ctx.fillStyle = '#211033';
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  drawText(ctx, text, x + w / 2, y + Math.floor((h - 12) / 2), textColor, 12, 'center', 'bold', '#180B26', 2);
+}
+
+/** 绘制拍立得相纸特殊边框装饰（六界巡礼 / 双倍彩蛋 / 星辉典藏） */
+function drawPolaroidFrameDecor(
+  ctx: CanvasRenderingContext2D,
+  frameId: PolaroidFrameId,
+  stickersEnabled: boolean,
+  cardX: number,
+  cardY: number,
+  cardW: number,
+  cardH: number,
+): void {
+  const themeColors = ['#FFE066', '#FF8FA3', '#7FB8FF', '#75E68B', '#E8A65C', '#68E2F2'];
+
+  if (frameId === 'tour_six' || frameId === 'tour_deluxe') {
+    // 内环细金线框与六色琉璃珠边距
+    ctx.strokeStyle = frameId === 'tour_deluxe' ? '#E0A834' : '#3C8DB5';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(cardX + 12, cardY + 12, cardW - 24, cardH - 24);
+    ctx.strokeStyle = frameId === 'tour_deluxe' ? 'rgba(217, 158, 255, 0.55)' : 'rgba(124, 238, 255, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cardX + 17, cardY + 17, cardW - 34, cardH - 34);
+    // 左右两侧对称排列 6 颗主题色琉璃宝石
+    for (let i = 0; i < 6; i++) {
+      const gy = 148 + i * 64;
+      const col = themeColors[i];
+      ctx.fillStyle = '#24181C';
+      ctx.fillRect(cardX + 18, gy - 2, 12, 12);
+      ctx.fillRect(cardX + cardW - 30, gy - 2, 12, 12);
+      ctx.fillStyle = col;
+      ctx.fillRect(cardX + 20, gy, 8, 8);
+      ctx.fillRect(cardX + cardW - 28, gy, 8, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(cardX + 21, gy + 1, 2, 2);
+      ctx.fillRect(cardX + cardW - 27, gy + 1, 2, 2);
+    }
+  } else if (frameId === 'double_egg') {
+    // 紫晶鎏金波点双边框
+    ctx.strokeStyle = '#9E4ED4';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(cardX + 12, cardY + 12, cardW - 24, cardH - 24);
+    ctx.strokeStyle = '#FFE082';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cardX + 17, cardY + 17, cardW - 34, cardH - 34);
+    for (let x = cardX + 34; x < cardX + cardW - 34; x += 36) {
+      const col = ((x / 36) | 0) % 2 === 0 ? '#FFE082' : '#D99EFF';
+      ctx.fillStyle = col;
+      ctx.fillRect(x, cardY + 21, 5, 5);
+      ctx.fillRect(x, cardY + cardH - 26, 5, 5);
+    }
+  }
+
+  // 典藏框上下镶嵌六色主题宝石与四角星芒
+  if (frameId === 'tour_deluxe') {
+    for (let i = 0; i < 6; i++) {
+      const tx = cardX + 94 + i * 102;
+      ctx.fillStyle = themeColors[i];
+      ctx.fillRect(tx, cardY + 20, 8, 6);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(tx + 1, cardY + 21, 2, 2);
+    }
+    drawPixelSparkle(ctx, cardX + 34, cardY + 34, 3, '#FFE066');
+    drawPixelSparkle(ctx, cardX + cardW - 34, cardY + 34, 3, '#7CEEFF');
+    drawPixelSparkle(ctx, cardX + 34, cardY + cardH - 34, 3, '#D99EFF');
+    drawPixelSparkle(ctx, cardX + cardW - 34, cardY + cardH - 34, 3, '#FFE066');
+  }
+
+  // 可开关的巡礼/双倍相纸贴纸（全部落于纯白边留白区，零压迫照片框与文字）
+  if (!stickersEnabled) return;
+
+  if (frameId === 'tour_six' || frameId === 'tour_deluxe') {
+    // 六款迷你主题像素贴纸（s=2 → 14×14，精准贴合相纸白边四角与底部两侧）
+    drawMiniThemeSticker(ctx, 0, cardX + 20, 84, 2);
+    drawMiniThemeSticker(ctx, 1, cardX + cardW - 34, 84, 2);
+    drawMiniThemeSticker(ctx, 2, cardX + 20, 536, 2);
+    drawMiniThemeSticker(ctx, 3, cardX + cardW - 34, 536, 2);
+    drawMiniThemeSticker(ctx, 4, cardX + 18, 864, 2);
+    drawMiniThemeSticker(ctx, 5, cardX + cardW - 32, 864, 2);
+  }
+  if (frameId === 'tour_six') {
+    drawPolaroidRibbonTag(ctx, '6/6★ TOUR', 80, 586, 98, 26, '#163B52', '#7CEEFF', '#E0FAFF');
+    drawPolaroidRibbonTag(ctx, '巡礼纪念', 622, 586, 98, 26, '#2B2114', '#FFE066', '#FFF2B8');
+  } else if (frameId === 'double_egg') {
+    drawPolaroidRibbonTag(ctx, '×2 LUCKY', 80, 586, 98, 26, '#4B1F75', '#FFE082', '#FFE88A');
+    drawPolaroidRibbonTag(ctx, '双倍彩蛋', 622, 586, 98, 26, '#3B1A5C', '#D99EFF', '#F2D9FF');
+    drawPixelSparkle(ctx, cardX + 28, 72, 3, '#FFE082', '#FFFFFF');
+    drawPixelSparkle(ctx, cardX + cardW - 28, 72, 3, '#D99EFF', '#FFFFFF');
+  } else if (frameId === 'tour_deluxe') {
+    drawPolaroidRibbonTag(ctx, '×2 LUCKY', 80, 586, 98, 26, '#4B1F75', '#FFE082', '#FFE88A');
+    drawPolaroidRibbonTag(ctx, '6/6★ 巡礼', 622, 586, 98, 26, '#163B52', '#7CEEFF', '#E0FAFF');
+  }
+}
+
 /** 绘制 800×960 高精细像素风双猫凯旋拍立得合照 Canvas */
 export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.52' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.53' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;
@@ -285,12 +509,13 @@ export function renderPolaroidCanvas(
   const themeDef = ARENA_THEMES[snapshot.arenaTheme] ?? ARENA_THEMES.living;
   const nestDef = NEST_DECORS[snapshot.nestDecor] ?? NEST_DECORS.default;
   const titleDef = TITLE_DEFS[snapshot.equippedTitle] ?? TITLE_DEFS.newcomer;
+  const frameDef = POLAROID_FRAME_DEFS[snapshot.polaroidFrame] ?? POLAROID_FRAME_DEFS.classic;
   const stamp = getPolaroidStamp(snapshot);
 
   // 1. 像素桌面格纹衬底
   drawBackdropDesk(ctx, snapshot.arenaTheme);
 
-  // 2. 拍立得暖象牙白相纸本体（正立零锯齿 + 像素投影边）
+  // 2. 拍立得相纸本体（按边框样式切换暖象牙白 / 巡礼冰雪白 / 紫晶星辉纸色）
   const cardX = 40;
   const cardY = 44;
   const cardW = 720;
@@ -302,15 +527,15 @@ export function renderPolaroidCanvas(
   ctx.fillStyle = 'rgba(10, 6, 8, 0.56)';
   ctx.fillRect(cardX + 8, cardY + 8, cardW, cardH);
 
-  // 相纸深棕像素外框 + 暖白纸面 + 内缘高光
-  ctx.fillStyle = '#2B201A';
+  // 相纸深色像素外框 + 边框主色 + 纸面 + 内缘高光
+  ctx.fillStyle = frameDef.id === 'classic' ? '#2B201A' : frameDef.borderColor;
   ctx.fillRect(cardX - 4, cardY - 4, cardW + 8, cardH + 8);
-  ctx.fillStyle = '#F7F0E2';
+  ctx.fillStyle = frameDef.paperBg;
   ctx.fillRect(cardX, cardY, cardW, cardH);
   ctx.fillStyle = '#FFFBF2';
   ctx.fillRect(cardX + 4, cardY + 4, cardW - 8, 4);
   ctx.fillRect(cardX + 4, cardY + 4, 4, cardH - 8);
-  ctx.fillStyle = '#E6DAC4';
+  ctx.fillStyle = frameDef.id === 'classic' ? '#E6DAC4' : frameDef.accentColor;
   ctx.fillRect(cardX + 4, cardY + cardH - 8, cardW - 8, 4);
   ctx.fillRect(cardX + cardW - 8, cardY + 4, 4, cardH - 8);
 
@@ -322,11 +547,23 @@ export function renderPolaroidCanvas(
     ctx.fillRect(px, py, 2, 2);
   }
 
-  // 顶部复古像素和纸胶带
-  const tapeColors = snapshot.victory
-    ? { base: 'rgba(255, 214, 102, 0.88)', stripe: 'rgba(242, 152, 72, 0.55)' }
-    : { base: 'rgba(168, 218, 206, 0.86)', stripe: 'rgba(112, 174, 166, 0.52)' };
-  drawWashiTape(ctx, 310, 22, 180, 34, tapeColors.base, tapeColors.stripe);
+  // 顶部复古像素和纸胶带（特殊相纸框同步显示专属胶带配色与印字）
+  const tapeColors =
+    frameDef.id !== 'classic'
+      ? { base: frameDef.tapeBase, stripe: frameDef.tapeStripe }
+      : snapshot.victory
+        ? { base: 'rgba(255, 214, 102, 0.88)', stripe: 'rgba(242, 152, 72, 0.55)' }
+        : { base: frameDef.tapeBase, stripe: frameDef.tapeStripe };
+  drawWashiTape(ctx, 300, 22, 200, 34, tapeColors.base, tapeColors.stripe);
+  if (frameDef.id !== 'classic') {
+    const tapeLabel =
+      frameDef.id === 'tour_six'
+        ? '6/6★ TOUR EDITION'
+        : frameDef.id === 'double_egg'
+          ? '×2 LUCKY EDITION'
+          : '★ DELUXE EDITION ★';
+    drawText(ctx, tapeLabel, 400, 31, '#261816', 13, 'center', 'bold', 'rgba(255,255,255,0.65)', 2);
+  }
 
   // 3. 核心取景照片框（640×480 = 320×240 精确 2× 最近邻整数放大）
   const photoX = 80;
@@ -660,7 +897,7 @@ export function renderPolaroidCanvas(
       ? 'Haru & Chuyi · 今日小窝合照'
       : snapshot.victory
         ? snapshot.mode === 'boss_rush'
-          ? '四冠制霸 · 凯旋合影!'
+          ? '六冠制霸 · 凯旋合影!'
           : snapshot.mode === 'daily'
             ? '每日种子 · 凯旋合影!'
             : '十波守护 · 凯旋合影!'
@@ -796,6 +1033,17 @@ export function renderPolaroidCanvas(
     0,
   );
   drawText(ctx, footRight, 720, 866, '#6F5B48', 13, 'right', 'bold', '', 0);
+
+  // 5. 巡礼/双倍彩蛋特殊相纸边框宝石边与像素小贴纸（最后一层确保压边锐利清晰）
+  drawPolaroidFrameDecor(
+    ctx,
+    frameDef.id,
+    Boolean(snapshot.polaroidStickers),
+    cardX,
+    cardY,
+    cardW,
+    cardH,
+  );
 
   return canvas;
 }

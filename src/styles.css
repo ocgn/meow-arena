@@ -1336,9 +1336,66 @@ body {
   width: 32px;
   height: 32px;
   background-repeat: no-repeat;
-  background-size: 768px 32px;
+  background-size: 832px 32px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.ach-card.ach-span-2 {
+  grid-column: span 2;
+}
+
+.ach-card.ach-tour-card {
+  background: linear-gradient(135deg, rgba(22, 34, 58, 0.96), rgba(34, 20, 48, 0.96));
+  border-color: #4f799e;
+  border-style: dashed;
+}
+
+.ach-card.ach-tour-card.active {
+  border-style: solid;
+  border-color: #7ceeff;
+  box-shadow: inset 0 0 0 1px rgba(124, 238, 255, 0.25);
+}
+
+.ach-tour-badge {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  background: #10182b;
+  border: 2px solid #7ceeff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.ach-tour-badge strong {
+  font-size: 11px;
+  color: #ffe57f;
+}
+
+.ach-tour-badge span {
+  font-size: 8px;
+  color: #9deaff;
+  margin-top: 2px;
+}
+
+.ach-tour-title {
+  color: #8eeeff;
+}
+
+.ach-tour-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ach-tour-pip {
+  width: 6px;
+  height: 6px;
+  background: #1b2233;
+  border: 1px solid #495770;
 }
 
 .ach-card.ach-streak-card {
@@ -4337,7 +4394,7 @@ body[data-touch-active='true'] .dojo-bar {
   height: 32px;
   flex-shrink: 0;
   background-repeat: no-repeat;
-  background-size: 384px 32px;
+  background-size: 448px 32px;
   image-rendering: pixelated;
 }
 
@@ -4368,14 +4425,92 @@ body[data-touch-active='true'] .dojo-bar {
   cursor: not-allowed;
 }
 
+.polaroid-frame-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  background: rgba(24, 17, 20, 0.88);
+  border: 1px solid #6b4e38;
+}
+
+.pf-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #e8cfa4;
+  white-space: nowrap;
+}
+
+.pf-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.polaroid-frame-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #e2d4c2;
+  background: #231917;
+  border: 1px solid #594437;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.polaroid-frame-pill.active {
+  background: #332520;
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 195, 0.25);
+}
+
+.polaroid-frame-pill.locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.pf-swatch {
+  width: 8px;
+  height: 8px;
+  border: 1px solid #dfcbb0;
+}
+
+.pf-sticker-toggle {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #c2b29e;
+  background: #241b1a;
+  border: 1px solid #594437;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pf-sticker-toggle.on {
+  color: #16261d;
+  background: #8cf2bd;
+  border-color: #d8ffea;
+}
+
+.pf-export-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .toybox-sec-note {
   margin: 5px 0 4px;
 }
 
 .toybox-shelf-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .toybox-card {
@@ -4383,8 +4518,8 @@ body[data-touch-active='true'] .dojo-bar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 5px 6px 6px;
+  gap: 2px;
+  padding: 4px 5px 5px;
   background: linear-gradient(180deg, #3a261a 0%, #261811 100%);
   border: 2px solid #66452d;
   box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.12);
@@ -4448,11 +4583,11 @@ body[data-touch-active='true'] .dojo-bar {
 .toybox-cubby {
   position: relative;
   width: 100%;
-  height: 74px;
+  height: 66px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 8px;
+  padding-bottom: 6px;
   background: radial-gradient(circle at 50% 42%, rgba(255, 224, 158, 0.14), rgba(20, 12, 10, 0.55) 72%);
   border: 1px solid #4d3221;
   box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.45);
@@ -4481,7 +4616,7 @@ body[data-touch-active='true'] .dojo-bar {
   width: 64px;
   height: 64px;
   background-repeat: no-repeat;
-  background-size: 768px 64px;
+  background-size: 896px 64px;
   image-rendering: pixelated;
 }
 
@@ -4516,9 +4651,9 @@ body[data-touch-active='true'] .dojo-bar {
 
 .toybox-cond {
   width: 100%;
-  min-height: 26px;
-  font-size: 9.5px;
-  line-height: 1.3;
+  min-height: 24px;
+  font-size: 9px;
+  line-height: 1.25;
   color: #cab9a3;
   display: -webkit-box;
   -webkit-line-clamp: 2;

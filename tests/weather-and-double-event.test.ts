@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARENA_THEME_ORDER } from '../src/game/arena';
+import { ACHIEVEMENT_DEFS } from '../src/game/meta';
+import { isPolaroidFrameUnlocked } from '../src/game/polaroid';
 import {
   EVENT_DOUBLE_CLEAR_CANS,
   EVENT_DOUBLE_CLEAR_SCORE,
@@ -162,6 +164,10 @@ describe('无尽守护动态天气模拟层与双倍事件彩蛋（v0.52）', ()
     expect(state.score).toBeGreaterThanOrEqual(scoreBefore + TOUR_COMPLETE_REWARDS.score);
     expect(state.meta.cans - cansBefore).toBeGreaterThanOrEqual(TOUR_COMPLETE_REWARDS.cans);
     expect(state.player.roster.haru.hp).toBeGreaterThanOrEqual(40 + TOUR_COMPLETE_REWARDS.heal);
+    expect(state.meta.stats.totalTourCompletes).toBe(1);
+    expect(state.meta.achievements.tour_six_realms).toBe(true);
+    expect(state.meta.unlockedToybox).toContain('tour_compass');
+    expect(isPolaroidFrameUnlocked(state.meta, 'tour_six')).toBe(true);
   });
 
   it('双倍事件彩蛋纯逻辑：节点波判定、Boss 波纯支援限制与副槽猫薄荷兼容', () => {
@@ -241,7 +247,16 @@ describe('无尽守护动态天气模拟层与双倍事件彩蛋（v0.52）', ()
     expect(state.arenaEvent.secondaryActiveId).toBeNull();
     expect(state.arenaEvent.isDoubleEvent).toBe(false);
     expect(state.score - scoreMid).toBe(EVENT_DOUBLE_CLEAR_SCORE);
-    expect(state.meta.cans - cansMid).toBe(EVENT_DOUBLE_CLEAR_CANS);
+    expect(state.meta.cans - cansMid).toBe(
+      EVENT_DOUBLE_CLEAR_CANS +
+        ACHIEVEMENT_DEFS.wave_3_guard.rewardCans +
+        ACHIEVEMENT_DEFS.double_event_lucky.rewardCans,
+    );
+    expect(state.meta.stats.totalDoubleEventsTriggered).toBe(1);
+    expect(state.meta.stats.totalDoubleEventsCompleted).toBe(1);
+    expect(state.meta.achievements.double_event_lucky).toBe(true);
+    expect(state.meta.unlockedToybox).toContain('double_egg_capsule');
+    expect(isPolaroidFrameUnlocked(state.meta, 'double_egg')).toBe(true);
 
     // 巡逻队若超时，仅使额外双倍奖金失格，不影响主槽空投雨正常结束
     const failState = createGameState(undefined, 91);
@@ -259,5 +274,9 @@ describe('无尽守护动态天气模拟层与双倍事件彩蛋（v0.52）', ()
     expect(failState.arenaEvent.activeId).toBe('golden_catnip');
     expect(failState.arenaEvent.secondaryActiveId).toBeNull();
     expect(failState.arenaEvent.doubleBonusEligible).toBe(false);
+    expect(failState.meta.stats.totalDoubleEventsTriggered).toBe(1);
+    expect(failState.meta.stats.totalDoubleEventsCompleted).toBe(0);
+    expect(failState.meta.achievements.double_event_lucky).toBe(false);
+    expect(failState.meta.unlockedToybox).not.toContain('double_egg_capsule');
   });
 });

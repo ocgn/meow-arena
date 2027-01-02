@@ -1,8 +1,8 @@
 /* 《喵星竞技场（Meow Arena）》自动生成的离线缓存 Service Worker */
-/* 版本：v0.52.0 · 哈希：74ef971a8d · 资产数：50 · 总体积：928 KB */
+/* 版本：v0.53.0 · 哈希：19ee790273 · 资产数：50 · 总体积：942 KB */
 
 const CACHE_PREFIX = "meow-arena-precache-";
-const CACHE_NAME = "meow-arena-precache-v0.52.0-74ef971a8d";
+const CACHE_NAME = "meow-arena-precache-v0.53.0-19ee790273";
 const BASE_PATH = "/meow-arena/";
 const OFFLINE_FALLBACK = "/meow-arena/index.html";
 const PRECACHE_URLS = [
@@ -12,8 +12,8 @@ const PRECACHE_URLS = [
   "/meow-arena/assets/icons/icon-192.png",
   "/meow-arena/assets/icons/icon-512.png",
   "/meow-arena/assets/icons/icon-maskable-512.png",
-  "/meow-arena/assets/index-BadAQuLn.css",
-  "/meow-arena/assets/index-C_lW4ROd.js",
+  "/meow-arena/assets/index-BPpWTu2O.js",
+  "/meow-arena/assets/index-Duu78Mc9.css",
   "/meow-arena/assets/sprites/accessories_portrait_sheet.png",
   "/meow-arena/assets/sprites/accessories_sheet.png",
   "/meow-arena/assets/sprites/achievements_sheet.png",
@@ -99,8 +99,8 @@ self.addEventListener('message', (event) => {
       port.postMessage({
         cacheName: CACHE_NAME,
         assetCount: PRECACHE_URLS.length,
-        version: "0.52.0",
-        buildHash: "74ef971a8d",
+        version: "0.53.0",
+        buildHash: "19ee790273",
       });
     }
   }

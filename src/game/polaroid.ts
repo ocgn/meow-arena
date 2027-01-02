@@ -28,9 +28,116 @@ import type {
   GameMode,
   GameState,
   HaruSkinId,
+  MetaProgressData,
   NestDecorId,
+  PolaroidFrameId,
   TitleId,
 } from './types';
+
+/** 拍立得相纸边框顺序（复古象牙白 / 六界巡礼框 / 双倍彩蛋框 / 星辉典藏框） */
+export const POLAROID_FRAME_ORDER: readonly PolaroidFrameId[] = [
+  'classic',
+  'tour_six',
+  'double_egg',
+  'tour_deluxe',
+] as const;
+
+/** 拍立得相纸边框静态定义 */
+export interface PolaroidFrameDef {
+  id: PolaroidFrameId;
+  name: string;
+  shortName: string;
+  unlockText: string;
+  accentColor: string;
+  borderColor: string;
+  paperBg: string;
+  tapeBase: string;
+  tapeStripe: string;
+}
+
+export const POLAROID_FRAME_DEFS: Record<PolaroidFrameId, PolaroidFrameDef> = {
+  classic: {
+    id: 'classic',
+    name: '复古象牙白',
+    shortName: '经典',
+    unlockText: '默认解锁',
+    accentColor: '#DFCBB0',
+    borderColor: '#2B201A',
+    paperBg: '#F7F0E2',
+    tapeBase: 'rgba(168, 218, 206, 0.86)',
+    tapeStripe: 'rgba(112, 174, 166, 0.52)',
+  },
+  tour_six: {
+    id: 'tour_six',
+    name: '六界巡礼框',
+    shortName: '巡礼',
+    unlockText: '达成「六界巡礼猫」成就',
+    accentColor: '#7CEEFF',
+    borderColor: '#C9962E',
+    paperBg: '#F2F6FA',
+    tapeBase: 'rgba(124, 224, 245, 0.88)',
+    tapeStripe: 'rgba(54, 142, 186, 0.52)',
+  },
+  double_egg: {
+    id: 'double_egg',
+    name: '双倍彩蛋框',
+    shortName: '双倍',
+    unlockText: '达成「双倍欧皇喵」成就',
+    accentColor: '#D99EFF',
+    borderColor: '#9E4ED4',
+    paperBg: '#F8F0FC',
+    tapeBase: 'rgba(217, 158, 255, 0.88)',
+    tapeStripe: 'rgba(138, 66, 198, 0.54)',
+  },
+  tour_deluxe: {
+    id: 'tour_deluxe',
+    name: '星辉典藏框',
+    shortName: '典藏',
+    unlockText: '集齐巡礼与双倍彩蛋两项成就',
+    accentColor: '#FFE57F',
+    borderColor: '#E0A834',
+    paperBg: '#FFF9EC',
+    tapeBase: 'rgba(255, 224, 110, 0.92)',
+    tapeStripe: 'rgba(216, 134, 232, 0.58)',
+  },
+};
+
+/** 判定指定拍立得相纸边框是否已解锁（兼容纪念品/成就双通道） */
+export function isPolaroidFrameUnlocked(
+  meta: Pick<MetaProgressData, 'achievements' | 'unlockedToybox'>,
+  frameId: PolaroidFrameId,
+): boolean {
+  const hasTour =
+    Boolean(meta.achievements.tour_six_realms) || meta.unlockedToybox.includes('tour_compass');
+  const hasDouble =
+    Boolean(meta.achievements.double_event_lucky) ||
+    meta.unlockedToybox.includes('double_egg_capsule');
+  switch (frameId) {
+    case 'classic':
+      return true;
+    case 'tour_six':
+      return hasTour;
+    case 'double_egg':
+      return hasDouble;
+    case 'tour_deluxe':
+      return hasTour && hasDouble;
+  }
+}
+
+/** 规范化拍立得相纸边框值（非法或未解锁时安全回退至 classic） */
+export function normalizePolaroidFrame(
+  raw: unknown,
+  meta?: Pick<MetaProgressData, 'achievements' | 'unlockedToybox'>,
+): PolaroidFrameId {
+  if (typeof raw !== 'string' || !POLAROID_FRAME_ORDER.includes(raw as PolaroidFrameId)) {
+    return 'classic';
+  }
+  const id = raw as PolaroidFrameId;
+  if (meta && !isPolaroidFrameUnlocked(meta, id)) {
+    return 'classic';
+  }
+  return id;
+}
 
 /** 拍立得合照固定像素画布尺寸（内部照片窗 640×480 为 320×240 的精确 2× 整数放大） */
 export const POLAROID_WIDTH = 800;
@@ -55,6 +162,10 @@ export interface PolaroidSnapshot {
   haruAccessories: EquippedAccessories;
   chuyiAccessories: EquippedAccessories;
   displayedToybox: ToyboxItemId[];
+  /** 相纸边框样式（默认 classic） */
+  polaroidFrame: PolaroidFrameId;
+  /** 是否在相纸上呈现巡礼/双倍彩蛋像素贴纸 */
+  polaroidStickers: boolean;
   /** 拍摄时间戳（毫秒，<=0 时回退显示无日期纯文案） */
   capturedAt: number;
   /** 累计胜场（portrait 模式下显示于铭牌角标） */
@@ -140,6 +251,8 @@ export function buildPolaroidFromHistory(
     equippedTitle: TitleId;
     totalWins?: number;
     displayedToybox?: readonly ToyboxItemId[];
+    polaroidFrame?: PolaroidFrameId;
+    polaroidStickers?: boolean;
   },
   nowMs = 0,
 ): PolaroidSnapshot {
@@ -177,6 +290,13 @@ export function buildPolaroidFromHistory(
     displayedToybox: Array.isArray(entry.displayedToybox)
       ? entry.displayedToybox.slice(0, 3)
       : normalizeDisplayedToybox(fallback.displayedToybox, fallback.displayedToybox ?? []),
+    polaroidFrame: normalizePolaroidFrame(entry.polaroidFrame ?? fallback.polaroidFrame),
+    polaroidStickers:
+      typeof entry.polaroidStickers === 'boolean'
+        ? entry.polaroidStickers
+        : typeof fallback.polaroidStickers === 'boolean'
+          ? fallback.polaroidStickers
+          : true,
     capturedAt: entry.endedAt > 0 ? entry.endedAt : nowMs,
     totalWins: Math.max(0, Math.floor(fallback.totalWins ?? 0)),
     mode: entry.mode,
@@ -222,6 +342,8 @@ export function buildPolaroidFromState(state: GameState, nowMs = 0): PolaroidSna
     haruAccessories: normalizeEquippedAccessories(state.meta.equippedHaruAccessories),
     chuyiAccessories: normalizeEquippedAccessories(state.meta.equippedChuyiAccessories),
     displayedToybox: normalizeDisplayedToybox(state.meta.displayedToybox, state.meta.unlockedToybox),
+    polaroidFrame: normalizePolaroidFrame(state.meta.polaroidFrame, state.meta),
+    polaroidStickers: Boolean(state.meta.polaroidStickers),
     capturedAt: nowMs,
     totalWins,
   };

@@ -124,6 +124,9 @@ import {
 import {
   buildPolaroidFromHistory,
   buildPolaroidFromState,
+  isPolaroidFrameUnlocked,
+  POLAROID_FRAME_DEFS,
+  POLAROID_FRAME_ORDER,
   type PolaroidSnapshot,
 } from '../game/polaroid';
 import {
@@ -184,6 +187,7 @@ import type {
   GamePhase,
   GameState,
   NestDecorId,
+  PolaroidFrameId,
   TitleId,
   UpgradeId,
 } from '../game/types';
@@ -260,6 +264,8 @@ export interface OverlayCallbacks {
   onToggleToyboxDisplay: (itemId: ToyboxItemId) => void;
   onClearToyboxDisplay: () => void;
   onAutoFillToyboxDisplay: () => void;
+  onSetPolaroidFrame: (frameId: PolaroidFrameId) => void;
+  onTogglePolaroidStickers: () => void;
   onCycleTouchMode: () => TouchControlMode;
   onToggleCompanionAi: () => boolean;
   onSetCompanionCommand: (cmd: CompanionCommand) => CompanionCommand;
@@ -1009,6 +1015,14 @@ export class UiOverlay {
         return;
       }
 
+      const frameBtn = target.closest<HTMLElement>('[data-polaroid-frame]');
+      if (frameBtn) {
+        const frameId = frameBtn.dataset.polaroidFrame as PolaroidFrameId;
+        this.callbacks.onSetPolaroidFrame(frameId);
+        this.lastKey = '';
+        return;
+      }
+
       const filterBtn = target.closest<HTMLElement>('[data-history-filter]');
       if (filterBtn) {
         const nextFilter = filterBtn.dataset.historyFilter as HistoryFilterMode;
@@ -1041,6 +1055,8 @@ export class UiOverlay {
               equippedTitle: this.latestStateRef.meta.equippedTitle,
               totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
               displayedToybox: this.latestStateRef.meta.displayedToybox,
+              polaroidFrame: this.latestStateRef.meta.polaroidFrame,
+              polaroidStickers: this.latestStateRef.meta.polaroidStickers,
             },
             Date.now(),
           );
@@ -1108,6 +1124,9 @@ export class UiOverlay {
       } else if (action === 'toybox-auto') {
         this.callbacks.onAutoFillToyboxDisplay();
         this.lastKey = '';
+      } else if (action === 'polaroid-toggle-stickers') {
+        this.callbacks.onTogglePolaroidStickers();
+        this.lastKey = '';
       } else if (action === 'codex-close') {
         this.archiveOpen = false;
         this.stopMovesTimer();
@@ -1172,6 +1191,8 @@ export class UiOverlay {
             equippedTitle: this.latestStateRef.meta.equippedTitle,
             totalWins: computeTotalWins(this.buildTitleSnapshot(this.latestStateRef)),
             displayedToybox: this.latestStateRef.meta.displayedToybox,
+            polaroidFrame: this.latestStateRef.meta.polaroidFrame,
+            polaroidStickers: this.latestStateRef.meta.polaroidStickers,
           },
           Date.now(),
         );
@@ -3170,7 +3191,7 @@ export class UiOverlay {
     return `<div class="enemy-grid">${cards}</div>`;
   }
 
-  /** 渲染「成就徽章（24 枚）」标签内容（5×5 满版陈列，第 25 格嵌入每日连签进度卡） */
+  /** 渲染「成就徽章（26 枚）」标签内容（5×6 满版对称陈列，末行嵌入每日连签与巡礼/彩蛋两张双宽档案卡） */
   private renderAchievementsTab(state: GameState): string {
     const s = state.meta.stats;
     const dr = state.dailyRecord;
@@ -3211,7 +3232,7 @@ export class UiOverlay {
           ? '守护进行中'
           : '待开启首日';
     const streakCard = `
-      <div class="ach-card ach-streak-card ${effStreak > 0 ? 'active' : ''}" title="每日北京时间零点刷新挑战种子">
+      <div class="ach-card ach-streak-card ach-span-2 ${effStreak > 0 ? 'active' : ''}" title="每日北京时间零点刷新挑战种子">
         <div class="ach-streak-badge">
           <strong>${effStreak}</strong>
           <span>连签天</span>
@@ -3221,7 +3242,37 @@ export class UiOverlay {
             <strong class="ach-streak-title">每日守护档案</strong>
             <span class="ach-reward ${expiring ? 'expiring' : ''}">${dr.todayCleared ? '已打卡' : expiring ? '待续签' : `${biasCount}/${biasTotal}偏置`}</span>
           </div>
-          <div class="ach-desc">最高连签 <b>${dr.bestStreak}</b> 天 · 偏置 <b>${biasCount}/${biasTotal}</b><br/>${streakStatusText}</div>
+          <div class="ach-desc">最高连签 <b>${dr.bestStreak}</b> 天 · 偏置 <b>${biasCount}/${biasTotal}</b> · ${streakStatusText}</div>
+        </div>
+      </div>
+    `;
+    const tourThemeColors = ['#FFE066', '#FF8FA3', '#7FB8FF', '#75E68B', '#E8A65C', '#68E2F2'];
+    const tourThemeKeys: readonly ('living' | 'balcony' | 'study' | 'greenhouse' | 'cafe' | 'onsen')[] = [
+      'living',
+      'balcony',
+      'study',
+      'greenhouse',
+      'cafe',
+      'onsen',
+    ];
+    const tourDots = tourThemeKeys
+      .map((tk, idx) => {
+        const lit = s.visitedThemes.includes(tk);
+        return `<span class="ach-tour-pip ${lit ? 'lit' : ''}" style="${lit ? `background:${tourThemeColors[idx]};border-color:#fff6d6;` : ''}"></span>`;
+      })
+      .join('');
+    const tourCard = `
+      <div class="ach-card ach-tour-card ach-span-2 ${s.totalTourCompletes > 0 || s.totalDoubleEventsCompleted > 0 ? 'active' : ''}" title="无尽守护「六主题全巡礼」与「双倍事件彩蛋」累计统计">
+        <div class="ach-tour-badge">
+          <strong>${s.visitedThemes.length}/6</strong>
+          <span>巡礼</span>
+        </div>
+        <div class="ach-body">
+          <div class="ach-head">
+            <strong class="ach-tour-title">巡礼与彩蛋档案</strong>
+            <span class="ach-reward ach-tour-pips">${tourDots}</span>
+          </div>
+          <div class="ach-desc">全巡礼 <b>${s.totalTourCompletes}</b> 次 · 双倍彩蛋 <b>${s.totalDoubleEventsCompleted}</b>/${s.totalDoubleEventsTriggered} 次</div>
         </div>
       </div>
     `;
@@ -3270,7 +3321,7 @@ export class UiOverlay {
         </div>
         <button type="button" class="mini-auto-btn ach-ms-preview-btn" data-action="milestone-preview" title="预览游戏内右上角成就里程碑弹窗动画（不影响存档）">试播弹窗</button>
       </div>
-      <div class="ach-grid">${cards}${streakCard}</div>
+      <div class="ach-grid">${cards}${streakCard}${tourCard}</div>
       <div class="ach-custom-strip" aria-label="自定义挑战房纯外观纪念角标">
         <div class="ach-custom-label">
           <strong>沙盒纪念角标</strong>
@@ -3699,7 +3750,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「喵星玩具箱」6×2 木质展示柜标签内容（最多 3 件陈列至猫窝旁与拍立得悬浮架） */
+  /** 渲染「喵星玩具箱」7×2 胡桃木展示柜与拍立得巡礼边框/贴纸栏 */
   private renderToyboxTab(state: GameState): string {
     const toyUrl = getToyboxSheetUrl();
     const unlockedSet = new Set<ToyboxItemId>(state.meta.unlockedToybox);
@@ -3778,6 +3829,26 @@ export class UiOverlay {
       `;
     }).join('');
 
+    const framePills = POLAROID_FRAME_ORDER.map((fid) => {
+      const fdef = POLAROID_FRAME_DEFS[fid];
+      const fUnlocked = isPolaroidFrameUnlocked(state.meta, fid);
+      const selected = state.meta.polaroidFrame === fid;
+      return `
+        <button
+          type="button"
+          class="polaroid-frame-pill ${selected ? 'active' : ''} ${fUnlocked ? '' : 'locked'}"
+          data-polaroid-frame="${fid}"
+          ${fUnlocked ? '' : 'disabled'}
+          style="${selected ? `border-color:${fdef.accentColor};color:${fdef.accentColor};` : ''}"
+          title="${fUnlocked ? `${fdef.name}（点击设为拍立得默认相纸框）` : `解锁条件：${fdef.unlockText}`}"
+        >
+          <span class="pf-swatch" style="background:${fdef.borderColor};border-color:${fdef.accentColor}"></span>
+          <span>${fdef.shortName}</span>
+        </button>
+      `;
+    }).join('');
+    const stickerOn = Boolean(state.meta.polaroidStickers);
+
     return `
       <div class="toybox-header-bar">
         <div class="toybox-pedestal-row">${slotPills}</div>
@@ -3785,6 +3856,22 @@ export class UiOverlay {
           <button type="button" class="mini-auto-btn" data-action="toybox-auto" ${unlockedCount > 0 ? '' : 'disabled'}>自动陈列</button>
           <button type="button" class="mini-clear-btn" data-action="toybox-clear" ${displayed.length > 0 ? '' : 'disabled'}>清空</button>
         </div>
+      </div>
+      <div class="polaroid-frame-strip" aria-label="拍立得相纸边框与贴纸">
+        <span class="pf-label">拍立得边框</span>
+        <div class="pf-pills">${framePills}</div>
+        <button
+          type="button"
+          class="pf-sticker-toggle ${stickerOn ? 'on' : ''}"
+          data-action="polaroid-toggle-stickers"
+          title="开启或隐藏巡礼/双倍彩蛋像素相纸贴纸"
+        >${stickerOn ? '贴纸 开' : '贴纸 关'}</button>
+        <button
+          type="button"
+          class="wardrobe-polaroid-btn pf-export-btn"
+          data-action="export-polaroid-studio"
+          title="导出 800×960 像素拍立得合照 PNG（实时应用边框、贴纸与桌面陈列）"
+        >拍立得合照</button>
       </div>
       <div class="section-label toybox-sec-note">
         <span>纪念品陈列柜（已收藏 ${unlockedCount}/${TOYBOX_ORDER.length} · 最多同时陈列 ${MAX_DISPLAYED_TOYBOX} 件至猫窝旁与拍立得木架）</span>
@@ -4153,7 +4240,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.52</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.53</div>
               <button
                 type="button"
                 class="title-rank-pill"

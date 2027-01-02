@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 21:52（北京时间）· v0.53.0 「六主题全巡礼」与「双倍事件彩蛋」成就、14 件玩具箱与拍立得巡礼边框/贴纸（阶段十五启动）
+
+- **本次目标**：正式开启阶段十五第一项——上线 **「六界巡礼猫」与「双倍欧皇喵」两枚金色成就徽章（24 → 26 枚）**、**「六界巡礼罗盘」与「双倍幸运扭蛋」两件金色玩具箱纪念品（12 → 14 件）** 以及 **双猫巡礼拍立得相纸边框（`classic` / `tour_six` / `double_egg` / `tour_deluxe`）与六主题/双倍彩蛋像素贴纸系统**，全面接入 `800×960` 拍立得合照 PNG 导出与喵星玩具箱，全端版本号对齐 **`v0.53`** / **`v0.53.0`**。
+- **精细像素资产扩容与两轮透明底放大目检（[`scripts/generate_sprites.py`](scripts/generate_sprites.py)）**：
+  - `achievements_sheet.png`：`384×16` → **`416×16`**（**`5461`** 字节，26 枚 `16×16`）：新增 **`24` 六界巡礼猫**（深午夜圆徽 + 古铜金边 + 六色主题宝石环 + 耀金四芒星罗盘）与 **`25` 双倍欧皇喵**（深曜紫晶圆徽 + 粉金双边 + 左金罐/薄荷叶 + 右锐利耀金 `×2`）；
+  - `toybox_sheet.png`：`384×32` → **`448×32`**（**`7892`** 字节，14 件 `32×32`）；`toybox_mini_sheet.png`：`192×16` → **`224×16`**（**`2733`** 字节，14 件 `16×16`）：新增 **`12` `tour_compass`（六界巡礼罗盘）** 与 **`13` `double_egg_capsule`（双倍幸运扭蛋）**；
+  - 经两轮 `12×`/`8×` 透明棋盘底目检精雕：内收 `double_event_lucky` 右侧 `2` 留足深紫呼吸边、将 `tour_compass` 六枚主题琉璃珠与红银指针完整收于珐琅表盘内并改十字微星、圆润化 `double_egg_capsule` 顶部玻璃穹顶与内部金鱼剪影；`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **数据层、里程碑与沙盒零污染联动**：
+  - [`src/game/types.ts`](src/game/types.ts)、[`src/game/meta.ts`](src/game/meta.ts)、[`src/game/toybox.ts`](src/game/toybox.ts) 与 [`src/game/milestone-toast.ts`](src/game/milestone-toast.ts)：`LifetimeStats` 新增 `totalTourCompletes`、`totalDoubleEventsTriggered`、`totalDoubleEventsCompleted` 并安全归一化兼容老档；`MetaProgressData` 新增 `polaroidFrame`（默认 `classic`）与 `polaroidStickers`（默认 `true`）；`ACHIEVEMENT_MILESTONES` 升至 **`[5, 10, 15, 20, 26]`**（`26` 达成「喵星大满贯」）；`tour_six_realms`（`+60` 罐）/ `double_event_lucky`（`+50` 罐）与两件新玩具均受 `isSandboxRun` 严格隔离保护；
+  - [`src/game/simulation.ts`](src/game/simulation.ts) 新增 `setPolaroidFrame` 与 `togglePolaroidStickers`，在无尽守护全巡礼达成与双倍彩蛋双双圆满完成时自动累计统计并触发成就/玩具解锁（传 `showBanner=false` 保护顶部庆典横幅不被覆盖）。
+- **拍立得巡礼边框/贴纸渲染与档案网格满版升级**：
+  - [`src/game/polaroid.ts`](src/game/polaroid.ts) & [`src/game/modes.ts`](src/game/modes.ts)：新增 `POLAROID_FRAME_ORDER`、`POLAROID_FRAME_DEFS`、`isPolaroidFrameUnlocked`、`normalizePolaroidFrame`，在 `PolaroidSnapshot` 与 `BattleHistoryEntry` 完整持久化并兼容旧档；
+  - [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts)：实现 `tour_six`（古铜冰青双边 + 六色主题宝石边 + 顶部 `6/6★ TOUR EDITION` 和纸胶带 + 六枚 `7×7` 迷你主题贴纸 + `6/6★ TOUR / 巡礼纪念` 双侧铭牌）、`double_egg`（紫晶鎏金波点双边 + `×2 LUCKY EDITION` 胶带 + `×2 LUCKY / 双倍彩蛋` 双侧铭牌）与 `tour_deluxe`（典藏星芒混搭），并顺手修复 Boss 连战凯旋标题 `'四冠制霸'` → **`'六冠制霸 · 凯旋合影!'`**；
+  - [`src/ui/overlay.ts`](src/ui/overlay.ts)、[`src/styles.css`](src/styles.css) 与 [`src/main.ts`](src/main.ts)：成就页升级 **`5×6` 满版 30 格对称布局**（26 成就卡 + 双宽「每日守护档案」+ 双宽「巡礼与彩蛋档案」6 颗主题色点，`.ach-sprite` `832px 32px`）；玩具箱升级 **`7×2` 满版 14 格胡桃木展示柜**（`.toybox-sprite` `896px 64px`、`.toybox-mini-preview` `448px 32px`），新增 **「拍立得边框」选择栏 + 「贴纸 开/关」按钮 + 一键「拍立得合照」导出入口**。
+- **实机无头浏览器目检与两轮精雕（`1280×720`）**：
+  - Headless Chrome CDP 验证全解锁态：**成就页**（`579 === 579`，28 卡 6 行满版，9 页签单行，0 报错）、**玩具箱**（`625 === 625`，14 卡等宽 `132px` 两行满版，无滚动条，0 报错）及导出的 **`800×960` 三套拍立得合照 PNG（典藏/巡礼/双倍）**；首轮目检发现旧版角落 `×2 LUCKY` 贴纸压住照片黑边且玩具箱轻微纵向滚动，已重排为标题丝带两侧对称铭牌与纯白边 `14×14` 主题贴纸并微调 `.toybox-cubby` 至 `66px`，二次复测全部零重叠零滚动。
+- **测试覆盖与校验**：扩展 [`tests/achievements-and-history.test.ts`](tests/achievements-and-history.test.ts)、[`tests/meta.test.ts`](tests/meta.test.ts)、[`tests/preload-and-milestone.test.ts`](tests/preload-and-milestone.test.ts)、[`tests/toybox.test.ts`](tests/toybox.test.ts)、[`tests/polaroid.test.ts`](tests/polaroid.test.ts) 与 [`tests/weather-and-double-event.test.ts`](tests/weather-and-double-event.test.ts)；全套 **42 文件 / 228 项用例**、`npm run typecheck` 与 `npm run build`（`meow-arena-precache-v0.53.0-19ee790273`，预缓存 **50** 项约 **942 KB**）全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十五第二项——新增双猫局内「天气共鸣」彩蛋小互动（如细雨中银霜寒爪霜晶强化、金辉暮霞中狮吼波折射暖光、轻雪中踩奶脚印留痕）。
+
 ## 2027-01-02 20:51（北京时间）· v0.52.0 无尽守护「六主题全巡礼」动态天气切换与双倍事件彩蛋（阶段十四收官）
 
 - **本次目标**：完成阶段十四第四项（收官项）——上线 **无尽守护「六主题全巡礼」动态天气切换（5 种像素天气 + 正向温和微增益 + 单局 6 主题巡礼庆典彩蛋）** 与 **波次节点「随机双倍事件彩蛋」（互斥双事件并发、副槽自动提升、`×2` 双胶囊叠排与圆满奖金）**，并规划 **阶段十五** 路线图，全端版本号对齐 **`v0.52`** / **`v0.52.0`**。

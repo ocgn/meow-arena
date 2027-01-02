@@ -7,6 +7,9 @@ import {
   formatPolaroidDate,
   formatPolaroidFilename,
   getPolaroidStamp,
+  isPolaroidFrameUnlocked,
+  normalizePolaroidFrame,
+  POLAROID_FRAME_ORDER,
   POLAROID_HEIGHT,
   POLAROID_WIDTH,
 } from '../src/game/polaroid';
@@ -24,7 +27,9 @@ import {
   purchaseCatSkin,
   purchaseNestDecor,
   selectStartTheme,
+  setPolaroidFrame,
   toggleCatAccessory,
+  togglePolaroidStickers,
 } from '../src/game/simulation';
 import type { BattleHistoryEntry } from '../src/game/types';
 
@@ -185,5 +190,44 @@ describe('双猫凯旋像素拍立得合照（v0.32）', () => {
     expect(formatPolaroidFilename(legacySnap)).toBe(
       'meow-arena-polaroid-boss_rush-memo-6880-20270102.png',
     );
+  });
+
+  it('巡礼与双倍彩蛋拍立得相纸边框按成就/纪念品解锁、支持贴纸开关与旧档回退', () => {
+    const state = createGameState();
+    expect(POLAROID_FRAME_ORDER).toEqual(['classic', 'tour_six', 'double_egg', 'tour_deluxe']);
+    expect(isPolaroidFrameUnlocked(state.meta, 'classic')).toBe(true);
+    expect(isPolaroidFrameUnlocked(state.meta, 'tour_six')).toBe(false);
+    expect(isPolaroidFrameUnlocked(state.meta, 'double_egg')).toBe(false);
+    expect(isPolaroidFrameUnlocked(state.meta, 'tour_deluxe')).toBe(false);
+    expect(setPolaroidFrame(state, 'tour_six')).toBe(false);
+    expect(state.meta.polaroidFrame).toBe('classic');
+
+    // 仅解锁巡礼成就时可切换 tour_six，仍不可切换 tour_deluxe
+    state.meta.achievements.tour_six_realms = true;
+    expect(setPolaroidFrame(state, 'tour_six')).toBe(true);
+    expect(state.meta.polaroidFrame).toBe('tour_six');
+    expect(setPolaroidFrame(state, 'tour_deluxe')).toBe(false);
+
+    // 双双解锁后可切换至星辉典藏框，并支持贴纸开关往返
+    state.meta.unlockedToybox.push('double_egg_capsule');
+    expect(setPolaroidFrame(state, 'tour_deluxe')).toBe(true);
+    expect(state.meta.polaroidStickers).toBe(true);
+    togglePolaroidStickers(state);
+    expect(state.meta.polaroidStickers).toBe(false);
+
+    const snap = buildPolaroidFromState(state, new Date(2027, 0, 2, 21, 50, 0).getTime());
+    expect(snap.polaroidFrame).toBe('tour_deluxe');
+    expect(snap.polaroidStickers).toBe(false);
+
+    const report = buildBattleReport(state);
+    const entry = createBattleHistoryEntry(state, report, 9, 1735747200000);
+    const [restored] = normalizeBattleHistory([entry]);
+    expect(restored.polaroidFrame).toBe('tour_deluxe');
+    expect(restored.polaroidStickers).toBe(false);
+
+    // 非法或未解锁边框归一化回退 classic
+    expect(normalizePolaroidFrame('invalid_frame')).toBe('classic');
+    const fresh = createGameState();
+    expect(normalizePolaroidFrame('tour_deluxe', fresh.meta)).toBe('classic');
   });
 });

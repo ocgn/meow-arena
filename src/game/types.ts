@@ -210,7 +210,7 @@ export interface EnemyCodexEntry {
   firstWave: number;
 }
 
-/** 24 枚成就徽章标识 */
+/** 26 枚成就徽章标识 */
 export type AchievementId =
   | 'first_paw'
   | 'wave_3_guard'
@@ -235,7 +235,9 @@ export type AchievementId =
   | 'combo_rank_ss'
   | 'combo_legend'
   | 'dash_cancel_master'
-  | 'onsen_pilgrim';
+  | 'onsen_pilgrim'
+  | 'tour_six_realms'
+  | 'double_event_lucky';
 
 /** Haru 可解锁配色皮肤标识 */
 export type HaruSkinId = 'classic' | 'blue_frost' | 'sakura_snow' | 'latte_cream';
@@ -288,6 +290,9 @@ export type TitleId =
   | 'flawless_legend'
   | 'meow_emperor';
 
+/** 拍立得合照相纸边框样式标识（复古象牙白 / 六界巡礼框 / 双倍彩蛋框 / 星辉典藏框） */
+export type PolaroidFrameId = 'classic' | 'tour_six' | 'double_egg' | 'tour_deluxe';
+
 import type { ComboStyleState } from './combo-style';
 import type { CustomRoomState } from './custom-room';
 import type { MicroChallengeId, MicroChallengeState } from './micro-challenges';
@@ -325,6 +330,12 @@ export interface LifetimeStats {
   totalComboSSRanks: number;
   /** 累计单局达成「喵星传说」连击挑战里程碑次数（解锁「喵星传说」） */
   totalComboLegendRanks: number;
+  /** 累计在无尽守护单局集齐全部 6 套主题完成「六主题全巡礼」次数 */
+  totalTourCompletes: number;
+  /** 累计在无尽守护触发「双倍事件彩蛋」次数 */
+  totalDoubleEventsTriggered: number;
+  /** 累计在无尽守护圆满完成「双倍事件彩蛋」次数 */
+  totalDoubleEventsCompleted: number;
 }
 
 /** 局外持久化档案（猫罐头、全敌人图鉴、成就徽章、双猫皮肤、小窝装扮与玩具箱纪念品） */
@@ -352,6 +363,10 @@ export interface MetaProgressData {
   unlockedToybox: ToyboxItemId[];
   /** 当前摆上猫窝旁胡桃木陈列垫与拍立得悬浮架的纪念品（最多 3 件） */
   displayedToybox: ToyboxItemId[];
+  /** 当前选用的 800×960 拍立得相纸边框样式（默认复古象牙白） */
+  polaroidFrame: PolaroidFrameId;
+  /** 是否在拍立得合照中显示已解锁的巡礼/双倍彩蛋像素贴纸 */
+  polaroidStickers: boolean;
 }
 
 /** Boss 招牌攻击模式（MK-V 三段 / G-IX 三段 / K-9 三段 / O-IV 三段 / E-X 三段 / T-VI 三段） */
@@ -1034,6 +1049,9 @@ export interface BattleHistoryEntry {
   chuyiAccessories?: EquippedAccessories;
   nestDecor?: NestDecorId;
   displayedToybox?: ToyboxItemId[];
+  /** 可选：结算时刻选用的拍立得相纸边框与贴纸开关快照 */
+  polaroidFrame?: PolaroidFrameId;
+  polaroidStickers?: boolean;
 }
 
 /** 挑战模式独立通关纪录（localStorage 独立键持久化，向后兼容旧版存档） */

@@ -2,7 +2,7 @@
  * 《喵星竞技场（Meow Arena）》「喵星玩具箱」像素纪念品收集与陈列系统
  *
  * 严格保持纯数据与纯函数（无 DOM / Canvas 依赖），覆盖：
- * - 12 件高精细像素纪念品（随机事件 / 六位 Boss 击破 / 六冠荣耀 / 每日挑战 / 连击挑战解锁）；
+ * - 14 件高精细像素纪念品（随机事件 / 六位 Boss 击破 / 六冠荣耀 / 每日挑战 / 连击挑战 / 六主题全巡礼 / 双倍事件彩蛋解锁）；
  * - 最多 3 件同时「桌面陈列」（同步渲染于猫窝旁胡桃木陈列垫与拍立得合照悬浮架）；
  * - 与旧版 localStorage 存档完全向后兼容，老玩家既有 Boss 击破、高连击与每日通关记录自动补发。
  */
@@ -10,7 +10,7 @@
 import { BOSS_CODEX_ORDER } from './codex';
 import type { EnemyKind, MetaProgressData } from './types';
 
-/** 12 件可收集「喵星玩具箱」像素纪念品标识 */
+/** 14 件可收集「喵星玩具箱」像素纪念品标识 */
 export type ToyboxItemId =
   | 'yarn_wand'
   | 'windup_fish'
@@ -23,10 +23,12 @@ export type ToyboxItemId =
   | 'steam_pitcher'
   | 'five_crown_cup'
   | 'yuzu_onsen_bucket'
-  | 'legend_paw_bell';
+  | 'legend_paw_bell'
+  | 'tour_compass'
+  | 'double_egg_capsule';
 
 /** 纪念品来源分类 */
-export type ToyboxCategory = 'event' | 'boss' | 'daily' | 'combo';
+export type ToyboxCategory = 'event' | 'boss' | 'daily' | 'combo' | 'tour';
 
 /** 单件玩具箱纪念品静态定义（iconIndex 对应 toybox_sheet.png / toybox_mini_sheet.png 帧序） */
 export interface ToyboxDef {
@@ -44,7 +46,7 @@ export interface ToyboxDef {
 /** 桌面/拍立得同时陈列上限 */
 export const MAX_DISPLAYED_TOYBOX = 3;
 
-/** 纪念品展示顺序（6×2 木质展示柜） */
+/** 纪念品展示顺序（7×2 胡桃木展示柜） */
 export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'yarn_wand',
   'windup_fish',
@@ -57,6 +59,8 @@ export const TOYBOX_ORDER: readonly ToyboxItemId[] = [
   'steam_pitcher',
   'yuzu_onsen_bucket',
   'legend_paw_bell',
+  'tour_compass',
+  'double_egg_capsule',
   'five_crown_cup',
 ] as const;
 
@@ -193,6 +197,28 @@ export const TOYBOX_DEFS: Record<ToyboxItemId, ToyboxDef> = {
     accentColor: '#FF94C6',
     rarity: 'gold',
   },
+  tour_compass: {
+    id: 'tour_compass',
+    name: '六界巡礼罗盘',
+    category: 'tour',
+    categoryLabel: '巡礼彩蛋',
+    unlockText: '单局无尽守护集齐全部 6 套场景主题',
+    story: '嵌满客厅到晴雪温泉六色琉璃珠的古铜怀表，一晃就会指向有罐头的地方。',
+    iconIndex: 12,
+    accentColor: '#7CEEFF',
+    rarity: 'gold',
+  },
+  double_egg_capsule: {
+    id: 'double_egg_capsule',
+    name: '双倍幸运扭蛋',
+    category: 'event',
+    categoryLabel: '双倍彩蛋',
+    unlockText: '无尽守护圆满完成 1 次双倍事件彩蛋',
+    story: '紫金透亮壳里漂浮着迷你金鱼与薄荷嫩叶，拧开据说会响起双倍呼噜声。',
+    iconIndex: 13,
+    accentColor: '#D99EFF',
+    rarity: 'gold',
+  },
 };
 
 /** 玩具箱解锁判定快照（汇总元成长统计、每日挑战与连击纪录） */
@@ -273,6 +299,10 @@ export function meetsToyboxCondition(
       );
     case 'five_crown_cup':
       return BOSS_CODEX_ORDER.every((kind) => defeated(kind));
+    case 'tour_compass':
+      return (s.totalTourCompletes ?? 0) >= 1;
+    case 'double_egg_capsule':
+      return (s.totalDoubleEventsCompleted ?? 0) >= 1;
   }
 }
 

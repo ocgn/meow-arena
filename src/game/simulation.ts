@@ -211,6 +211,7 @@ import {
   normalizeBattleHistory,
   normalizeModeRecords,
 } from './modes';
+import { isPolaroidFrameUnlocked } from './polaroid';
 import {
   evaluateToyboxUnlocks,
   pickAutoDisplayToybox,
@@ -266,6 +267,7 @@ import {
   type Obstacle,
   type PickupKind,
   type PlayerState,
+  type PolaroidFrameId,
   type TitleId,
   type TrainingDrillId,
   type TrainingDummy,
@@ -779,6 +781,21 @@ export function autoFillToyboxDisplay(state: GameState): boolean {
   state.meta.displayedToybox = auto;
   emitAudio(state, 'skin_equip', 0.95);
   return true;
+}
+
+/** 切换拍立得合照相纸边框样式（未解锁时拒绝切换） */
+export function setPolaroidFrame(state: GameState, frameId: PolaroidFrameId): boolean {
+  if (!isPolaroidFrameUnlocked(state.meta, frameId)) return false;
+  if (state.meta.polaroidFrame === frameId) return true;
+  state.meta.polaroidFrame = frameId;
+  emitAudio(state, 'skin_equip', 0.9);
+  return true;
+}
+
+/** 切换拍立得合照巡礼/双倍彩蛋像素贴纸显示开关 */
+export function togglePolaroidStickers(state: GameState): void {
+  state.meta.polaroidStickers = !state.meta.polaroidStickers;
+  emitAudio(state, 'select', 0.85);
 }
 
 /** 兑换解锁指定猫咪配色皮肤（余额充足且尚未拥有时成功并自动穿戴） */
@@ -9284,6 +9301,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
     if (tourCompletedNow) {
       state.score += TOUR_COMPLETE_REWARDS.score;
       awardMetaCans(state, TOUR_COMPLETE_REWARDS.cans);
+      state.meta.stats.totalTourCompletes += 1;
       for (const id of ['haru', 'chuyi'] as const) {
         const v = state.player.roster[id];
         if (!v.fainted) {
@@ -9319,6 +9337,7 @@ function beginNextWave(state: GameState, activatedSynergy?: SynergyDef): void {
         1.15,
         1.65,
       );
+      checkAndUnlockToybox(state, false);
     } else if (weatherShiftedTo) {
       const wDef = WEATHER_DEFS[weatherShiftedTo];
       emitAudio(state, 'weather_shift', 0.85);
@@ -9747,6 +9766,9 @@ export function triggerDoubleArenaEvent(
   ev.secondaryDuration = sDef.duration;
   ev.isDoubleEvent = true;
   ev.doubleEventCount += 1;
+  if (!isSandboxRun(state)) {
+    state.meta.stats.totalDoubleEventsTriggered += 1;
+  }
   ev.doubleBonusPending = true;
   ev.doubleBonusEligible = true;
   ev.rolledThisWave = true;
@@ -10021,6 +10043,11 @@ function updateArenaEvent(state: GameState, dt: number): void {
         1.45,
       );
       spawnBurst(state, 'spark', state.player.x, state.player.y - 12, 16, '#D99EFF', '#FFE57F', 28, 96);
+      if (!isSandboxRun(state)) {
+        state.meta.stats.totalDoubleEventsCompleted += 1;
+        checkAndUnlockAchievements(state, false);
+        checkAndUnlockToybox(state, false);
+      }
     }
     ev.isDoubleEvent = false;
     ev.doubleBonusPending = false;

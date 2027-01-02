@@ -13,6 +13,7 @@ import {
   normalizeEquippedAccessories,
   TITLE_ORDER,
 } from './meta';
+import { normalizePolaroidFrame } from './polaroid';
 import { normalizeDisplayedToybox, type ToyboxItemId } from './toybox';
 import { MICRO_CHALLENGE_DEFS, type MicroChallengeId } from './micro-challenges';
 import { BOSS_CODEX_DEFS, BOSS_CODEX_ORDER } from './codex';
@@ -488,6 +489,8 @@ export function createBattleHistoryEntry(
     ...(state.meta.displayedToybox.length > 0
       ? { displayedToybox: [...state.meta.displayedToybox] }
       : {}),
+    polaroidFrame: state.meta.polaroidFrame,
+    polaroidStickers: state.meta.polaroidStickers,
   };
 }
 
@@ -667,6 +670,10 @@ export function normalizeBattleHistory(raw: unknown, maxEntries = MAX_BATTLE_HIS
               rec.displayedToybox as ToyboxItemId[],
             ),
           }
+        : {}),
+      ...(rec.polaroidFrame ? { polaroidFrame: normalizePolaroidFrame(rec.polaroidFrame) } : {}),
+      ...(typeof rec.polaroidStickers === 'boolean'
+        ? { polaroidStickers: rec.polaroidStickers }
         : {}),
     });
     if (out.length >= limit) break;

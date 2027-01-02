@@ -39,8 +39,8 @@ import {
 import { createEmptyInput } from '../src/game/simulation';
 
 describe('喵星玩具箱纯逻辑与存档兼容', () => {
-  it('12 件纪念品定义完整且旧档/脏数据安全归一化', () => {
-    expect(TOYBOX_ORDER).toHaveLength(12);
+  it('14 件纪念品定义完整且旧档/脏数据安全归一化', () => {
+    expect(TOYBOX_ORDER).toHaveLength(14);
     const seenIdx = new Set<number>();
     for (const id of TOYBOX_ORDER) {
       const def = TOYBOX_DEFS[id];
@@ -53,6 +53,8 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
     expect(TOYBOX_DEFS.five_crown_cup.iconIndex).toBe(9);
     expect(TOYBOX_DEFS.yuzu_onsen_bucket.iconIndex).toBe(10);
     expect(TOYBOX_DEFS.legend_paw_bell.iconIndex).toBe(11);
+    expect(TOYBOX_DEFS.tour_compass.iconIndex).toBe(12);
+    expect(TOYBOX_DEFS.double_egg_capsule.iconIndex).toBe(13);
 
     expect(normalizeToyboxList(['five_crown_cup', 'star_feather', 'invalid', 'yarn_wand', 'star_feather'])).toEqual([
       'yarn_wand',
@@ -73,6 +75,11 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
     expect(migrated.stats.totalEventsCompleted).toBe(0);
     expect(migrated.stats.totalPatrolClears).toBe(0);
     expect(migrated.stats.totalCatnipEvents).toBe(0);
+    expect(migrated.stats.totalTourCompletes).toBe(0);
+    expect(migrated.stats.totalDoubleEventsTriggered).toBe(0);
+    expect(migrated.stats.totalDoubleEventsCompleted).toBe(0);
+    expect(migrated.polaroidFrame).toBe('classic');
+    expect(migrated.polaroidStickers).toBe(true);
   });
 
   it('陈列架支持最多 3 件叠放、摘下、顶替与按稀有度自动陈列', () => {
@@ -166,6 +173,13 @@ describe('喵星玩具箱纯逻辑与存档兼容', () => {
     expect(backfilled).toContain('yuzu_onsen_bucket');
     expect(backfilled).toContain('five_crown_cup');
     expect(legacyState.newToyboxUnlocks).toEqual([]);
+
+    // 巡礼与双倍彩蛋统计达标解锁两件新金色纪念品
+    soloMeta.stats.totalTourCompletes = 1;
+    soloMeta.stats.totalDoubleEventsCompleted = 1;
+    const tourAndEgg = evaluateToyboxUnlocks(soloMeta, { dailyClears: 0, dailyBestStreak: 0 });
+    expect(tourAndEgg).toEqual(['tour_compass', 'double_egg_capsule']);
+    expect(countUnlockedToybox(soloMeta)).toBe(10);
   });
 });
 

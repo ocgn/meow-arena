@@ -24,8 +24,17 @@ import type {
   HighScoreData,
   MetaProgressData,
   NestDecorId,
+  PolaroidFrameId,
   TitleId,
 } from './types';
+
+/** 拍立得相纸边框顺序（复用在此处避免 meta.ts 与 polaroid.ts 循环依赖） */
+const VALID_POLAROID_FRAMES: readonly PolaroidFrameId[] = [
+  'classic',
+  'tour_six',
+  'double_egg',
+  'tour_deluxe',
+] as const;
 
 /** 局外档案持久化键名 */
 export const META_STORAGE_KEY = 'meow-arena-meta-v1';
@@ -222,7 +231,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
   },
 };
 
-/** 成就徽章静态定义（24 枚，iconIndex 对应 achievements_sheet.png） */
+/** 成就徽章静态定义（26 枚，iconIndex 对应 achievements_sheet.png） */
 export interface AchievementDef {
   id: AchievementId;
   name: string;
@@ -258,6 +267,8 @@ export const ACHIEVEMENT_ORDER: readonly AchievementId[] = [
   'combo_legend',
   'dash_cancel_master',
   'onsen_pilgrim',
+  'tour_six_realms',
+  'double_event_lucky',
 ] as const;
 
 export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
@@ -475,6 +486,24 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
     rewardCans: 40,
     iconIndex: 23,
     accentColor: '#62D4E6',
+    rarity: 'gold',
+  },
+  tour_six_realms: {
+    id: 'tour_six_realms',
+    name: '六界巡礼猫',
+    desc: '无尽单局集齐全部 6 套主题',
+    rewardCans: 60,
+    iconIndex: 24,
+    accentColor: '#7CEEFF',
+    rarity: 'gold',
+  },
+  double_event_lucky: {
+    id: 'double_event_lucky',
+    name: '双倍欧皇喵',
+    desc: '圆满完成 1 次无尽双倍事件彩蛋',
+    rewardCans: 50,
+    iconIndex: 25,
+    accentColor: '#D99EFF',
     rarity: 'gold',
   },
 };
@@ -1044,6 +1073,9 @@ export function createEmptyMetaProgress(): MetaProgressData {
       totalComboSRanks: 0,
       totalComboSSRanks: 0,
       totalComboLegendRanks: 0,
+      totalTourCompletes: 0,
+      totalDoubleEventsTriggered: 0,
+      totalDoubleEventsCompleted: 0,
     },
     enemyCodex,
     achievements,
@@ -1059,6 +1091,8 @@ export function createEmptyMetaProgress(): MetaProgressData {
     equippedTitle: 'newcomer',
     unlockedToybox: [],
     displayedToybox: [],
+    polaroidFrame: 'classic',
+    polaroidStickers: true,
   };
 }
 
@@ -1098,6 +1132,9 @@ export function normalizeMetaProgress(
       out.stats.totalComboSRanks = nonNeg(s.totalComboSRanks);
       out.stats.totalComboSSRanks = nonNeg(s.totalComboSSRanks);
       out.stats.totalComboLegendRanks = nonNeg(s.totalComboLegendRanks);
+      out.stats.totalTourCompletes = nonNeg(s.totalTourCompletes);
+      out.stats.totalDoubleEventsTriggered = nonNeg(s.totalDoubleEventsTriggered);
+      out.stats.totalDoubleEventsCompleted = nonNeg(s.totalDoubleEventsCompleted);
       if (Array.isArray(s.visitedThemes)) {
         const validThemes = new Set<ArenaThemeId>();
         for (const t of s.visitedThemes) {
@@ -1166,6 +1203,15 @@ export function normalizeMetaProgress(
     }
     out.unlockedToybox = normalizeToyboxList(raw.unlockedToybox);
     out.displayedToybox = normalizeDisplayedToybox(raw.displayedToybox, out.unlockedToybox);
+    if (
+      raw.polaroidFrame &&
+      VALID_POLAROID_FRAMES.includes(raw.polaroidFrame as PolaroidFrameId)
+    ) {
+      out.polaroidFrame = raw.polaroidFrame as PolaroidFrameId;
+    }
+    if (typeof raw.polaroidStickers === 'boolean') {
+      out.polaroidStickers = raw.polaroidStickers;
+    }
   }
 
   // 与旧版 Boss 图鉴同步，老玩家升级不丢失已击败的 MK-V / G-IX 记录
@@ -1252,7 +1298,7 @@ export function isCatSkinUnlocked(meta: MetaProgressData, catId: CatId, skinId: 
   return meta.unlockedChuyiSkins.includes(skinId as ChuyiSkinId);
 }
 
-/** 评估全部 24 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
+/** 评估全部 26 枚成就条件，自动解锁新达成成就并返回本次新解锁列表 */
 export function evaluateAchievements(
   meta: MetaProgressData,
   snapshot: {
@@ -1297,6 +1343,8 @@ export function evaluateAchievements(
     combo_legend: s.totalComboLegendRanks >= 1 || maxCombo >= 60,
     dash_cancel_master: s.totalDashCancels >= 10,
     onsen_pilgrim: s.visitedThemes.includes('onsen'),
+    tour_six_realms: (s.totalTourCompletes ?? 0) >= 1,
+    double_event_lucky: (s.totalDoubleEventsCompleted ?? 0) >= 1,
   };
 
   const newlyUnlocked: AchievementId[] = [];
@@ -1353,5 +1401,10 @@ export function getMetaSignature(meta: MetaProgressData): string {
     s.totalComboSRanks,
     s.totalComboSSRanks,
     s.totalComboLegendRanks,
+    s.totalTourCompletes,
+    s.totalDoubleEventsTriggered,
+    s.totalDoubleEventsCompleted,
+    meta.polaroidFrame,
+    meta.polaroidStickers ? 1 : 0,
   ].join('|');
 }
