@@ -377,7 +377,7 @@ export const CAT_MOVE_ENCYCLOPEDIA: Record<CatId, readonly CatMoveEntryDef[]> = 
   ],
 };
 
-/** 四大 Boss 弱点与克制提示单源真理（严格对齐 simulation.ts 招式机制与长度） */
+/** 五大 Boss 弱点与克制提示单源真理（严格对齐 simulation.ts 招式机制与长度） */
 export const BOSS_WEAKNESS_DEFS: Record<BossKind, BossWeaknessDef> = {
   boss_robovac: {
     bossId: 'boss_robovac',
@@ -446,6 +446,23 @@ export const BOSS_WEAKNESS_DEFS: Record<BossKind, BossWeaknessDef> = {
     dangerMove: '星陨俯冲（186px）与流星阵',
     punishWindow: '俯冲煞停 / 扇射换弹',
     phase2Tip: '50% 血量进「星陨俯冲态」',
+  },
+  boss_espresso_titan: {
+    bossId: 'boss_espresso_titan',
+    codeName: BOSS_CODEX_DEFS.boss_espresso_titan.codeName,
+    firstWaveTag: 'W25',
+    recommendedCat: 'haru',
+    recommendedTactic: 'guard',
+    recommendedDuo: 'haru_comet',
+    headline: '侧避蒸汽 · 稳穿旋压',
+    basicTip: '高压蒸汽柱喷射前有明显宽扇预警，贴近侧翼或反向斜闪即可绕背。',
+    weaknessTips: [
+      '浓缩沸泉落点红圈留足读条间隙，退至圈外空位可安全蓄满二阶重踢或彗星炮反打。',
+      '二阶段「高压萃沸态」开启三臂旋压时，迎光束擦身闪避易触发子弹时间并配破甲阵速杀。',
+    ],
+    dangerMove: '意式三臂旋压（144px）与沸泉',
+    punishWindow: '沸泉喷毕 / 蒸汽泄压',
+    phase2Tip: '50% 血量进「高压萃沸态」',
   },
 };
 

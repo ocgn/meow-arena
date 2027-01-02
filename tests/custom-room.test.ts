@@ -85,7 +85,7 @@ describe('自定义挑战房配置规范化与短码编解码', () => {
       {
         startWave: 30,
         theme: 'study',
-        bosses: ['boss_nighthawk_drone', 'boss_mecha_hound', 'boss_vacuum_golem', 'boss_robovac'],
+        bosses: ['boss_espresso_titan', 'boss_nighthawk_drone', 'boss_mecha_hound', 'boss_vacuum_golem', 'boss_robovac'],
         affixes: ['frenzy', 'bullet_storm', 'double_elite'],
         upgrades: {
           sharp_claws: 4,
@@ -108,7 +108,7 @@ describe('自定义挑战房配置规范化与短码编解码', () => {
     for (const rawCfg of cases) {
       const expected = normalizeCustomRoomConfig(rawCfg);
       const code = encodeCustomRoomCode(expected);
-      expect(code).toMatch(/^MC1-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+      expect(code).toMatch(/^MC2-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
 
       const decoded = decodeCustomRoomCode(code);
       expect(decoded.ok).toBe(true);
@@ -124,14 +124,29 @@ describe('自定义挑战房配置规范化与短码编解码', () => {
       }
     }
 
+    // 向后兼容历史 MC1 短码无损解码（v0.36 发布的真实「四王极难」短码）
+    const legacyDecoded = decodeCustomRoomCode('MC1-377R6-T8G00-G90PG');
+    expect(legacyDecoded.ok).toBe(true);
+    if (legacyDecoded.ok) {
+      expect(legacyDecoded.config.startWave).toBe(20);
+      expect(legacyDecoded.config.theme).toBe('cafe');
+      expect(legacyDecoded.config.bosses).toEqual([
+        'boss_robovac',
+        'boss_vacuum_golem',
+        'boss_mecha_hound',
+        'boss_nighthawk_drone',
+      ]);
+      expect(legacyDecoded.config.affixes).toEqual(['frenzy', 'bullet_storm', 'double_elite']);
+    }
+
     // 篡改单字符应被 8 位校验码拦截
     const valid = encodeCustomRoomCode(createDefaultCustomRoomConfig());
     const lastChar = valid[valid.length - 1];
     const tampered = `${valid.slice(0, -1)}${lastChar === '0' ? '1' : '0'}`;
     expect(decodeCustomRoomCode(tampered).ok).toBe(false);
     expect(decodeCustomRoomCode('MA-270101-ABCD').ok).toBe(false);
-    expect(decodeCustomRoomCode('MC1-SHORT').ok).toBe(false);
-    expect(decodeCustomRoomCode('MC1-IIIII-OOOOO-LLLLL').ok).toBe(false);
+    expect(decodeCustomRoomCode('MC2-SHORT').ok).toBe(false);
+    expect(decodeCustomRoomCode('MC2-IIII-OOOO-LLLL-UUUU').ok).toBe(false);
   });
 
   it('快捷切换工具函数保持不可变并正确维护顺序与摘要', () => {
@@ -409,19 +424,19 @@ describe('好友短码收藏夹与纯外观纪念角标', () => {
     expect(getCustomRoomBadgesSignature(empty)).toBe('0000');
 
     // 失败演练仅解锁「沙盒初探」
-    const r1 = evaluateCustomRoomBadges(empty, { victory: false, bossCount: 4, affixCount: 3 });
+    const r1 = evaluateCustomRoomBadges(empty, { victory: false, bossCount: 5, affixCount: 3 });
     expect(r1.newlyUnlocked).toEqual(['sandbox_visitor']);
     expect(getHighestCustomRoomBadge(r1.updated)).toBe('sandbox_visitor');
 
-    // 四王三词缀全开凯旋一次性解锁剩余 3 枚，最高优先级为「四王制霸」
-    const r2 = evaluateCustomRoomBadges(r1.updated, { victory: true, bossCount: 4, affixCount: 3 });
+    // 五王三词缀全开凯旋一次性解锁剩余 3 枚，最高优先级为「五王制霸」
+    const r2 = evaluateCustomRoomBadges(r1.updated, { victory: true, bossCount: 5, affixCount: 3 });
     expect(r2.newlyUnlocked).toEqual(['sandbox_clear', 'sandbox_four_kings', 'sandbox_affix_master']);
     expect(countUnlockedCustomRoomBadges(r2.updated)).toBe(4);
     expect(getHighestCustomRoomBadge(r2.updated)).toBe('sandbox_four_kings');
     expect(getCustomRoomBadgesSignature(r2.updated)).toBe('1111');
 
     // 再次通关幂等不重复提示
-    const r3 = evaluateCustomRoomBadges(r2.updated, { victory: true, bossCount: 4, affixCount: 3 });
+    const r3 = evaluateCustomRoomBadges(r2.updated, { victory: true, bossCount: 5, affixCount: 3 });
     expect(r3.newlyUnlocked).toEqual([]);
     expect(normalizeCustomRoomBadges({ sandbox_clear: 1, bad: true }).sandbox_clear).toBe(true);
     expect(normalizeCustomRoomBadges(null).sandbox_visitor).toBe(false);

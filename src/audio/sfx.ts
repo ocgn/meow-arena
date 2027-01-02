@@ -666,6 +666,18 @@ export class RetroAudio {
         this.tone('sawtooth', 148, 36, 0.4, 0.12 * g, 0.04);
         this.tone('triangle', 1568, 784, 0.18, 0.06 * g, 0.07);
         break;
+      case 'boss_steam':
+        // 蒸汽浓缩咖啡泰坦 E-X 高压蒸汽柱嘶鸣与低频铜管轰震
+        this.tone('sawtooth', 180, 96, 0.26, 0.095 * g);
+        this.tone('triangle', 920, 420, 0.22, 0.065 * g, 0.02);
+        this.tone('square', 520, 190, 0.18, 0.045 * g, 0.05);
+        break;
+      case 'boss_geyser':
+        // 蒸汽浓缩咖啡泰坦 E-X 浓缩沸泉涌爆与炽热气泡碎裂
+        this.tone('sawtooth', 160, 48, 0.34, 0.115 * g);
+        this.tone('triangle', 340, 720, 0.14, 0.07 * g, 0.03);
+        this.tone('sine', 640, 260, 0.2, 0.065 * g, 0.08);
+        break;
       case 'scene_shift':
         // 场景主题切换柔和四连上行芯片琶音
         this.tone('triangle', 392, 494, 0.14, 0.06 * g);

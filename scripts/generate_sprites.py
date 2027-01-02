@@ -3096,6 +3096,327 @@ def build_boss_nighthawk_icon() -> Image.Image:
     return cv.img
 
 
+def build_boss_espresso_titan_sheet() -> Image.Image:
+    """
+    绘制 384×64（6 列 × 1 行，每帧 64×64）第五位高阶 Boss「蒸汽浓缩咖啡泰坦 E-X」精灵表。
+    - 帧 0..1：沉稳压煮巡航态（双黄铜活塞足交替起伏、双烟囱轻吐奶白蒸汽、圆弧压力表与琥珀炉眼）
+    - 帧 2..3：蒸汽蓄压重锤态（双烟囱剧烈白汽喷涌、高举双浓缩冲煮手柄重臂、胸口金褐锅炉炽亮）
+    - 帧 4..5：二阶段「高压萃沸态!」（铆钉缝隙透出炽红绯光、双目转赤金白炽、狂喷绯金高压蒸汽）
+    """
+    sheet = Image.new("RGBA", (384, 64), (0, 0, 0, 0))
+    outline = hex_rgba("#160E0D")
+    # 深炭烤焙锅炉装甲（4 层色阶）
+    hull_hi = hex_rgba("#6E5850")
+    hull = hex_rgba("#4A3A35")
+    hull_mid = hex_rgba("#322623")
+    hull_dk = hex_rgba("#1F1716")
+    # 复古抛光黄铜/古铜构件（4 层色阶）
+    brass_hi = hex_rgba("#F7D488")
+    brass = hex_rgba("#D99F4F")
+    brass_mid = hex_rgba("#A36E31")
+    brass_dk = hex_rgba("#6B441C")
+    # 炽热琥珀炉光与二阶段赤沸绯光
+    amber_hi = hex_rgba("#FFF5B8")
+    amber = hex_rgba("#FFB84A")
+    amber_dk = hex_rgba("#C76B22")
+    boil_hi = hex_rgba("#FFE2A8")
+    boil = hex_rgba("#FF573B")
+    boil_dk = hex_rgba("#A61C1C")
+    # 奶泡蒸汽与咖啡拉花白
+    steam_hi = hex_rgba("#FFFFFF")
+    steam = hex_rgba("#EFE5D8")
+    steam_mid = hex_rgba("#C7B5A2")
+    crema = hex_rgba("#C98245")
+    crema_dk = hex_rgba("#5E351B")
+
+    for f in range(6):
+        cv = PixelCanvas(64, 64)
+        is_warn = f in (2, 3)
+        is_rage = f in (4, 5)
+        alt = f % 2
+        cx = 32
+        bob = (1 if alt == 1 else 0) if not is_warn else (-1 if alt == 1 else 0)
+        cy = 34 + bob
+
+        # 1. 双侧黄铜后排气管（蒸汽团在 apply_outline 之后独立叠绘，保持无粗黑框的柔雾蒸汽质感）
+        for side in (-1, 1):
+            px = cx + side * 12
+            py_top = cy - 22
+            # 黄铜烟囱管身与法兰环
+            cv.fill_rect(px - 3, py_top, 6, 13, brass_dk)
+            cv.fill_rect(px - 2, py_top, 4, 12, brass_mid)
+            cv.fill_rect(px - 2, py_top, 2, 11, brass)
+            cv.set(px - 1, py_top + 1, brass_hi)
+            # 管口宽沿帽环
+            cv.fill_rect(px - 4, py_top - 1, 8, 2, brass_dk)
+            cv.fill_rect(px - 3, py_top - 1, 6, 1, brass_hi)
+            cv.fill_rect(px - 4, py_top + 4, 8, 2, brass)
+            cv.set(px - 3, py_top + 4, brass_hi)
+            # 炉口赤红过热内辉
+            if is_rage or is_warn:
+                cv.fill_rect(px - 2, py_top - 2, 4, 1, boil if is_rage else amber)
+
+        # 2. 双足厚重黄铜蒸汽活塞腿（扎实落地，alternating 迈步）
+        for side in (-1, 1):
+            step = (1 if (side == -1 and alt == 0) or (side == 1 and alt == 1) else -1) if not is_warn else 0
+            lx = cx + side * 11
+            ly = 49 + step
+            # 活塞连接杆
+            cv.fill_rect(lx - 3, 44 + bob, 6, 6, hull_dk)
+            cv.fill_rect(lx - 2, 44 + bob, 3, 5, brass_mid)
+            cv.set(lx - 1, 45 + bob, brass_hi)
+            # 宽大铁靴底盘
+            cv.fill_rect(lx - 6, ly, 12, 7, hull_dk)
+            cv.fill_rect(lx - 5, ly + 1, 10, 5, hull_mid)
+            cv.fill_rect(lx - 5, ly + 1, 10, 2, brass)
+            cv.fill_rect(lx - 4, ly + 1, 6, 1, brass_hi)
+            # 脚尖铆钉与高温排气口
+            cv.set(lx - 4, ly + 4, brass_hi)
+            cv.set(lx + 3, ly + 4, brass)
+            if is_rage:
+                cv.fill_rect(lx - 2, ly + 5, 4, 1, boil)
+
+        # 3. 主锅炉身躯（倒梯形厚重圆角泰坦轮廓，4 层色阶 + 铆钉抖动）
+        cv.fill_ellipse(
+            cx,
+            cy - 1,
+            18,
+            16,
+            lambda x, y, nx, ny: (
+                hull_hi if ny < -0.58 and abs(nx) < 0.7
+                else (hull if ny < 0.08 and nx < 0.35 else (hull_mid if ny < 0.65 else hull_dk))
+            ),
+        )
+        # 顶穹黄铜圆盖与中心圆弧压力表
+        cv.fill_ellipse(
+            cx,
+            cy - 13,
+            15,
+            6,
+            lambda x, y, nx, ny: brass_hi if ny < -0.45 and nx < 0.3 else (brass if ny < 0.1 else brass_mid),
+        )
+        cv.fill_rect(cx - 16, cy - 11, 32, 3, brass_dk)
+        cv.fill_rect(cx - 15, cy - 11, 30, 2, brass)
+        cv.fill_rect(cx - 13, cy - 11, 18, 1, brass_hi)
+        # 顶盖中央复古压力表（白表盘 + 指针随阶段摆动红区）
+        cv.fill_ellipse(cx, cy - 17, 5, 4.5, lambda x, y, nx, ny: brass_hi if ny < 0 else brass_mid)
+        cv.fill_ellipse(cx, cy - 17, 3.2, 2.8, lambda x, y, nx, ny: steam_hi if nx < 0.35 else (boil if nx > 0.35 and ny < 0 else steam))
+        if is_rage:
+            cv.draw_line(cx, cy - 17, cx + 2, cy - 19, boil_dk)
+        elif is_warn:
+            cv.draw_line(cx, cy - 17, cx + 1, cy - 19, hex_rgba("#2B1A16"))
+        else:
+            cv.draw_line(cx, cy - 17, cx - 1, cy - 19, hex_rgba("#2B1A16"))
+        cv.set(cx, cy - 17, hex_rgba("#160E0D"))
+
+        # 4. 锅炉胸甲宽黄铜腰带、浓缩萃液玻璃舱与双目视窗
+        cv.fill_rect(cx - 16, cy + 5, 32, 4, brass_dk)
+        cv.fill_rect(cx - 15, cy + 6, 30, 2, brass)
+        cv.fill_rect(cx - 14, cy + 6, 18, 1, brass_hi)
+        # 四颗胸甲铆钉
+        for rx in (cx - 12, cx - 6, cx + 6, cx + 12):
+            cv.set(rx, cy + 7, brass_hi)
+            cv.set(rx, cy + 8, hull_dk)
+
+        # 中央浓缩锅炉萃液玻璃窗（可见翻腾的油脂金褐咖啡液面与奶泡）
+        cv.fill_rect(cx - 6, cy - 1, 12, 9, brass_dk)
+        cv.fill_rect(cx - 5, cy, 10, 7, crema_dk)
+        if is_rage:
+            cv.fill_rect(cx - 5, cy + 1, 10, 6, boil_dk)
+            cv.fill_rect(cx - 5, cy + 2, 10, 3, boil)
+            cv.fill_rect(cx - 4, cy + 1, 8, 1, boil_hi)
+            cv.set(cx - 2, cy + 4 + alt, amber_hi)
+            cv.set(cx + 2, cy + 3 - alt, amber_hi)
+        else:
+            cv.fill_rect(cx - 5, cy + 3, 10, 4, crema_dk)
+            cv.fill_rect(cx - 5, cy + 2, 10, 2, crema)
+            cv.fill_rect(cx - 4, cy + 1, 8, 1, steam_hi if is_warn else steam)
+            cv.set(cx - 2 + alt, cy + 4, amber_hi if is_warn else brass_hi)
+            cv.set(cx + 1 - alt, cy + 5, brass)
+        # 玻璃高光斜纹
+        cv.set(cx - 4, cy, steam_hi)
+        cv.set(cx - 3, cy + 1, steam)
+
+        # 面甲眼槽（深烘烤黑铁横槽 + 炽亮怒目）
+        cv.fill_rect(cx - 12, cy - 8, 24, 6, hull_dk)
+        cv.fill_rect(cx - 11, cy - 7, 22, 4, hex_rgba("#140B0A"))
+        eye_main = boil if is_rage else (amber_hi if is_warn else amber)
+        eye_core = amber_hi if is_rage else steam_hi
+        eye_edge = boil_dk if is_rage else amber_dk
+        for side in (-1, 1):
+            ex0 = cx + side * 6 - 3
+            cv.fill_rect(ex0, cy - 6, 6, 2, eye_main)
+            cv.set(ex0 + (1 if side == -1 else 4), cy - 6, eye_edge)
+            cv.set(ex0 + (3 if side == -1 else 2), cy - 6, eye_core)
+            # 怒眉斜切角强化 Boss 压迫感
+            cv.set(cx + side * 2, cy - 7, hull_mid)
+            cv.set(cx + side * 3, cy - 7, brass)
+        # 胸前小散热铜格栅（位于下腹）
+        for gx in range(cx - 5, cx + 6, 2):
+            cv.fill_rect(gx, cy + 10, 1, 3, boil if is_rage else amber_dk)
+
+        # 5. 双臂巨型浓缩冲煮手柄重拳（portafilter hammers）
+        for side in (-1, 1):
+            arm_lift = -9 if is_warn else (-3 if is_rage else (alt * 2 - 1))
+            sx = cx + side * 19
+            sy = cy - 4 + (arm_lift // 2)
+            # 粗壮肩甲球
+            cv.fill_ellipse(
+                sx,
+                sy,
+                5,
+                5,
+                lambda x, y, nx, ny: brass_hi if ny < -0.4 else (brass if ny < 0.2 else brass_mid),
+            )
+            # 臂杆（黑胡桃手柄连向重型冲煮粉碗锤）；蓄力帧双锤高举于肩顶外侧拉开动作剪影
+            hx = cx + side * (25 if is_warn else 24)
+            hy = (cy - 10 + alt) if is_warn else (cy + 5 + arm_lift + (side * alt if is_rage else 0))
+            cv.draw_line(sx, sy, hx, hy, brass_dk)
+            cv.draw_line(sx - side, sy, hx - side, hy, brass)
+            # 巨型冲煮重锤粉碗
+            cv.fill_rect(hx - 4, hy - 4, 8, 8, hull_dk)
+            cv.fill_rect(hx - 3, hy - 3, 6, 6, hull_mid)
+            cv.fill_rect(hx - 3, hy - 3, 6, 2, brass_hi if is_warn else brass)
+            cv.fill_rect(hx - 3, hy + 2, 6, 1, brass_mid)
+            # 底部双孔分流嘴 + 滚烫液滴/高压光晕
+            cv.set(hx - 2, hy + 4, brass_hi)
+            cv.set(hx + 2, hy + 4, brass)
+            if is_rage or is_warn:
+                cv.fill_rect(hx - 2, hy - 1, 4, 2, boil if is_rage else amber)
+                cv.set(hx - 1, hy - 1, amber_hi)
+
+        # 6. 二阶段赤沸装甲缝隙裂光（位于主体轮廓内）
+        if is_rage:
+            cv.draw_line(cx - 12, cy - 2, cx - 8, cy + 3, boil)
+            cv.set(cx - 10, cy + 1, boil_hi)
+            cv.draw_line(cx + 12, cy - 2, cx + 8, cy + 3, boil)
+            cv.set(cx + 10, cy + 1, boil_hi)
+
+        cv.apply_outline(outline)
+
+        # 7. 在黑描边之外独立绘制柔雾蒸汽团（底暖芯、顶奶白，绝不压粗黑边）与轻量火星
+        for side in (-1, 1):
+            px = cx + side * 12
+            py_top = cy - 22
+            puff_lift = (alt * 1) + (1 if is_warn or is_rage else 0)
+            base_x = px + side * (2 if is_warn or is_rage else 1)
+            base_y = py_top - 2 - puff_lift
+            if is_rage:
+                # 底部绯红→琥珀热汽芯 + 顶部扩散柔白蒸汽云（严格留出 y>=2 顶部呼吸边防平切）
+                cv.fill_ellipse(
+                    base_x,
+                    base_y + 1,
+                    4.2,
+                    2.6,
+                    lambda x, y, nx, ny: amber_hi if ny > 0.25 else (boil_hi if ny > -0.25 else steam),
+                )
+                cv.fill_ellipse(
+                    base_x + side * 2,
+                    max(4, base_y - 2 - alt),
+                    3.8,
+                    2.0,
+                    lambda x, y, nx, ny: steam_hi if ny < 0 else (steam if nx * side < 0.3 else steam_mid),
+                )
+                cv.set(base_x, base_y + 2, boil)
+                cv.set(base_x + side * 4, max(2, base_y - 4 - alt), (255, 245, 232, 190))
+            elif is_warn:
+                cv.fill_ellipse(
+                    base_x,
+                    base_y,
+                    4.2,
+                    3.0,
+                    lambda x, y, nx, ny: amber_hi if ny > 0.4 else (steam_hi if ny < -0.1 else steam),
+                )
+                cv.fill_ellipse(
+                    base_x + side * 2,
+                    base_y - 4 - alt,
+                    3.0,
+                    2.0,
+                    lambda x, y, nx, ny: steam_hi if ny < 0 else steam_mid,
+                )
+            else:
+                cv.fill_ellipse(
+                    base_x,
+                    base_y,
+                    3.2,
+                    2.4,
+                    lambda x, y, nx, ny: steam_hi if ny < -0.1 else (steam if ny < 0.35 else steam_mid),
+                )
+                cv.set(base_x + side * 1, base_y - 3 - alt, (255, 250, 242, 180))
+
+        if is_rage:
+            cv.set(cx - 21, cy - 15 + alt * 3, amber_hi)
+            cv.set(cx + 22, cy - 13 - alt * 2, boil_hi)
+            cv.set(cx - 16, cy + 15 - alt * 2, boil)
+            cv.set(cx + 16, cy + 16 + alt * 2, amber_hi)
+            cv.set(cx - 24, cy - 2 - alt, (255, 214, 130, 210))
+            cv.set(cx + 24, cy + 2 + alt, (255, 130, 92, 210))
+
+        sheet.alpha_composite(cv.img, (f * 64, 0))
+    return sheet
+
+
+def build_boss_espresso_icon() -> Image.Image:
+    """绘制 20×20 蒸汽浓缩咖啡泰坦 E-X 顶部血条与图鉴头像徽章（严格像素中心 9.5 对称）。"""
+    cv = PixelCanvas(20, 20)
+    outline = hex_rgba("#160E0D")
+    hull_hi = hex_rgba("#6E5850")
+    hull = hex_rgba("#4A3A35")
+    hull_dk = hex_rgba("#241B19")
+    brass_hi = hex_rgba("#F7D488")
+    brass = hex_rgba("#D99F4F")
+    brass_dk = hex_rgba("#8A5B26")
+    amber_hi = hex_rgba("#FFF5B8")
+    amber = hex_rgba("#FFB84A")
+    steam_hi = hex_rgba("#FFFFFF")
+
+    # 深浓缩烘棕圆盾底 + 抛光黄铜边框（对称中心 9.5, 9.5）
+    cv.fill_ellipse(
+        9.5,
+        9.5,
+        8.6,
+        8.6,
+        lambda x, y, nx, ny: brass if nx * nx + ny * ny > 0.78 else (hex_rgba("#2E1D18") if ny > 0 else hex_rgba("#1B1210")),
+    )
+    # 两侧对称迷你黄铜烟囱
+    cv.fill_rect(4, 4, 2, 4, brass_dk)
+    cv.fill_rect(4, 4, 1, 3, brass_hi)
+    cv.fill_rect(14, 4, 2, 4, brass_dk)
+    cv.fill_rect(14, 4, 1, 3, brass_hi)
+
+    # 居中圆拱压力表（x=9..10）
+    cv.fill_rect(8, 3, 4, 3, brass)
+    cv.fill_rect(9, 4, 2, 1, steam_hi)
+
+    # 居中深炭锅炉面甲（x=5..14 对称）
+    cv.fill_rect(5, 6, 10, 7, hull_dk)
+    cv.fill_rect(5, 6, 10, 5, hull)
+    cv.fill_rect(6, 6, 8, 1, hull_hi)
+    # 黄铜额箍
+    cv.fill_rect(5, 7, 10, 1, brass_hi)
+
+    # 对称炽亮琥珀双目
+    cv.fill_rect(6, 9, 8, 2, hex_rgba("#140B0A"))
+    cv.fill_rect(6, 9, 3, 2, amber)
+    cv.fill_rect(11, 9, 3, 2, amber)
+    cv.set(7, 9, amber_hi)
+    cv.set(12, 9, amber_hi)
+
+    # 胸口黄铜萃液窗
+    cv.fill_rect(6, 13, 8, 3, brass_dk)
+    cv.fill_rect(7, 13, 6, 2, hex_rgba("#C98245"))
+    cv.fill_rect(8, 13, 4, 1, steam_hi)
+    cv.set(9, 15, amber_hi)
+    cv.set(10, 15, amber_hi)
+    cv.apply_outline(outline)
+    # 独立柔白蒸汽小点（放在描边外，避免白汽被黑边压粗）
+    cv.set(4, 2, steam_hi)
+    cv.set(5, 3, steam_hi)
+    cv.set(14, 3, steam_hi)
+    cv.set(15, 2, steam_hi)
+    return cv.img
+
+
 # -------------------- 场景障碍与道具 --------------------
 
 def build_props_sheet() -> Image.Image:
@@ -7074,9 +7395,10 @@ def build_custom_badges_sheet() -> Image.Image:
     # 冠底深棕绒边托座
     cv2.fill_rect(4, 11, 8, 1, hex_rgba("#7A4916"))
     cv2.fill_rect(5, 11, 6, 1, hex_rgba("#A66A19"))
-    # 四颗代表四大 Boss 的璀璨微宝石：MK-V 烈橙 / G-IX 靛紫 / K-9 绯红 / O-IV 星青
+    # 五颗代表五大 Boss 的璀璨微宝石：MK-V 烈橙 / G-IX 靛紫 / K-9 绯红 / O-IV 星青 / E-X 浓缩琥珀金
     cv2.set(4, 9, hex_rgba("#FF8B2E"))
     cv2.set(6, 8, hex_rgba("#B49AFF"))
+    cv2.set(7, 9, hex_rgba("#E8A85C"))
     cv2.set(9, 8, hex_rgba("#FF5C6C"))
     cv2.set(11, 9, hex_rgba("#6CEEFF"))
     # 冠顶高亮闪星
@@ -7145,6 +7467,8 @@ def main() -> None:
         "boss_hound_icon.png": build_boss_hound_icon(),
         "boss_nighthawk_sheet.png": build_boss_nighthawk_sheet(),
         "boss_nighthawk_icon.png": build_boss_nighthawk_icon(),
+        "boss_espresso_titan_sheet.png": build_boss_espresso_titan_sheet(),
+        "boss_espresso_icon.png": build_boss_espresso_icon(),
         "elite_mouse_sheet.png": build_elite_mouse_sheet(),
         "elite_yarn_sheet.png": build_elite_yarn_sheet(),
         "elite_crown.png": build_elite_crown(),

@@ -2,6 +2,27 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 08:52（北京时间）· v0.40.0 第 5 位高阶多阶段 Boss「蒸汽浓缩咖啡泰坦 E-X」、全 10 种敌人图鉴与五冠至尊奖励体系（阶段十一收官）
+
+- **本次目标**：完成阶段十一第四项（收官项）——上线第 5 位高阶多阶段 Boss **「蒸汽浓缩咖啡泰坦 E-X（`boss_espresso_titan`）」**，实现五位 Boss 与五套竞技场主题一一对应轮换（W5 客厅 MK-V → W10 阳台 G-IX → W15 书房 K-9 → W20 温室 O-IV → **W25 咖啡 E-X**），补齐 **全 10 种敌人图鉴**（`2×5` 满版对称矩阵）、**五冠至尊奖励体系**、**五冠 Boss 连战** 与 **`MC2-` 短码（兼容 `MC1-`）**，并规划阶段十二。
+- **像素美术与精灵资产亮点**：
+  - 在 [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 新增 `build_boss_espresso_titan_sheet()`（`384×64`，6 帧 `64×64`）与 `build_boss_espresso_icon()`（`20×20` 对称徽章），输出至 `public/assets/sprites/`；
+  - 经两轮放大棋盘底目检精雕：修复二阶段蒸汽红斑似樱桃、将悬浮火星与柔雾蒸汽云移至 `apply_outline` 外侧避免粗黑边压糊、抬高蓄力帧双冲煮手柄重拳至肩顶外侧拉开剪影差异、微调烟囱高度避免 `y=0` 平切；
+  - 同步在 `custom_badges_sheet.png` 第 3 枚王者冠（**五王制霸**）嵌入第 5 颗浓缩琥珀金微宝石（`#E8A85C`），集齐五色 Boss 宝石。
+- **核心机制、五冠至尊奖励与短码扩容**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/codex.ts`](src/game/codex.ts)、[`src/game/arena.ts`](src/game/arena.ts)、[`src/game/modes.ts`](src/game/modes.ts)、[`src/game/meta.ts`](src/game/meta.ts)、[`src/game/daily.ts`](src/game/daily.ts)、[`src/game/skit.ts`](src/game/skit.ts)、[`src/game/move-encyclopedia.ts`](src/game/move-encyclopedia.ts) 与 [`src/game/simulation.ts`](src/game/simulation.ts)：
+    - E-X 三段招式 AI（`updateEspressoTitanBoss`）：**高压蒸汽柱**（`148px` 宽扇预警 + `steam_puff` + `plasma_orb`，轻击不打断、重击可打断）、**浓缩沸泉阵**（`30px` 冒泡红圈 + 热雾涌爆损箱伤人，二阶段 5 圈）、**意式旋压**（一阶段双束 / 二阶段三束 `144px` 琥珀白炽蒸汽光束，旋转撒豆弹且支持闪避穿越触发完美闪避子弹时间），半血切换 **「高压萃沸态!」**；
+    - 永久解锁奖励体系：**浓缩鎏金徽章**（击败 E-X，每局双猫基础攻击伤害额外 `+8%`）与 **五冠至尊徽章**（击败全部五位 Boss，开局能量额外 `+15` 且暴击率 `+5%`），均已在 `damageEnemy` 真实接入实战数值；
+    - **Boss 连战升级五连五冠**（W5 切换至雨夜咖啡角迎战 E-X，通关额外 `+65` 罐，联动 `boss_rush_clear`「五冠连战制霸者」与 `triple_crown`「五冠制霸者」称号）；新增 `boss_ko_espresso` 双猫冷幽默剧本与 `boss_steam`/`boss_geyser` 芯片风音效；
+    - **自定义挑战房短码升级**：[`src/game/custom-room.ts`](src/game/custom-room.ts) 升级编码为 **`MC2-XXXX-XXXX-XXXX-XXXX`**（5 个 3-bit Boss 槽位，支持未来平滑扩容至 8 位 Boss）并完整保留历史 **`MC1-`** 短码只读无损解码兼容，「四王极难」预设升级为 W25 **「五王极难」**。
+- **渲染、UI 精雕与实机校验**：
+  - 在 [`src/render/assets.ts`](src/render/assets.ts)、[`src/render/renderer.ts`](src/render/renderer.ts)、[`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 接入 E-X 精灵/徽章/单双人黄铜浓缩棕 Boss 血条与三段招式预警；全端版本标签统一对齐至 **`v0.40`**；
+  - 经 Headless Chrome CDP 对 `1280×720` 下标题页（`v0.40`，`534 === 534`）、Boss 图鉴（5 卡紧凑排版，`tabCount: 8, tabRows: 1`）、招式百科（**5 张弱点卡严格一行齐平**）、自定义挑战房（「五王极难」`MC2-5H7T-19RJ-4004-28F8`，`609 === 609`，5 张 Boss 卡全高 `39px` 单行无折行）及 W25 雨夜咖啡 E-X 实战逐帧目检，控制台 **0 报错**；依据首轮目检修复了 `.cr-boss-card` 5 列代号折行与 `.codex-card` 过高两个排版细节。
+- **测试覆盖与校验**：新增 [`tests/boss-espresso.test.ts`](tests/boss-espresso.test.ts)（4 项测试，验证时顺手捕获并修复了 `steam_surge` 蓄力打断白名单遗漏的真实 Bug），同步更新 10 个回归测试文件并新增历史 `MC1-` 真实短码兼容解码断言；全套 **35 文件 / 184 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **版本与路线图**：`package.json` 升至 `0.40.0`，同步更新 [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md)、[`README.md`](README.md) 与 [`ROADMAP.md`](ROADMAP.md)（**阶段十一全部完成**，规划 **阶段十二：收藏扩展、新挑战模式与手感精雕**）。
+- **隐私检查**：仓库内零 `.jpg/.jpeg/.heic/.webp/.bmp` 原始照片文件，严格未接触/未复制 `D:/other/cat` 内任何素材。
+- **下一轮建议**：正式开启阶段十二第一项——扩展「喵星玩具箱」至 10 件（新增 E-X 专属纪念品「蒸汽拉花小铜壶」与五冠荣耀「五冠喵星杯」并升级 `5×2` 展示柜）。
+
 ## 2027-01-02 07:47（北京时间）· v0.39.0 「喵星图鉴 · 招式百科」分页（双猫实时帧预览 + 四大 Boss 弱点速查）
 
 - **本次目标**：推进阶段十一第三项——在「喵星档案」新增第 8 枚单行页签 **「招式百科」**，提供 **Haru & Chuyi 各 6 招实时像素动作帧剧场**（轻重二连、三段终结、两段蓄力、完美闪避反击子弹时间、专属大招、主导合体技双猫同屏变体）与 **四大 Boss 弱点与克制速查四列卡片**，并打通 Boss 图鉴直达跳转。

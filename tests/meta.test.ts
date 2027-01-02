@@ -71,19 +71,19 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     expect(safe.equippedNest).toBe('default');
   });
 
-  it('全 9 种敌人图鉴记录与成就一次性猫罐头奖励（防重复领奖）', () => {
+  it('全 10 种敌人图鉴记录与成就一次性猫罐头奖励（防重复领奖）', () => {
     const meta = createEmptyMetaProgress();
     expect(countDefeatedEnemies(meta)).toBe(0);
     expect(countUnlockedAchievements(meta)).toBe(0);
     expect(ACHIEVEMENT_ORDER.length).toBe(19);
-    expect(ENEMY_CODEX_ORDER.length).toBe(9);
+    expect(ENEMY_CODEX_ORDER.length).toBe(10);
 
-    // 录入全部 9 种敌人并累加统计
+    // 录入全部 10 种敌人并累加统计
     for (const kind of ENEMY_CODEX_ORDER) {
       expect(recordEnemyDefeat(meta, kind, 4)).toBe(true);
       expect(recordEnemyDefeat(meta, kind, 8)).toBe(false);
     }
-    expect(countDefeatedEnemies(meta)).toBe(9);
+    expect(countDefeatedEnemies(meta)).toBe(10);
     expect(meta.enemyCodex.mouse.kills).toBe(2);
     expect(meta.enemyCodex.mouse.firstWave).toBe(4);
 

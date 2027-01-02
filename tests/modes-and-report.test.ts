@@ -38,7 +38,7 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     expect(GAME_MODE_ORDER).toEqual(['endless', 'sprint10', 'boss_rush', 'daily']);
     expect(GAME_MODE_DEFS.endless.maxWaves).toBe(0);
     expect(GAME_MODE_DEFS.sprint10.maxWaves).toBe(10);
-    expect(GAME_MODE_DEFS.boss_rush.maxWaves).toBe(4);
+    expect(GAME_MODE_DEFS.boss_rush.maxWaves).toBe(5);
 
     expect(formatDuration(0)).toBe('00:00');
     expect(formatDuration(65.9)).toBe('01:05');
@@ -47,7 +47,7 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
 
     expect(getModeWaveLabel('endless', 4, '客厅')).toBe('客厅 · W4');
     expect(getModeWaveLabel('sprint10', 10, '阳台')).toBe('十波 · 10/10');
-    expect(getModeWaveLabel('boss_rush', 2, '阳台')).toBe('连战 · 2/4');
+    expect(getModeWaveLabel('boss_rush', 2, '阳台')).toBe('连战 · 2/5');
 
     const normalized = normalizeModeRecords({
       sprint10Clears: 2.8,
@@ -119,15 +119,17 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     expect(bgm.filterCutoff).toBeGreaterThan(4500);
   });
 
-  it('Boss 连战依次轮换 MK-V→G-IX→K-9→O-IV，支持双连强化选卡、伙伴唤醒与四冠通关', () => {
+  it('Boss 连战依次轮换 MK-V→G-IX→K-9→O-IV→E-X，支持双连强化选卡、伙伴唤醒与五冠通关', () => {
     expect(buildBossRushQueue(1)).toContain('boss_robovac');
     expect(buildBossRushQueue(2)).toContain('boss_vacuum_golem');
     expect(buildBossRushQueue(3)).toContain('boss_mecha_hound');
     expect(buildBossRushQueue(4)).toContain('boss_nighthawk_drone');
+    expect(buildBossRushQueue(5)).toContain('boss_espresso_titan');
     expect(getBossRushEffectiveWave(1)).toBe(5);
     expect(getBossRushEffectiveWave(2)).toBe(10);
     expect(getBossRushEffectiveWave(3)).toBe(15);
     expect(getBossRushEffectiveWave(4)).toBe(20);
+    expect(getBossRushEffectiveWave(5)).toBe(25);
 
     const state = createGameState(undefined, 9002);
     selectStartMode(state, 'boss_rush');
@@ -193,7 +195,21 @@ describe('三大游戏模式、通关流程与战斗简报', () => {
     const hawk = spawnEnemy(state, 'boss_nighthawk_drone', { x: 240, y: 120 });
     expect(hawk.maxHp).toBe(1446);
 
-    // 通关第 4 场 Boss 达成 Boss 连战胜利
+    // 清理第 4 场并选完双连卡进入雨夜咖啡 E-X（W25 阶梯 1849 HP）
+    state.enemies = [];
+    state.pendingSpawns = [];
+    state.waveState = 'fighting';
+    advance(state, 1.3);
+    expect(state.phase).toBe('upgrade');
+    chooseUpgrade(state, state.upgradeChoices[0]);
+    chooseUpgrade(state, state.upgradeChoices[0]);
+    expect(state.wave).toBe(5);
+    expect(state.arenaTheme).toBe('cafe');
+    expect(state.pendingSpawns).toContain('boss_espresso_titan');
+    const titan = spawnEnemy(state, 'boss_espresso_titan', { x: 240, y: 120 });
+    expect(titan.maxHp).toBe(1849);
+
+    // 通关第 5 场 Boss 达成 Boss 连战五冠胜利
     state.enemies = [];
     state.pendingSpawns = [];
     state.waveState = 'fighting';

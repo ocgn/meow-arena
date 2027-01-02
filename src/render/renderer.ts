@@ -32,6 +32,8 @@ import {
 } from '../game/companion-ai';
 import {
   BOSS_LASER_LENGTH,
+  ESPRESSO_BEAM_LENGTH,
+  ESPRESSO_STEAM_LENGTH,
   GOLEM_SUCTION_RADIUS,
   HOUND_CHAIN_LENGTH,
   NIGHTHAWK_DIVE_LENGTH,
@@ -431,7 +433,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.39',
+      versionLabel: 'v0.40',
     });
   }
 
@@ -442,7 +444,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.39',
+      versionLabel: 'v0.40',
     });
   }
 
@@ -452,7 +454,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.39',
+      versionLabel: 'v0.40',
     });
   }
 
@@ -1389,9 +1391,13 @@ export class GameRenderer {
       );
     }
 
-    // 8. 投射物、Boss 旋转激光、敌方电球与上层战斗特效
+    // 8. 投射物、Boss 旋转激光/意式蒸汽旋压、敌方电球与上层战斗特效
     for (const enemy of state.enemies) {
-      if (enemy.isBoss && enemy.behavior === 'dash' && enemy.bossPattern === 'spin_laser') {
+      if (
+        enemy.isBoss &&
+        enemy.behavior === 'dash' &&
+        (enemy.bossPattern === 'spin_laser' || enemy.bossPattern === 'espresso_whirl')
+      ) {
         this.drawBossLaserBeams(enemy, state.time);
       }
     }
@@ -3120,6 +3126,111 @@ export class GameRenderer {
       this.drawTelegraphLabel(p2 ? '双激光!' : '激光!', enemy.x, enemy.y - 60, '#FF8B2E', 8);
       return;
     }
+
+    if (enemy.bossPattern === 'steam_surge') {
+      const ang = enemy.telegraphAngle;
+      const spread = p2 ? 0.56 : 0.44;
+      const ox = Math.round(enemy.x);
+      const oy = Math.round(enemy.y - 10);
+      ctx.fillStyle = hc
+        ? 'rgba(255, 241, 118, 0.25)'
+        : flash
+          ? p2
+            ? 'rgba(255, 87, 59, 0.22)'
+            : 'rgba(247, 212, 136, 0.22)'
+          : 'rgba(255, 245, 224, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, ESPRESSO_STEAM_LENGTH, ang - spread, ang + spread);
+      ctx.closePath();
+      ctx.fill();
+      const rays = p2 ? 5 : 3;
+      for (let i = 0; i < rays; i++) {
+        const t = i / (rays - 1) - 0.5;
+        const rAng = ang + t * spread * 2;
+        this.strokeTelegraphLine(
+          ox,
+          oy,
+          Math.round(ox + Math.cos(rAng) * ESPRESSO_STEAM_LENGTH),
+          Math.round(oy + Math.sin(rAng) * ESPRESSO_STEAM_LENGTH),
+          flash ? (p2 ? '#FF573B' : '#FFF5D6') : '#E8A85C',
+          2,
+          [5, 4],
+        );
+      }
+      ctx.restore();
+      this.drawTelegraphLabel(p2 ? '双连蒸汽!' : '高压蒸汽!', enemy.x, enemy.y - 64, '#F7D488', 8);
+      return;
+    }
+
+    if (enemy.bossPattern === 'crema_geyser') {
+      const maxWindup = p2 ? 0.66 : 0.82;
+      const progress = Math.max(0, Math.min(1, 1 - enemy.behaviorTimer / maxWindup));
+      for (const t of enemy.bossStrikeTargets) {
+        const tx = Math.round(t.x);
+        const ty = Math.round(t.y);
+        const r = t.radius;
+        ctx.fillStyle = hc
+          ? 'rgba(255, 241, 118, 0.28)'
+          : flash
+            ? p2
+              ? 'rgba(255, 87, 59, 0.24)'
+              : 'rgba(232, 168, 92, 0.24)'
+            : 'rgba(122, 68, 36, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, r, Math.round(r * 0.62), 0, 0, Math.PI * 2);
+        ctx.fill();
+        this.strokeTelegraphEllipse(
+          tx,
+          ty,
+          r,
+          Math.round(r * 0.62),
+          flash ? '#FFF5B8' : p2 ? '#FF573B' : '#E8A85C',
+          2,
+          [4, 3],
+        );
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#FFF8EC';
+        ctx.lineWidth = hc ? 2 : 1;
+        ctx.beginPath();
+        ctx.ellipse(
+          tx,
+          ty,
+          Math.round(6 + progress * (r - 6)),
+          Math.round((6 + progress * (r - 6)) * 0.62),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.fillStyle = '#F7D488';
+        ctx.fillRect(tx - 4, ty - 1, 8, 2);
+        ctx.fillRect(tx - 1, ty - 3, 2, 6);
+      }
+      ctx.restore();
+      this.drawTelegraphLabel(p2 ? '沸泉五连!' : '浓缩沸泉!', enemy.x, enemy.y - 64, '#E8A85C', 8);
+      return;
+    }
+
+    if (enemy.bossPattern === 'espresso_whirl') {
+      const beams = p2 ? 3 : 2;
+      const stepAng = (Math.PI * 2) / beams;
+      for (let b = 0; b < beams; b++) {
+        const ang = enemy.bossLaserAngle + b * stepAng;
+        this.strokeTelegraphLine(
+          Math.round(enemy.x),
+          Math.round(enemy.y - 8),
+          Math.round(enemy.x + Math.cos(ang) * ESPRESSO_BEAM_LENGTH),
+          Math.round(enemy.y - 8 + Math.sin(ang) * ESPRESSO_BEAM_LENGTH),
+          flash ? (p2 ? 'rgba(255, 87, 59, 0.9)' : 'rgba(247, 212, 136, 0.9)') : 'rgba(255, 248, 236, 0.72)',
+          3,
+          [5, 4],
+        );
+      }
+      ctx.restore();
+      this.drawTelegraphLabel(p2 ? '三臂旋压!' : '双臂旋压!', enemy.x, enemy.y - 64, '#F7D488', 8);
+      return;
+    }
     ctx.restore();
   }
 
@@ -3191,22 +3302,33 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** 绘制巨型暴走扫地机 Boss 激活期旋转吸尘激光束 */
+  /** 绘制巨型暴走扫地机 Boss 激光束或蒸汽泰坦 E-X 意式旋压蒸汽光束 */
   private drawBossLaserBeams(enemy: Enemy, time: number): void {
     const ctx = this.ctx;
-    const beams = enemy.bossPhase === 2 ? 2 : 1;
+    const isEspresso = enemy.kind === 'boss_espresso_titan';
+    const beams = isEspresso ? (enemy.bossPhase === 2 ? 3 : 2) : enemy.bossPhase === 2 ? 2 : 1;
+    const beamLen = isEspresso ? ESPRESSO_BEAM_LENGTH : BOSS_LASER_LENGTH;
+    const stepAng = (Math.PI * 2) / beams;
     const pulse = Math.floor(time * 28) % 2 === 0;
     const ax = Math.round(enemy.x);
     const ay = Math.round(enemy.y - 8);
 
     ctx.save();
     for (let b = 0; b < beams; b++) {
-      const ang = enemy.bossLaserAngle + b * Math.PI;
-      const bx = Math.round(ax + Math.cos(ang) * BOSS_LASER_LENGTH);
-      const by = Math.round(ay + Math.sin(ang) * BOSS_LASER_LENGTH);
+      const ang = enemy.bossLaserAngle + (beams === 1 ? 0 : b * stepAng);
+      const bx = Math.round(ax + Math.cos(ang) * beamLen);
+      const by = Math.round(ay + Math.sin(ang) * beamLen);
 
-      // 外层猩红晕光
-      ctx.strokeStyle = pulse ? 'rgba(255, 50, 50, 0.72)' : 'rgba(255, 110, 42, 0.72)';
+      // 外层猩红/琥珀蒸汽晕光
+      ctx.strokeStyle = isEspresso
+        ? pulse
+          ? 'rgba(232, 168, 92, 0.72)'
+          : enemy.bossPhase === 2
+            ? 'rgba(255, 87, 59, 0.76)'
+            : 'rgba(255, 240, 210, 0.68)'
+        : pulse
+          ? 'rgba(255, 50, 50, 0.72)'
+          : 'rgba(255, 110, 42, 0.72)';
       ctx.lineWidth = 10;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -3214,8 +3336,18 @@ export class GameRenderer {
       ctx.lineTo(bx, by);
       ctx.stroke();
 
-      // 中层橙金能量柱
-      ctx.strokeStyle = pulse ? '#FF8B2E' : '#FF4242';
+      // 中层能量柱
+      ctx.strokeStyle = isEspresso
+        ? enemy.bossPhase === 2
+          ? pulse
+            ? '#FF7648'
+            : '#F7D488'
+          : pulse
+            ? '#F7D488'
+            : '#E8A85C'
+        : pulse
+          ? '#FF8B2E'
+          : '#FF4242';
       ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
@@ -3223,21 +3355,21 @@ export class GameRenderer {
       ctx.stroke();
 
       // 内核炽白高光
-      ctx.strokeStyle = '#FFFDF5';
+      ctx.strokeStyle = isEspresso ? '#FFFDF7' : '#FFFDF5';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
 
-      // 激光末端灼烧火花
-      ctx.fillStyle = '#FFE58F';
+      // 光束末端火花/蒸汽核
+      ctx.fillStyle = isEspresso ? '#F7D488' : '#FFE58F';
       ctx.fillRect(bx - 4, by - 4, 8, 8);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(bx - 2, by - 2, 4, 4);
     }
     // 中心炮塔发射核闪光
-    ctx.fillStyle = '#FF4242';
+    ctx.fillStyle = isEspresso ? (enemy.bossPhase === 2 ? '#FF573B' : '#E8A85C') : '#FF4242';
     ctx.fillRect(ax - 5, ay - 5, 10, 10);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(ax - 2, ay - 2, 4, 4);
@@ -3252,6 +3384,7 @@ export class GameRenderer {
       const isGolem = enemy.kind === 'boss_vacuum_golem';
       const isHound = enemy.kind === 'boss_mecha_hound';
       const isHawk = enemy.kind === 'boss_nighthawk_drone';
+      const isEspresso = enemy.kind === 'boss_espresso_titan';
       const flashAura = this.accessibility.reduceFlash
         ? true
         : Math.floor(time * (p2 ? 12 : 6)) % 2 === 0;
@@ -3281,13 +3414,21 @@ export class GameRenderer {
               : flashAura
                 ? 'rgba(108, 238, 255, 0.78)'
                 : 'rgba(232, 178, 62, 0.68)'
-            : p2
-              ? flashAura
-                ? 'rgba(255, 66, 66, 0.85)'
-                : 'rgba(255, 229, 143, 0.8)'
-              : flashAura
-                ? 'rgba(255, 139, 46, 0.65)'
-                : 'rgba(40, 203, 224, 0.62)';
+            : isEspresso
+              ? p2
+                ? flashAura
+                  ? 'rgba(255, 87, 59, 0.9)'
+                  : 'rgba(247, 212, 136, 0.88)'
+                : flashAura
+                  ? 'rgba(232, 168, 92, 0.78)'
+                  : 'rgba(255, 245, 224, 0.66)'
+              : p2
+                ? flashAura
+                  ? 'rgba(255, 66, 66, 0.85)'
+                  : 'rgba(255, 229, 143, 0.8)'
+                : flashAura
+                  ? 'rgba(255, 139, 46, 0.65)'
+                  : 'rgba(40, 203, 224, 0.62)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(Math.round(enemy.x), Math.round(enemy.y + 4), 28, 12, 0, 0, Math.PI * 2);
@@ -3303,7 +3444,10 @@ export class GameRenderer {
         enemy.bossPattern === 'bark_wave' ||
         enemy.bossPattern === 'chain_lunge' ||
         enemy.bossPattern === 'feather_fan' ||
-        enemy.bossPattern === 'star_dive';
+        enemy.bossPattern === 'star_dive' ||
+        enemy.bossPattern === 'steam_surge' ||
+        enemy.bossPattern === 'crema_geyser' ||
+        enemy.bossPattern === 'espresso_whirl';
       const frameBase = p2 ? 4 : isActiveSkill ? 2 : 0;
       const animRate = p2 ? 11 : enemy.behavior === 'dash' ? 14 : 5.5;
       const frame = frameBase + (Math.floor(enemy.animTime * animRate) % 2);
@@ -3318,7 +3462,9 @@ export class GameRenderer {
           ? this.assets.bossHoundSheet
           : isHawk
             ? this.assets.bossNighthawkSheet
-            : this.assets.bossRobovacSheet;
+            : isEspresso
+              ? this.assets.bossEspressoSheet
+              : this.assets.bossRobovacSheet;
 
       if (enemy.flashTimer > 0) {
         this.drawFlashedFrame(bossSheet, sx, 0, 64, 64, dx, dy, false);
@@ -3861,23 +4007,32 @@ export class GameRenderer {
       const isGolem = activeBoss.kind === 'boss_vacuum_golem';
       const isHound = activeBoss.kind === 'boss_mecha_hound';
       const isHawk = activeBoss.kind === 'boss_nighthawk_drone';
+      const isEspresso = activeBoss.kind === 'boss_espresso_titan';
       const bw = 256;
       const bx = 112;
       const by = 48;
       const hpPct = Math.max(0, Math.min(1, activeBoss.hp / activeBoss.maxHp));
-      ctx.fillStyle = isHawk ? 'rgba(14, 18, 38, 0.93)' : 'rgba(20, 12, 16, 0.92)';
+      ctx.fillStyle = isHawk
+        ? 'rgba(14, 18, 38, 0.93)'
+        : isEspresso
+          ? 'rgba(30, 18, 14, 0.94)'
+          : 'rgba(20, 12, 16, 0.92)';
       ctx.fillRect(bx, by, bw, 22);
       ctx.strokeStyle = p2Phase
         ? isHawk
           ? '#FF5CA8'
-          : '#FFE58F'
+          : isEspresso
+            ? '#FF573B'
+            : '#FFE58F'
         : isGolem
           ? '#6CE5FF'
           : isHound
             ? '#E6A43E'
             : isHawk
               ? '#E8B23E'
-              : '#E0A638';
+              : isEspresso
+                ? '#D99F4F'
+                : '#E0A638';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
       const badge = isGolem
         ? this.assets.bossGolemIcon
@@ -3885,9 +4040,11 @@ export class GameRenderer {
           ? this.assets.bossHoundIcon
           : isHawk
             ? this.assets.bossNighthawkIcon
-            : this.assets.bossIcon;
+            : isEspresso
+              ? this.assets.bossEspressoIcon
+              : this.assets.bossIcon;
       ctx.drawImage(badge, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
-      drawOutlinedText(ctx, activeBoss.bossName, bx + 25, by + 2, p2Phase ? '#FFE58F' : isHawk ? '#D8FAFF' : '#F4ECE0', 7, 'left');
+      drawOutlinedText(ctx, activeBoss.bossName, bx + 25, by + 2, p2Phase ? '#FFE58F' : isHawk ? '#D8FAFF' : isEspresso ? '#F7DFB2' : '#F4ECE0', 7, 'left');
       drawOutlinedText(ctx, `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`, bx + bw - 5, by + 2, '#DCE2EA', 6, 'right');
       ctx.fillStyle = '#120A0E';
       ctx.fillRect(bx + 25, by + 12, bw - 30, 7);
@@ -3901,7 +4058,11 @@ export class GameRenderer {
             ? p2Phase
               ? '#FF5CA8'
               : '#28B4E0'
-            : '#E05A4A';
+            : isEspresso
+              ? p2Phase
+                ? '#FF573B'
+                : '#C98245'
+              : '#E05A4A';
       ctx.fillRect(bx + 26, by + 13, Math.round((bw - 32) * hpPct), 5);
       ctx.fillStyle = '#FFE58F';
       ctx.fillRect(bx + 25 + Math.round((bw - 30) * 0.5), by + 11, 1, 9);
@@ -4296,6 +4457,7 @@ export class GameRenderer {
       const isGolem = activeBoss.kind === 'boss_vacuum_golem';
       const isHound = activeBoss.kind === 'boss_mecha_hound';
       const isHawk = activeBoss.kind === 'boss_nighthawk_drone';
+      const isEspresso = activeBoss.kind === 'boss_espresso_titan';
       const bw = 256;
       const bx = 112;
       const by = 44;
@@ -4308,7 +4470,9 @@ export class GameRenderer {
           ? 'rgba(26, 10, 14, 0.93)'
           : isHawk
             ? 'rgba(14, 18, 38, 0.93)'
-            : 'rgba(20, 12, 16, 0.92)';
+            : isEspresso
+              ? 'rgba(30, 18, 14, 0.94)'
+              : 'rgba(20, 12, 16, 0.92)';
       ctx.fillRect(bx, by, bw, 22);
       ctx.strokeStyle = isGolem
         ? p2
@@ -4328,11 +4492,17 @@ export class GameRenderer {
                 ? '#FF5CA8'
                 : '#FFE680'
               : '#6CEEFF'
-            : p2
-              ? blink
-                ? '#FF4242'
-                : '#FFE58F'
-              : '#E0A638';
+            : isEspresso
+              ? p2
+                ? blink
+                  ? '#FF573B'
+                  : '#F7D488'
+                : '#D99F4F'
+              : p2
+                ? blink
+                  ? '#FF4242'
+                  : '#FFE58F'
+                : '#E0A638';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 21);
 
       const badge = isGolem
@@ -4341,14 +4511,16 @@ export class GameRenderer {
           ? this.assets.bossHoundIcon
           : isHawk
             ? this.assets.bossNighthawkIcon
-            : this.assets.bossIcon;
+            : isEspresso
+              ? this.assets.bossEspressoIcon
+              : this.assets.bossIcon;
       ctx.drawImage(badge, 0, 0, 20, 20, bx + 2, by + 1, 20, 20);
       drawOutlinedText(
         ctx,
         activeBoss.bossName,
         bx + 25,
         by + 2,
-        p2 ? '#FFE58F' : isGolem ? '#C8F4FF' : isHound ? '#FFC6A6' : isHawk ? '#D8FAFF' : '#F4ECE0',
+        p2 ? '#FFE58F' : isGolem ? '#C8F4FF' : isHound ? '#FFC6A6' : isHawk ? '#D8FAFF' : isEspresso ? '#F7DFB2' : '#F4ECE0',
         7,
         'left',
       );
@@ -4357,7 +4529,7 @@ export class GameRenderer {
         p2 ? activeBoss.bossSubtitle : `${Math.ceil(activeBoss.hp)}/${activeBoss.maxHp}`,
         bx + bw - 5,
         by + 2,
-        p2 ? (blink ? (isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#FF9AD0' : '#FF6B4A') : '#FFFFFF') : '#DCE2EA',
+        p2 ? (blink ? (isGolem ? '#8CF2FF' : isHound ? '#FF7A2E' : isHawk ? '#FF9AD0' : isEspresso ? '#F7D488' : '#FF6B4A') : '#FFFFFF') : '#DCE2EA',
         6,
         'right',
       );

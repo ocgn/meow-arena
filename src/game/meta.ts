@@ -38,7 +38,7 @@ export const CAN_REWARDS = {
   waveClear: 5,
 } as const;
 
-/** 全 9 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 4） */
+/** 全 10 种敌人图鉴静态定义（普通 3 + 精英 2 + Boss 5） */
 export interface EnemyCodexDef {
   id: EnemyKind;
   name: string;
@@ -66,6 +66,7 @@ export const ENEMY_CODEX_ORDER: readonly EnemyKind[] = [
   'boss_vacuum_golem',
   'boss_mecha_hound',
   'boss_nighthawk_drone',
+  'boss_espresso_titan',
 ] as const;
 
 export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
@@ -181,7 +182,7 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
     name: '星辉夜鹰无人机 O-IV',
     tier: 'boss',
     tierLabel: 'Boss',
-    firstWaveLabel: '第 20/40…波',
+    firstWaveLabel: '第 20/45…波',
     accentColor: '#8CF2FF',
     desc: '星羽扇射、高速星陨俯冲与穹顶流星阵；半血进入「星陨俯冲态!」。',
     sheetFile: 'boss_nighthawk_sheet.png',
@@ -189,6 +190,20 @@ export const ENEMY_CODEX_DEFS: Record<EnemyKind, EnemyCodexDef> = {
     frameH: 64,
     previewFrame: 0,
     iconFile: 'boss_nighthawk_icon.png',
+  },
+  boss_espresso_titan: {
+    id: 'boss_espresso_titan',
+    name: '蒸汽浓缩咖啡泰坦 E-X',
+    tier: 'boss',
+    tierLabel: 'Boss',
+    firstWaveLabel: '第 25/50…波',
+    accentColor: '#E8A85C',
+    desc: '高压蒸汽柱喷射、浓缩沸泉涌爆与意式双臂旋压；半血进入「高压萃沸态!」。',
+    sheetFile: 'boss_espresso_titan_sheet.png',
+    frameW: 64,
+    frameH: 64,
+    previewFrame: 0,
+    iconFile: 'boss_espresso_icon.png',
   },
 };
 
@@ -319,7 +334,7 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
   enemy_scholar: {
     id: 'enemy_scholar',
     name: '全敌档案员',
-    desc: '收集全部 9 种敌人图鉴',
+    desc: '收集全部 10 种敌人图鉴',
     rewardCans: 50,
     iconIndex: 10,
     accentColor: '#C4A0FF',
@@ -345,8 +360,8 @@ export const ACHIEVEMENT_DEFS: Record<AchievementId, AchievementDef> = {
   },
   boss_rush_clear: {
     id: 'boss_rush_clear',
-    name: '四冠连战制霸者',
-    desc: '通关「Boss 连战」四连决战模式',
+    name: '五冠连战制霸者',
+    desc: '通关「Boss 连战」五连决战模式',
     rewardCans: 50,
     iconIndex: 13,
     accentColor: '#FF8B6B',
@@ -717,8 +732,8 @@ export const TITLE_DEFS: Record<TitleId, TitleDef> = {
   },
   triple_crown: {
     id: 'triple_crown',
-    name: '四冠制霸者',
-    desc: '连破 MK-V / G-IX / K-9 / O-IV 四位强敌',
+    name: '五冠制霸者',
+    desc: '连破 MK-V / G-IX / K-9 / O-IV / E-X 五位强敌',
     unlockText: '通关「Boss 连战」≥ 1 次',
     accentColor: '#FF9A76',
     rarity: 'gold',
@@ -751,7 +766,7 @@ export const TITLE_DEFS: Record<TitleId, TitleDef> = {
     id: 'meow_emperor',
     name: '喵星至高皇',
     desc: '历战五冠或收齐全敌图鉴的至高荣耀',
-    unlockText: '累计胜场 ≥ 5 或全 9 种敌人图鉴集齐',
+    unlockText: '累计胜场 ≥ 5 或全 10 种敌人图鉴集齐',
     accentColor: '#FFE066',
     rarity: 'gold',
   },

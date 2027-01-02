@@ -577,16 +577,16 @@ body {
 .codex-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .codex-card {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 5px 10px;
   background: rgba(32, 24, 34, 0.94);
-  border: 3px solid #4d3b31;
+  border: 2px solid #4d3b31;
 }
 
 .codex-card.locked {
@@ -595,8 +595,8 @@ body {
 
 .codex-icon-box {
   position: relative;
-  width: 60px;
-  height: 60px;
+  width: 50px;
+  height: 50px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -606,8 +606,8 @@ body {
 }
 
 .codex-icon {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -703,7 +703,7 @@ body {
 .codex-mastery {
   font-size: 11px;
   text-align: center;
-  padding: 6px 10px;
+  padding: 5px 10px;
   background: rgba(34, 26, 20, 0.9);
   border: 2px dashed #6b523e;
   color: #d6c8b6;
@@ -4751,19 +4751,22 @@ body[data-touch-active='true'] .dojo-bar {
 
 .cr-boss-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 
 .cr-boss-card {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 4px 5px;
-  font-size: 11px;
+  gap: 1px;
+  padding: 3px 2px;
+  font-size: 10px;
   font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
   color: #cab9d4;
   background: #281e30;
   border: 2px solid #533e63;
@@ -4782,7 +4785,11 @@ body[data-touch-active='true'] .dojo-bar {
 }
 
 .cr-boss-order {
-  font-size: 10px;
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 9px;
+  line-height: 1;
   color: #ffe07d;
 }
 
@@ -5259,7 +5266,7 @@ body[data-touch-active='true'] .dojo-bar {
   border-color: #a975d9;
 }
 
-/* ===== v0.39 喵星图鉴 · 招式百科分页（实时帧预览 + 四大 Boss 弱点速查） ===== */
+/* ===== v0.40 喵星图鉴 · 招式百科分页（实时帧预览 + 五大 Boss 弱点速查） ===== */
 .codex-mastery-text {
   flex: 1;
   min-width: 0;
@@ -5632,8 +5639,8 @@ body[data-touch-active='true'] .dojo-bar {
 
 .moves-boss-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .moves-boss-card {

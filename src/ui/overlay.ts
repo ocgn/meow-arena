@@ -2198,7 +2198,7 @@ export class UiOverlay {
     });
   }
 
-  /** 渲染「招式百科」分页内容（双猫实时帧预览 + 四大 Boss 弱点速查） */
+  /** 渲染「招式百科」分页内容（双猫实时帧预览 + 五大 Boss 弱点速查） */
   private renderMovesTab(state: GameState): string {
     const haruPortUrl = this.callbacks.getPortraitPreviewUrl(
       'haru',
@@ -2343,7 +2343,7 @@ export class UiOverlay {
 
       <div class="moves-boss-section">
         <div class="moves-boss-sec-title">
-          <strong>四大 Boss 弱点与克制速查</strong>
+          <strong>五大 Boss 弱点与克制速查</strong>
           <span>推荐主控猫 / 合体变体 / AI 战术（击败对应 Boss 解锁完整破绽解析）</span>
         </div>
         <div class="moves-boss-grid">${bossCardsHtml}</div>
@@ -2351,7 +2351,7 @@ export class UiOverlay {
     `;
   }
 
-  /** 渲染「全敌人图鉴（9 种）」标签内容 */
+  /** 渲染「全敌人图鉴（10 种）」标签内容 */
   private renderEnemyTab(state: GameState): string {
     const cards = ENEMY_CODEX_ORDER.map((kind) => {
       const def = ENEMY_CODEX_DEFS[kind];
@@ -3166,14 +3166,14 @@ export class UiOverlay {
           : state.selectedStartMode === 'boss_rush'
             ? state.modeRecords.bestBossRushTime > 0
               ? `最佳 ${formatDuration(state.modeRecords.bestBossRushTime)} · ${state.modeRecords.bossRushClears}次`
-              : '四冠连战 · +50罐'
+              : '五冠连战 · +65罐'
             : state.selectedStartMode === 'daily'
               ? dr.todayCleared
                 ? `今日已通 ${formatDuration(dr.todayBestTime)} · ${dr.todayBestScore}分`
                 : dr.todayBestScore > 0
                   ? `今日最高 ${dr.todayBestScore}分 · +35罐`
                   : '固定种子 · +35罐'
-              : '无限波次 · 四大Boss';
+              : '无限波次 · 五大Boss';
 
       const dailyBiasNames = dc.favoredUpgrades.map((uid) => UPGRADE_DEFS[uid].name).join(' / ');
       const dailyEffStreak = getEffectiveDailyStreak(dr, dc.dateKey);
@@ -3251,7 +3251,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.39</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.40</div>
               <button
                 type="button"
                 class="title-rank-pill"
@@ -3513,7 +3513,7 @@ export class UiOverlay {
           : '挑战房演练结束'
         : report.victory
           ? state.mode === 'boss_rush'
-            ? '四冠制霸大凯旋!'
+            ? '五冠制霸大凯旋!'
             : state.mode === 'daily'
               ? '每日种子挑战凯旋!'
               : '十波守护大胜利!'

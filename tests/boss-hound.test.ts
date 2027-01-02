@@ -19,14 +19,15 @@ function advance(state: GameState, seconds: number, inputBuilder?: (i: number) =
 }
 
 describe('第三位 Boss 机械狗王 K-9 多阶段战斗与铁骨护心牌解锁', () => {
-  it('每 5 波按四位 Boss 轮换派驻，第 15/35 波登场机械狗王 K-9', () => {
+  it('每 5 波按五位 Boss 轮换派驻，第 15/40 波登场机械狗王 K-9', () => {
     expect(buildWaveQueue(5)).toContain('boss_robovac');
     expect(buildWaveQueue(10)).toContain('boss_vacuum_golem');
     expect(buildWaveQueue(15)).toContain('boss_mecha_hound');
     expect(buildWaveQueue(20)).toContain('boss_nighthawk_drone');
-    expect(buildWaveQueue(25)).toContain('boss_robovac');
-    expect(buildWaveQueue(30)).toContain('boss_vacuum_golem');
-    expect(buildWaveQueue(35)).toContain('boss_mecha_hound');
+    expect(buildWaveQueue(25)).toContain('boss_espresso_titan');
+    expect(buildWaveQueue(30)).toContain('boss_robovac');
+    expect(buildWaveQueue(35)).toContain('boss_vacuum_golem');
+    expect(buildWaveQueue(40)).toContain('boss_mecha_hound');
   });
 
   it('K-9 扑咬锁链支持撞碎纸箱反弹、闪避穿越触发完美闪避子弹时间，且仅重击可打断蓄力', () => {

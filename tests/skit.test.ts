@@ -181,16 +181,16 @@ describe('双猫像素对话气泡小剧场（v0.33）', () => {
     expect(state.skit.active).toBe(false);
   });
 
-  it('Boss 连战四冠凯旋触发专属 victory 小剧场并支持重播', () => {
+  it('Boss 连战五冠凯旋触发专属 victory 小剧场并支持重播', () => {
     const state = createGameState(undefined, 33009);
     selectStartMode(state, 'boss_rush');
     startNewGame(state, 'haru');
-    // 推进至终局第 4 波击破 O-IV
-    state.wave = 4;
+    // 推进至终局第 5 波击破 E-X
+    state.wave = 5;
     state.waveState = 'fighting';
     state.pendingSpawns = [];
     state.enemies = [];
-    const boss = spawnEnemy(state, 'boss_nighthawk_drone', { x: state.player.x + 24, y: state.player.y });
+    const boss = spawnEnemy(state, 'boss_espresso_titan', { x: state.player.x + 24, y: state.player.y });
     boss.hp = 1;
     state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
     tickGame(state, { ...createEmptyInput(), ultPressed: true }, 1 / 60);

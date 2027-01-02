@@ -19,6 +19,8 @@ export interface SpriteAssets {
   bossHoundIcon: HTMLImageElement;
   bossNighthawkSheet: HTMLImageElement;
   bossNighthawkIcon: HTMLImageElement;
+  bossEspressoSheet: HTMLImageElement;
+  bossEspressoIcon: HTMLImageElement;
   eliteMouseSheet: HTMLImageElement;
   eliteYarnSheet: HTMLImageElement;
   eliteCrown: HTMLImageElement;
@@ -93,6 +95,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     bossHoundIcon,
     bossNighthawkSheet,
     bossNighthawkIcon,
+    bossEspressoSheet,
+    bossEspressoIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,
@@ -129,6 +133,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     loadImage(`${base}boss_hound_icon.png`),
     loadImage(`${base}boss_nighthawk_sheet.png`),
     loadImage(`${base}boss_nighthawk_icon.png`),
+    loadImage(`${base}boss_espresso_titan_sheet.png`),
+    loadImage(`${base}boss_espresso_icon.png`),
     loadImage(`${base}elite_mouse_sheet.png`),
     loadImage(`${base}elite_yarn_sheet.png`),
     loadImage(`${base}elite_crown.png`),
@@ -167,6 +173,8 @@ export async function loadSpriteAssets(): Promise<SpriteAssets> {
     bossHoundIcon,
     bossNighthawkSheet,
     bossNighthawkIcon,
+    bossEspressoSheet,
+    bossEspressoIcon,
     eliteMouseSheet,
     eliteYarnSheet,
     eliteCrown,

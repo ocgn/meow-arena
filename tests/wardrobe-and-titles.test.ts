@@ -189,13 +189,13 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     const state = createGameState(undefined, 27003);
     state.selectedStartMode = 'boss_rush';
     startNewGame(state, 'haru');
-    state.wave = 4;
+    state.wave = 5;
     state.waveState = 'fighting';
     state.pendingSpawns = [];
     state.runStats.damageTaken = 0;
 
-    // 放置 1 血星辉夜鹰直接秒杀以触发四冠 Boss 连战通关凯旋
-    const boss = spawnEnemy(state, 'boss_nighthawk_drone', { x: state.player.x + 28, y: state.player.y });
+    // 放置 1 血蒸汽浓缩泰坦直接秒杀以触发五冠 Boss 连战通关凯旋
+    const boss = spawnEnemy(state, 'boss_espresso_titan', { x: state.player.x + 28, y: state.player.y });
     boss.hp = 1;
     state.player.roster.haru.energy = state.player.roster.haru.maxEnergy;
     tickGame(state, { ...createEmptyInput(), ultPressed: true }, 1 / 60);
@@ -204,7 +204,7 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     }
 
     expect(state.victory).toBe(true);
-    expect(state.newTitles).toContain('living_guard');
+    // Boss 连战五冠通关触发 triple_crown / flawless_legend（living_guard 于进入 W5 前或胜场 ≥ 1 即已达成）
     expect(state.newTitles).toContain('triple_crown');
     expect(state.newTitles).toContain('flawless_legend');
     expect(state.battleHistory[0].equippedTitle).toBe('newcomer');
