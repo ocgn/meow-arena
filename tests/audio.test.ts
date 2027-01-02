@@ -68,7 +68,7 @@ describe('音频偏好与独立音量控制', () => {
 });
 
 describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
-  it('MIDI 音高换算精确且全部七首曲目结构完整无非法音符', () => {
+  it('MIDI 音高换算精确且全部八首曲目结构完整无非法音符', () => {
     expect(midiToFreq(69)).toBeCloseTo(440, 4);
     expect(midiToFreq(60)).toBeCloseTo(261.6256, 3);
     expect(midiToFreq(81)).toBeCloseTo(880, 4);
@@ -80,6 +80,7 @@ describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
       'study',
       'greenhouse',
       'cafe',
+      'onsen',
       'boss',
     ]);
     for (const id of BGM_TRACK_ORDER) {
@@ -130,6 +131,10 @@ describe('16-bit 芯片风 BGM 曲库与动态路由', () => {
     const cafeDir = resolveBgmTrack(state);
     expect(cafeDir.track).toBe('cafe');
     expect(cafeDir.filterCutoff).toBe(3400);
+    state.arenaTheme = 'onsen';
+    const onsenDir = resolveBgmTrack(state);
+    expect(onsenDir.track).toBe('onsen');
+    expect(onsenDir.filterCutoff).toBe(5200);
 
     // 子弹时间触发减速与柔和闷音滤波
     state.bulletTimeTimer = 0.8;

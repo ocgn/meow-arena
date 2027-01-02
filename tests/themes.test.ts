@@ -23,9 +23,9 @@ function advance(state: ReturnType<typeof createGameState>, seconds: number): vo
   }
 }
 
-describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室 → 雨夜咖啡）', () => {
-  it('五套场景主题元数据齐全且无空字段', () => {
-    expect(ARENA_THEME_ORDER).toEqual(['living', 'balcony', 'study', 'greenhouse', 'cafe']);
+describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房 → 暖阳温室 → 雨夜咖啡 → 晴雪温泉）', () => {
+  it('六套场景主题元数据齐全且无空字段', () => {
+    expect(ARENA_THEME_ORDER).toEqual(['living', 'balcony', 'study', 'greenhouse', 'cafe', 'onsen']);
     for (const id of ARENA_THEME_ORDER) {
       const def = ARENA_THEMES[id];
       expect(def.id).toBe(id);
@@ -47,14 +47,17 @@ describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房 �
     expect(getThemeForWave(20, 'living')).toBe('greenhouse');
     expect(getThemeForWave(21, 'living')).toBe('cafe');
     expect(getThemeForWave(25, 'living')).toBe('cafe');
-    expect(getThemeForWave(26, 'living')).toBe('living');
+    expect(getThemeForWave(26, 'living')).toBe('onsen');
+    expect(getThemeForWave(30, 'living')).toBe('onsen');
+    expect(getThemeForWave(31, 'living')).toBe('living');
 
-    // 从深夜书房开局也会正确循环至暖阳温室 → 雨夜咖啡 → 午后客厅 → 暮光阳台
+    // 从深夜书房开局也会正确循环至暖阳温室 → 雨夜咖啡 → 晴雪温泉 → 午后客厅 → 暮光阳台
     expect(getThemeForWave(1, 'study')).toBe('study');
     expect(getThemeForWave(6, 'study')).toBe('greenhouse');
     expect(getThemeForWave(11, 'study')).toBe('cafe');
-    expect(getThemeForWave(16, 'study')).toBe('living');
-    expect(getThemeForWave(21, 'study')).toBe('balcony');
+    expect(getThemeForWave(16, 'study')).toBe('onsen');
+    expect(getThemeForWave(21, 'study')).toBe('living');
+    expect(getThemeForWave(26, 'study')).toBe('balcony');
     expect(getThemeForWave(0, 'balcony')).toBe('balcony');
   });
 
@@ -164,5 +167,26 @@ describe('场景主题切换（午后客厅 → 暮光阳台 → 深夜书房 �
     expect(state.bannerText).toBe('雨夜咖啡 · WAVE 21');
     expect(state.audioEvents.some((e) => e.type === 'scene_shift')).toBe(true);
     expect(state.meta.stats.visitedThemes).toContain('cafe');
+  });
+
+  it('第 25 波清怪选卡后进入第 26 波自动切换至晴雪温泉并播放过渡幕布与音效', () => {
+    const state = createGameState(undefined, 136);
+    startNewGame(state, 'haru');
+    state.wave = 25;
+    state.arenaTheme = 'cafe';
+    state.waveState = 'fighting';
+    state.pendingSpawns = [];
+    state.enemies = [];
+    state.audioEvents = [];
+
+    advance(state, 1.5);
+    expect(state.phase).toBe('upgrade');
+    expect(chooseUpgrade(state, state.upgradeChoices[0])).toBe(true);
+    expect(state.wave).toBe(26);
+    expect(state.arenaTheme).toBe('onsen');
+    expect(state.themeTransitionTimer).toBeCloseTo(THEME_TRANSITION_DURATION, 4);
+    expect(state.bannerText).toBe('晴雪温泉 · WAVE 26');
+    expect(state.audioEvents.some((e) => e.type === 'scene_shift')).toBe(true);
+    expect(state.meta.stats.visitedThemes).toContain('onsen');
   });
 });

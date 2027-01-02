@@ -482,7 +482,7 @@ body {
 
 .theme-pills {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
@@ -490,7 +490,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 7px;
+  padding: 3px 6px;
   font-size: 11px;
   font-weight: 700;
   color: #d8c8b4;
@@ -529,6 +529,11 @@ body {
 .theme-pill.theme-cafe.selected {
   background: #3d2a20;
   border-color: #e5a970;
+}
+
+.theme-pill.theme-onsen.selected {
+  background: #1f3f52;
+  border-color: #9ce3f2;
 }
 
 .theme-dot {
@@ -7027,7 +7032,7 @@ body[data-reduce-flash='true'] .milestone-toast.is-milestone {
 
 .skit-codex-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 

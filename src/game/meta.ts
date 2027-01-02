@@ -1091,6 +1091,9 @@ export function normalizeMetaProgress(
     if (legacyHighScore.bestWave >= 21 && !out.stats.visitedThemes.includes('cafe')) {
       out.stats.visitedThemes.push('cafe');
     }
+    if (legacyHighScore.bestWave >= 26 && !out.stats.visitedThemes.includes('onsen')) {
+      out.stats.visitedThemes.push('onsen');
+    }
   }
 
   return out;

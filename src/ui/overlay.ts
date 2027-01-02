@@ -1876,7 +1876,7 @@ export class UiOverlay {
           const pwaBadge = formatPwaStatusBadge(this.pwaStatus);
           const pwaHint = getPwaStatusHint(this.pwaStatus);
           const pwaMeta = this.pwaStatus.cachedAssetCount > 0
-            ? `v${this.pwaStatus.cacheVersion || '0.47.0'} · ${this.pwaStatus.cachedAssetCount}项`
+            ? `v${this.pwaStatus.cacheVersion || '0.48.0'} · ${this.pwaStatus.cachedAssetCount}项`
             : '离线直玩 · PWA';
           return `
             <div class="pwa-settings-bar">
@@ -2889,23 +2889,9 @@ export class UiOverlay {
       })
       .join('');
 
-    const extraStatCard =
-      this.skitFilter === 'all'
-        ? `
-          <div class="skit-card skit-summary-card ${summary.isComplete ? 'complete' : ''}">
-            <div class="skit-card-head">
-              <span class="skit-card-tag" style="color:${summary.isComplete ? '#ffe066' : '#d5b98e'}">${summary.isComplete ? '★ 默契满格' : '羁绊档案'}</span>
-              <span class="skit-summary-pct">${summary.pct}%</span>
-            </div>
-            <div class="skit-card-title">${dialogueStats.totalLines} 句冷幽默与狮吼</div>
-            <div class="skit-card-hint">Haru ${dialogueStats.haruLines}句 · Chuyi ${dialogueStats.chuyiLines}句 · 气泡${this.accessibilitySettings.showSkits ? '已开' : '已关'}</div>
-          </div>
-        `
-        : '';
-
     const progressTip = summary.isComplete
-      ? '★ 19 段双猫羁绊全收录！'
-      : `开场 ${summary.introSeen}/${summary.introTotal} · Boss ${summary.bossSeen}/${summary.bossTotal} · 凯旋 ${summary.victorySeen}/${summary.victoryTotal}`;
+      ? `★ ${summary.total} 段满收录 · ${dialogueStats.totalLines}句（Haru ${dialogueStats.haruLines} · Chuyi ${dialogueStats.chuyiLines}）`
+      : `开场 ${summary.introSeen}/${summary.introTotal} · Boss ${summary.bossSeen}/${summary.bossTotal} · 凯旋 ${summary.victorySeen}/${summary.victoryTotal} · ${dialogueStats.totalLines}句`;
 
     return `
       <div class="skit-codex-topbar">
@@ -2926,7 +2912,7 @@ export class UiOverlay {
         </div>
       </div>
       <div class="skit-codex-stage" data-skit-codex-stage></div>
-      <div class="skit-codex-grid filter-${this.skitFilter}">${cardsHtml}${extraStatCard}</div>
+      <div class="skit-codex-grid filter-${this.skitFilter}">${cardsHtml}</div>
     `;
   }
 
@@ -4165,7 +4151,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.47</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.48</div>
               <button
                 type="button"
                 class="title-rank-pill"

@@ -2,6 +2,23 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 16:52（北京时间）· v0.48.0 第 6 套竞技场主题「晴雪露台温泉角」、桧木柚子汤桶、`雪霁暖汤曲` BGM 与第 20 段小剧场（阶段十三收官）
+
+- **本次目标**：完成阶段十三第四项（收官项）——上线 **第 6 套精细像素竞技场主题「晴雪露台温泉角（`onsen`）」**、专属冬季可互动像素道具 **`onsenTub`（桧木柚子汤桶）**、原创芯片风 BGM **《雪霁暖汤曲》** 及第 20 段双猫开场小剧场 **`intro_onsen`**（剧情图鉴升级 **`5×4` 满版对称 20 格**），规划 **阶段十四** 路线图，全端版本号对齐 **`v0.48`** / **`v0.48.0`**。
+- **精细像素场景与道具资产亮点**：
+  - [`scripts/generate_sprites.py`](scripts/generate_sprites.py) 将 `props_sheet.png` 由 `416×48` 扩展至 **`480×48`**（`5735` 字节），新增 **`onsenTub` 完整态（`416,16,32,32`）与裂纹泄泉破损态（`448,16,32,32`）**；经三轮 `12×` 棋盘底放大目检精雕：4 层暖桧木竖板接缝、双古铜桶箍、前沿木包边 3D 盛水凹陷、漂浮金柚与水面涟漪白弧、粉条纹折叠温泉手巾、底部薄雪衬底及描边外柔雾蒸汽；破损态挖空左侧豁口并分离飞散木屑避免黑边粘连；
+  - [`src/render/arena-cache.ts`](src/render/arena-cache.ts) 新增 **`drawOnsenBackground`**（4×4 Bayer 冬日晴空、雪冠主峰与常青雪松雪帽、金棕编织竹垣软雪枕、倒角鹅卵石与碧青露天石砌汤槽、竹制引泉筒、雪见灯笼与清晰「ゆ」靛蓝双片暖帘、温润中暗桧木露台地板、四角手工柔雪枕、藏青青海波纹温泉地毯与斜射冬日光柱）；
+  - [`src/render/renderer.ts`](src/render/renderer.ts) 新增 **`drawOnsenTerraceAndLights`** 与 **`drawOnsenSnowAndSteam`**（晴空浮云、汤池波光与双颗摇曳金柚、竹筒滴水、升腾白雾、灯笼暖光晕与斜飘雪花/钻石星尘微光，完整兼容 `reduceFlash`）。
+- **互动机制、原创 BGM 与剧情图鉴联动**：
+  - 扩展 [`src/game/types.ts`](src/game/types.ts)、[`src/game/arena.ts`](src/game/arena.ts)、[`src/game/simulation.ts`](src/game/simulation.ts) 与 [`src/game/meta.ts`](src/game/meta.ts)：`ARENA_THEME_ORDER` 升至 6 套（无尽/每日每 5 波循环 `W26–W30` 切入晴雪温泉，老档 `bestWave >= 26` 自动补录访问记录）；`onsenTub`（`28 HP`）轻蹭晃动飘出热雾与水花，击破触发 **`onsen_splash`** 音效与独特 **「暖汤驱寒」** 双效温补（未满血回复 **`+4 HP`**、同时回复 **`+12` 能量** 与 **`1.2s` 暖身节奏**，掉落偏向 `40%` 鱼干 / `35%` 罐头 / `25%` 猫薄荷）；
+  - [`src/audio/bgm-patterns.ts`](src/audio/bgm-patterns.ts) 与 [`src/audio/sfx.ts`](src/audio/sfx.ts) 新增第 8 首原创芯片风乐曲 **《雪霁暖汤曲》**（G 大调五声 `108 BPM`，钟琴三角波主旋律 + 正弦八音盒雪花琶音 + `5200Hz` 柔和通透滤波）及 **`onsen_splash`** 音效；
+  - [`src/game/skit.ts`](src/game/skit.ts) 与 [`src/game/skit-codex.ts`](src/game/skit-codex.ts) 新增第 20 段开场小剧场 **`intro_onsen`（「柚子暖汤与湿肉垫」）**，总台词达 **`40` 句**；[`src/ui/overlay.ts`](src/ui/overlay.ts) 与 [`src/styles.css`](src/styles.css) 将剧情图鉴重构为 **`5×4` 满版对称 20 格** 并将句数统计整合至顶栏副标。
+- **实机无头浏览器目检与两轮精雕**：通过 Headless Chrome CDP 在 `1280×720` 下核验 **标题页**（`v0.48`，**6 枚场景胶囊单行齐平 `pillRows: 1`**，`panelH: 536 === 536`）、**剧情图鉴**（**9 枚页签单行 `tabRows: 1`**，`剧情 (0/20)` `panelH: 654 === 654` 零滚动）与 **晴雪温泉实战**，并据此完成四角柔雪枕、鹅卵石倒角与「ゆ」暖帘字形精雕复测，控制台 **0 报错**。
+- **全端版本同步与 SW 预缓存**：`package.json`、`index.html`、`src/ui/overlay.ts`、`src/render/renderer.ts`、`src/render/compare-chart.ts`、`src/render/polaroid-card.ts`（同步补充 `onsen` 相纸衬底色板）、`src/render/share-card.ts` 与 `README.md` 统一对齐至 **`v0.48`** / **`v0.48.0`**（`docs/sw.js` 刷新为 **`meow-arena-precache-v0.48.0-7f7af7dbfb`**，预缓存 **48** 项约 **886 KB**）。
+- **测试覆盖与校验**：扩展 [`tests/themes.test.ts`](tests/themes.test.ts)、[`tests/arena-interactions.test.ts`](tests/arena-interactions.test.ts)、[`tests/audio.test.ts`](tests/audio.test.ts)、[`tests/skit.test.ts`](tests/skit.test.ts) 与 [`tests/skit-codex.test.ts`](tests/skit-codex.test.ts)；全套 **40 文件 / 214 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，`public/assets/sprites/` 维持精确 **38** 项、`public/assets/icons/` 维持精确 **5** 项。
+- **下一轮建议**：开启阶段十四第一项——新增第 6 位高阶多阶段 Boss「晴雪温泉机械狸猫 T-VI」（对应 `onsen` 主题，含柚子爆弹、竹筒水炮与温泉雾隐二阶段）及「六冠至尊」奖励体系。
+
 ## 2027-01-02 16:07（北京时间）· v0.47.0 进阶连招「冲刺取消拍」与局内连击评级（C→B→A→S→SS→喵星传说）实时浮动徽记
 
 - **本次目标**：推进阶段十三第三项——上线 **进阶连招机制「冲刺取消拍（含 Haru 凌空取消 / Chuyi 疾影取消）」** 与 **局内连击评级（`C → B → A → S → SS → 喵星传说`）实时浮动像素徽记**，配合专属像素粒子、芯片风节拍音效及结算战报摘要，全端版本号对齐 **`v0.47`** / **`v0.47.0`**。

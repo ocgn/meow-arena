@@ -248,6 +248,7 @@ function drawBackdropDesk(ctx: CanvasRenderingContext2D, theme: ArenaThemeId): v
     study: { a: '#1B2235', b: '#131928', dot: '#2B3552' },
     greenhouse: { a: '#20322A', b: '#172620', dot: '#314B3F' },
     cafe: { a: '#2A1F1D', b: '#1F1715', dot: '#44322E' },
+    onsen: { a: '#1E2D38', b: '#16222B', dot: '#2F4657' },
   };
   const pal = palette[theme] ?? palette.living;
   ctx.fillStyle = pal.a;
@@ -274,7 +275,7 @@ export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.47' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.48' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;

@@ -58,6 +58,12 @@ describe('五套竞技场可破坏与动态环境互动', () => {
       'cafeMug',
       'cafeMug',
     ]);
+    expect(BOX_SLOTS.map((_, i) => getSlotObstacleKind('onsen', i))).toEqual([
+      'box',
+      'box',
+      'onsenTub',
+      'onsenTub',
+    ]);
 
     let id = 1;
     const studyObs = createInitialObstacles(() => id++, 'study');
@@ -315,6 +321,63 @@ describe('五套竞技场可破坏与动态环境互动', () => {
     expect(state.audioEvents.some((e) => e.type === 'mug_shatter')).toBe(true);
     expect(chuyiVital.energy).toBeGreaterThanOrEqual(30);
     expect(state.player.catnipTimer).toBeGreaterThanOrEqual(1.9);
+    expect(state.meta.stats.totalBoxesBroken).toBe(1);
+    const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
+    expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);
+  });
+
+  it('晴雪温泉桧木柚子汤桶轻蹭仅晃动冒热雾，闪避击碎触发 onsen_splash 与暖汤双效温补', () => {
+    const state = createGameState(undefined, 808);
+    selectStartTheme(state, 'onsen');
+    startNewGame(state, 'haru');
+    state.pendingSpawns = [];
+    state.waveState = 'fighting';
+
+    const tub = state.obstacles.find((o) => o.kind === 'onsenTub')!;
+    const startHp = tub.hp;
+    // 跑动轻蹭：轻晃并冒出 steam_puff 与水花粒子，不扣耐久
+    state.player.x = tub.x - 20;
+    state.player.y = tub.y;
+    state.player.vx = 110;
+    state.player.vy = 0;
+    state.particles = [];
+    const input = createEmptyInput();
+    input.moveX = 1;
+    tickGame(state, input, 1 / 60);
+    expect(tub.hp).toBe(startHp);
+    expect(tub.wobbleTimer ?? 0).toBeGreaterThan(0);
+    expect(state.particles.some((pt) => pt.kind === 'steam_puff')).toBe(true);
+
+    // 压低血量与能量以验证「暖汤驱寒」+4 HP、+12 能量与暖身提速
+    const haruVital = state.player.roster.haru;
+    haruVital.hp = Math.max(10, haruVital.maxHp - 20);
+    const hpBefore = haruVital.hp;
+    haruVital.energy = 10;
+    state.player.catnipTimer = 0;
+
+    // 连续两次闪避撞裂并击破 28 HP 温泉柚子木桶
+    tub.pushCooldown = 0;
+    state.player.x = tub.x - 20;
+    state.player.y = tub.y;
+    state.player.dodgeTimer = 0.2;
+    state.player.dodgeDirX = 1;
+    state.player.dodgeDirY = 0;
+    tickGame(state, input, 1 / 60);
+    expect(tub.hp).toBe(10);
+
+    tub.pushCooldown = 0;
+    state.audioEvents = [];
+    state.pickups = [];
+    state.player.x = tub.x - 20;
+    state.player.y = tub.y;
+    state.player.dodgeTimer = 0.2;
+    tickGame(state, input, 1 / 60);
+
+    expect(state.obstacles.some((o) => o.id === tub.id)).toBe(false);
+    expect(state.audioEvents.some((e) => e.type === 'onsen_splash')).toBe(true);
+    expect(haruVital.hp).toBeGreaterThanOrEqual(hpBefore + 4);
+    expect(haruVital.energy).toBeGreaterThanOrEqual(22);
+    expect(state.player.catnipTimer).toBeGreaterThanOrEqual(1.1);
     expect(state.meta.stats.totalBoxesBroken).toBe(1);
     const gotPickupEvent = state.audioEvents.some((e) => e.type.startsWith('pickup_'));
     expect(state.pickups.length >= 1 || gotPickupEvent).toBe(true);

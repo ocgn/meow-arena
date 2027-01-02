@@ -74,7 +74,7 @@ export const SPRITE_ASSET_MANIFEST: readonly SpriteAssetManifestEntry<keyof Spri
   { key: 'eliteMouseSheet', file: 'elite_mouse_sheet.png', label: '精英强化发条鼠', estimatedBytes: 877 },
   { key: 'eliteYarnSheet', file: 'elite_yarn_sheet.png', label: '精英静电毛线球', estimatedBytes: 1543 },
   { key: 'eliteCrown', file: 'elite_crown.png', label: '精英皇冠徽章', estimatedBytes: 249 },
-  { key: 'propsSheet', file: 'props_sheet.png', label: '五主题场景互动道具', estimatedBytes: 4634 },
+  { key: 'propsSheet', file: 'props_sheet.png', label: '六主题场景互动道具', estimatedBytes: 5735 },
   { key: 'itemsSheet', file: 'items_sheet.png', label: '小鱼干与罐头补给', estimatedBytes: 514 },
   { key: 'upgradesSheet', file: 'upgrades_sheet.png', label: '强化词条图标集', estimatedBytes: 2266 },
   { key: 'duoEmblem', file: 'duo_emblem.png', label: '双猫合体连携徽章', estimatedBytes: 564 },
@@ -122,6 +122,8 @@ export const PROP_RECTS = {
   greenhousePotDamaged: { x: 320, y: 16, w: 32, h: 32 },
   cafeMugIntact: { x: 352, y: 16, w: 32, h: 32 },
   cafeMugDamaged: { x: 384, y: 16, w: 32, h: 32 },
+  onsenTubIntact: { x: 416, y: 16, w: 32, h: 32 },
+  onsenTubDamaged: { x: 448, y: 16, w: 32, h: 32 },
 } as const;
 
 export const ITEM_RECTS = {

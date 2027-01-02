@@ -287,7 +287,7 @@ export class RetroAudio {
     const drumHit = def.drum[step];
     if (drumHit) {
       // 雨夜咖啡角使用柔和轻爵士刷鼓力度，Boss 战则增强鼓组冲击力
-      const energy = def.id === 'boss' ? 1.12 : def.id === 'cafe' ? 0.62 : 1;
+      const energy = def.id === 'boss' ? 1.12 : def.id === 'cafe' ? 0.62 : def.id === 'onsen' ? 0.78 : 1;
       this.scheduleDrum(drumHit, time, energy);
     }
   }
@@ -754,6 +754,13 @@ export class RetroAudio {
         this.tone('square', 1320, 880, 0.05, 0.035 * g, 0.015);
         this.tone('sine', 587, 880, 0.11, 0.055 * g, 0.04);
         this.tone('sine', 880, 1174, 0.15, 0.05 * g, 0.09);
+        break;
+      case 'onsen_splash':
+        // 晴雪温泉桧木柚子木桶溅泉：温润木桶闷击 + 清澈泉水气泡 + 五声钟琴暖音
+        this.tone('triangle', 260, 128, 0.11, 0.075 * g);
+        this.tone('sine', 660, 1180, 0.08, 0.055 * g, 0.02);
+        this.tone('sine', 988, 1480, 0.11, 0.05 * g, 0.055);
+        this.tone('triangle', 1174, 1568, 0.16, 0.05 * g, 0.1);
         break;
       case 'command_switch':
         // AI 伙伴战术指令切换：清脆利落的芯片风指挥哨双音

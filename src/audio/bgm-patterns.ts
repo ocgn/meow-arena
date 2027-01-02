@@ -3,13 +3,13 @@
  * - 零外部音频文件，纯音序器乐谱数据（无 DOM / AudioContext 依赖）
  * - 每首曲目包含 64 个十六分音符步进（4 小节），4 条独立声部：
  *   lead（主旋律）、arp（伴奏琶音）、bass（低音贝斯）、drum（鼓组）
- * - 支持标题、午后客厅、暮光阳台、深夜书房、暖阳温室、雨夜咖啡（Lo-fi）、Boss 强敌战七套主题无缝切曲
+ * - 支持标题、午后客厅、暮光阳台、深夜书房、暖阳温室、雨夜咖啡（Lo-fi）、晴雪温泉、Boss 强敌战八套主题无缝切曲
  */
 
 import type { GameState } from '../game/types';
 
 /** BGM 曲目 ID */
-export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'greenhouse' | 'cafe' | 'boss';
+export type BgmTrackId = 'title' | 'living' | 'balcony' | 'study' | 'greenhouse' | 'cafe' | 'onsen' | 'boss';
 
 /** 鼓组击打标识：K=底鼓，S=军鼓，H=闭镲，O=开镲，T=轻边击 */
 export type DrumHit = 'K' | 'S' | 'H' | 'O' | 'T' | null;
@@ -406,7 +406,51 @@ const CAFE_TRACK: BgmTrackDef = {
   ),
 };
 
-/** 7. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
+/** 7. 晴雪露台温泉角 · G 大调五声冬日暖汤「雪霁暖汤曲」 */
+const ONSEN_TRACK: BgmTrackDef = {
+  id: 'onsen',
+  title: '雪霁暖汤曲',
+  bpm: 108,
+  steps: BGM_STEP_COUNT,
+  leadWave: 'triangle',
+  leadGain: 0.15,
+  arpWave: 'sine',
+  arpGain: 0.068,
+  bassWave: 'triangle',
+  bassGain: 0.145,
+  lead: [
+    // 第 1 小节 (Gmaj7) - 清冽晴雪钟琴五声旋律
+    N.D5, _, N.E5, _, N.G5, _, N.B5, _, N.A5, _, N.G5, _, N.E5, _, _, _,
+    // 第 2 小节 (Em7) - 温泉雾气袅袅回旋
+    N.G5, _, N.E5, _, N.D5, _, N.B4, _, N.D5, _, N.E5, _, N.G5, _, _, _,
+    // 第 3 小节 (Cmaj9) - 暖木柚子香气舒展
+    N.E5, _, N.G5, _, N.A5, _, N.B5, _, N.A5, _, N.G5, _, N.D5, _, E5_SAFE(), _,
+    // 第 4 小节 (Dsus4→D) - 晶莹雪花轻落衔接循环
+    N.A4, _, N.B4, _, N.D5, _, N.E5, _, N.G5, _, N.E5, _, N.D5, _, _, _,
+  ],
+  leadDur: fillDur(2.2, { 6: 2.8, 12: 3.3, 28: 3.3, 44: 2.4, 60: 3.6 }),
+  arp: repeatChordArp([
+    [N.G4, _, N.B4, _, N.D5, _, N.G5, _, N.D5, _, N.B4, _, N.Fs5, _, N.D5, _],
+    [N.E4, _, N.G4, _, N.B4, _, N.E5, _, N.B4, _, N.G4, _, N.D5, _, N.B4, _],
+    [N.C4, _, N.E4, _, N.G4, _, N.D5, _, N.G4, _, N.E4, _, N.B4, _, N.G4, _],
+    [N.D4, _, N.G4, _, N.A4, _, N.D5, _, N.A4, _, N.Fs4, _, N.D5, _, N.A4, _],
+  ]),
+  bass: [
+    N.G2, _, _, _, N.D3, _, _, _, N.G2, _, _, _, N.D3, _, N.B2, _,
+    N.E2, _, _, _, N.B2, _, _, _, N.E2, _, _, _, N.B2, _, N.G2, _,
+    N.C3, _, _, _, N.G3, _, _, _, N.C3, _, _, _, N.G3, _, N.E3, _,
+    N.D3, _, _, _, N.A3, _, _, _, N.D3, _, N.A2, _, N.B2, _, N.D3, _,
+  ],
+  drum: parseDrum(
+    'K... T.H. K... T.O. | K... T.H. .K.. T.H. | K... T.H. K... T.O. | K... T.H. T.K. O...',
+  ),
+};
+
+function E5_SAFE(): number {
+  return N.E5;
+}
+
+/** 8. 强敌 Boss 战 · D 小调紧迫疾驰「吸尘警报」 */
 const BOSS_TRACK: BgmTrackDef = {
   id: 'boss',
   title: '吸尘警报!',
@@ -454,6 +498,7 @@ export const BGM_TRACKS: Record<BgmTrackId, BgmTrackDef> = {
   study: STUDY_TRACK,
   greenhouse: GREENHOUSE_TRACK,
   cafe: CAFE_TRACK,
+  onsen: ONSEN_TRACK,
   boss: BOSS_TRACK,
 };
 
@@ -465,6 +510,7 @@ export const BGM_TRACK_ORDER: ReadonlyArray<BgmTrackId> = [
   'study',
   'greenhouse',
   'cafe',
+  'onsen',
   'boss',
 ];
 
@@ -490,7 +536,7 @@ export function resolveBgmTrack(
 
   // 招式训练道场使用对应场景舒缓乐曲，进入子弹时间同样享受经典低通慢放
   if (state.training?.active) {
-    const baseCut = state.arenaTheme === 'cafe' ? 3200 : 5600;
+    const baseCut = state.arenaTheme === 'cafe' ? 3200 : state.arenaTheme === 'onsen' ? 4800 : 5600;
     if (state.phase === 'paused') {
       return { track: state.arenaTheme, playbackRate: 0.96, duckFactor: 0.28, filterCutoff: 950 };
     }
@@ -503,8 +549,8 @@ export function resolveBgmTrack(
   const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);
   const track: BgmTrackId = activeBoss ? 'boss' : state.arenaTheme;
   const baseRate = activeBoss && activeBoss.bossPhase === 2 ? 1.09 : 1;
-  // 雨夜咖啡角自带柔和 Lo-fi 磁带低通滤波（3400Hz）
-  const normalCutoff = track === 'cafe' ? 3400 : 6500;
+  // 雨夜咖啡角自带柔和 Lo-fi 磁带低通滤波（3400Hz）；晴雪温泉柔和晶莹（5200Hz）
+  const normalCutoff = track === 'cafe' ? 3400 : track === 'onsen' ? 5200 : 6500;
 
   if (state.phase === 'paused') {
     return { track, playbackRate: baseRate, duckFactor: 0.28, filterCutoff: 950 };

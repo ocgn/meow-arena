@@ -32,16 +32,16 @@ import {
 } from '../src/game/simulation';
 import { createDefaultCustomRoomConfig } from '../src/game/custom-room';
 
-describe('双猫羁绊剧情图鉴（v0.46）', () => {
-  it('元数据清单与 SKIT_SCRIPTS 严格 1:1 对齐（开场 9 / Boss 5 / 凯旋 5）', () => {
+describe('双猫羁绊剧情图鉴（v0.48）', () => {
+  it('元数据清单与 SKIT_SCRIPTS 严格 1:1 对齐（开场 10 / Boss 5 / 凯旋 5）', () => {
     const scriptKeys = Object.keys(SKIT_SCRIPTS).sort();
     const orderSorted = [...SKIT_CODEX_ORDER].sort();
-    expect(SKIT_CODEX_ORDER.length).toBe(19);
+    expect(SKIT_CODEX_ORDER.length).toBe(20);
     expect(orderSorted).toEqual(scriptKeys);
-    expect(filterSkitCodexIds('intro').length).toBe(9);
+    expect(filterSkitCodexIds('intro').length).toBe(10);
     expect(filterSkitCodexIds('boss_ko').length).toBe(5);
     expect(filterSkitCodexIds('victory').length).toBe(5);
-    expect(filterSkitCodexIds('all').length).toBe(19);
+    expect(filterSkitCodexIds('all').length).toBe(20);
 
     for (const id of SKIT_CODEX_ORDER) {
       const def = SKIT_CODEX_DEFS[id];
@@ -82,8 +82,8 @@ describe('双猫羁绊剧情图鉴（v0.46）', () => {
 
     const summary = formatSkitCodexSummary(codex);
     expect(summary.seen).toBe(4);
-    expect(summary.total).toBe(19);
-    expect(summary.pct).toBe(21);
+    expect(summary.total).toBe(20);
+    expect(summary.pct).toBe(20);
     expect(summary.isComplete).toBe(false);
 
     // 坏数据回退为空对象

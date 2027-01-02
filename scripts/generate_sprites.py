@@ -3421,7 +3421,7 @@ def build_boss_espresso_icon() -> Image.Image:
 
 def build_props_sheet() -> Image.Image:
     """
-    场景道具精灵表 416×48：
+    场景道具精灵表 480×48：
     - (0, 16, 32, 32)：完整纸箱
     - (32, 16, 32, 32)：破损纸箱
     - (64, 0, 40, 48)：猫爬架
@@ -3435,8 +3435,10 @@ def build_props_sheet() -> Image.Image:
     - (320, 16, 32, 32)：暖阳温室裂纹破损青釉山茶花盆栽
     - (352, 16, 32, 32)：雨夜咖啡角完整陶瓷马克杯（拉花拿铁 + 暖白热气）
     - (384, 16, 32, 32)：雨夜咖啡角裂纹破损陶瓷马克杯（豁口 + 洒出咖啡渍与碎瓷片）
+    - (416, 16, 32, 32)：晴雪温泉完整桧木柚子汤桶（铜箍 + 泉水柚子 + 手巾 + 暖雾）
+    - (448, 16, 32, 32)：晴雪温泉裂纹破损桧木柚子汤桶（豁口泄泉 + 歪斜柚子 + 碎木片）
     """
-    sheet = Image.new("RGBA", (416, 48), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (480, 48), (0, 0, 0, 0))
     outline = hex_rgba("#302016")
 
     def draw_box(damaged: bool) -> Image.Image:
@@ -3945,6 +3947,178 @@ def build_props_sheet() -> Image.Image:
 
         return cv.img
 
+    def draw_onsen_tub(damaged: bool) -> Image.Image:
+        """绘制晴雪露台温泉角桧木柚子汤桶（双铜箍 + 碧蓝温泉水 + 金柚 + 温泉白手巾 + 无描边暖雾）。"""
+        cv = PixelCanvas(32, 32)
+        # 桧木桶身 4 层暖金木色阶（与冷雪蓝天形成绝佳冷暖对比）
+        wood_hi = hex_rgba("#F2CFA0")
+        wood_lt = hex_rgba("#D8A66C")
+        wood_md = hex_rgba("#B57F49")
+        wood_dk = hex_rgba("#875930")
+        wood_sh = hex_rgba("#5E3B1E")
+        seam_dk = hex_rgba("#6E4624")
+        # 古铜铁箍色阶
+        hoop_hi = hex_rgba("#F0B870")
+        hoop_md = hex_rgba("#BD7B3A")
+        hoop_dk = hex_rgba("#7A4920")
+        # 温泉碧青泉水色阶
+        water_hi = hex_rgba("#D4FAFF")
+        water_lt = hex_rgba("#7CE0EC")
+        water_md = hex_rgba("#46ACC0")
+        water_dk = hex_rgba("#27788C")
+        # 金柚与嫩叶色阶
+        yuzu_hi = hex_rgba("#FFF49E")
+        yuzu_md = hex_rgba("#F2BE32")
+        yuzu_dk = hex_rgba("#B87A18")
+        leaf_hi = hex_rgba("#8CE07A")
+        leaf_dk = hex_rgba("#387A40")
+        # 搭在桶沿的奶白樱条纹温泉手巾
+        towel_hi = hex_rgba("#FFFBF4")
+        towel_md = hex_rgba("#E4D8C8")
+        towel_dk = hex_rgba("#BCAA98")
+        stripe_pk = hex_rgba("#E07E92")
+        # 柔雾白蒸汽（描边之后绘制）
+        steam_hi = hex_rgba("#FFFFFF", 225)
+        steam_md = hex_rgba("#DCF2FA", 175)
+        steam_soft = hex_rgba("#C2E4F2", 118)
+        crack = hex_rgba("#241712")
+
+        # 桶身梯形桧木圆桶（y=13..28，上宽下略收，立体厚实）
+        for y in range(13, 29):
+            inset = 0 if y < 22 else (1 if y < 26 else 2)
+            x0 = 5 + inset
+            x1 = 27 - inset
+            for x in range(x0, x1):
+                rel = (x - x0) / max(1, x1 - x0 - 1)
+                if y in (18, 19, 24, 25):
+                    # 双道古铜桶箍带光泽过渡
+                    if y in (18, 24):
+                        col = hoop_hi if rel < 0.34 else (hoop_md if rel < 0.78 else hoop_dk)
+                    else:
+                        col = hoop_md if rel < 0.55 else hoop_dk
+                else:
+                    # 桧木竖向拼接木板接缝与明暗过渡
+                    is_seam = (x in (9, 13, 18, 22)) and (y > 14 and y < 28)
+                    if is_seam:
+                        col = seam_dk
+                    elif rel < 0.24:
+                        col = wood_hi
+                    elif rel < 0.54:
+                        col = wood_lt
+                    elif rel < 0.80:
+                        col = wood_md
+                    else:
+                        col = wood_dk
+                    if y >= 27:
+                        col = wood_sh
+                cv.set(x, y, col)
+
+        # 桶口厚实桧木椭圆沿与碧蓝温泉水面
+        cv.fill_ellipse(16, 12.2, 11.2, 4.5, lambda x, y, nx, ny: (
+            wood_hi if ny < -0.25 else (wood_lt if ny < 0.35 else wood_md)
+        ))
+        cv.fill_ellipse(16, 12.0, 9.0, 2.9, lambda x, y, nx, ny: (
+            water_lt if ny < -0.15 else (water_md if ny < 0.45 else water_dk)
+        ))
+        # 水面波光像素细纹
+        cv.fill_rect(9, 11, 3, 1, water_hi)
+        cv.fill_rect(17, 13, 3, 1, water_hi)
+        cv.set(14, 10, water_hi)
+
+        # 桶内浮动的圆润扁球金柚（带水面白色涟漪底环与侧边嫩叶，位于前桶沿内侧）
+        yx, yy = (19, 12) if damaged else (13, 12)
+        cv.fill_ellipse(yx, yy, 2.7, 1.9, lambda x, y, nx, ny: (
+            yuzu_hi if ny < -0.15 and nx < 0.25 else (yuzu_md if ny < 0.4 else yuzu_dk)
+        ))
+        cv.set(yx + 1, yy - 2, leaf_dk)
+        cv.set(yx + 2, yy - 2, leaf_hi)
+        # 漂浮水面亮白涟漪弧
+        cv.fill_rect(yx - 2, yy + 1, 5, 1, water_hi)
+
+        # 前沿 1px 清晰桧木桶壁包边（覆盖在泉水与金柚前方，凸显 3D 盛水凹陷立体感）
+        for x in range(7, 25):
+            curve_y = 15 if 9 <= x <= 22 else 14
+            cv.set(x, curve_y, wood_lt if x < 17 else wood_md)
+            if 10 <= x <= 21:
+                cv.set(x, 16, wood_md if x < 17 else wood_dk)
+
+        # 搭在右侧桶沿的折叠温泉手巾（微圆底角 + 柔和折影，绝不显死板）
+        if damaged:
+            cv.fill_rect(21, 13, 5, 3, towel_hi)
+            cv.fill_rect(22, 16, 4, 6, towel_hi)
+            cv.fill_rect(25, 16, 1, 6, towel_md)
+            cv.fill_rect(22, 18, 4, 1, stripe_pk)
+            cv.fill_rect(22, 20, 4, 1, stripe_pk)
+            cv.fill_rect(22, 22, 4, 1, towel_dk)
+            cv.set(22, 16, towel_md)
+        else:
+            cv.fill_rect(20, 10, 5, 4, towel_hi)
+            cv.fill_rect(21, 14, 5, 7, towel_hi)
+            cv.fill_rect(24, 14, 2, 7, towel_md)
+            cv.fill_rect(21, 16, 5, 1, stripe_pk)
+            cv.fill_rect(21, 19, 5, 1, stripe_pk)
+            cv.fill_rect(21, 21, 4, 1, towel_dk)
+            cv.set(25, 21, wood_md)
+            cv.set(20, 14, wood_dk)
+
+        # 左侧桧木小高光竖带
+        cv.fill_rect(7, 16, 1, 2, wood_hi)
+        cv.fill_rect(7, 21, 1, 2, wood_hi)
+
+        # 底部薄积雪/石板衬底（贴合晴雪露台氛围）
+        cv.fill_rect(6, 28, 20, 2, hex_rgba("#DCEEFB"))
+        cv.fill_rect(8, 29, 16, 1, hex_rgba("#A2C8E2"))
+
+        if damaged:
+            # 左侧桶沿缺口裂开（真实挖空透明像素）
+            for cy in range(8, 16):
+                for cx in range(5, 12):
+                    if cy <= 12 or (cy == 13 and cx <= 11) or (cy == 14 and cx <= 10) or (cy == 15 and cx <= 9):
+                        cv.clear_px(cx, cy)
+            # 锯齿状深木裂痕与内壁破口阴影
+            cv.draw_line(10, 15, 12, 21, crack)
+            cv.draw_line(12, 21, 11, 26, crack)
+            cv.draw_line(12, 21, 16, 23, crack)
+            cv.draw_line(16, 23, 18, 26, crack)
+            # 渗出左侧与右前方的清澈碧蓝泉水洼
+            cv.fill_rect(2, 28, 5, 2, water_md)
+            cv.fill_rect(3, 27, 3, 1, water_lt)
+            cv.set(2, 28, water_hi)
+            cv.fill_rect(22, 28, 5, 1, water_lt)
+            cv.set(23, 27, water_hi)
+            # 左上方与右下方留足透明间距的碎木屑（绝不与桶身黑边粘连）
+            cv.fill_rect(1, 11, 2, 2, wood_lt)
+            cv.set(2, 12, wood_dk)
+            cv.fill_rect(29, 24, 2, 2, wood_hi)
+            cv.set(30, 25, hoop_md)
+
+        cv.apply_outline(hex_rgba("#241B18"))
+
+        # 暖汤蒸汽在描边之后绘制：纯净无黑边的柔和半透明奶白升腾热气
+        if damaged:
+            cv.set(17, 7, steam_md)
+            cv.set(18, 6, steam_hi)
+            cv.set(17, 5, steam_soft)
+        else:
+            # 左缕温泉热气
+            cv.set(11, 7, steam_hi)
+            cv.set(10, 6, steam_hi)
+            cv.set(11, 5, steam_md)
+            cv.set(12, 4, steam_md)
+            cv.set(11, 3, steam_soft)
+            # 中缕温泉热气（高一点更有层次）
+            cv.set(16, 6, steam_hi)
+            cv.set(15, 5, steam_hi)
+            cv.set(16, 4, steam_md)
+            cv.set(15, 3, steam_soft)
+            cv.set(16, 2, steam_soft)
+            # 右缕热气
+            cv.set(21, 7, steam_md)
+            cv.set(20, 6, steam_hi)
+            cv.set(21, 5, steam_soft)
+
+        return cv.img
+
     sheet.alpha_composite(draw_box(False), (0, 16))
     sheet.alpha_composite(draw_box(True), (32, 16))
     sheet.alpha_composite(tower.img, (64, 0))
@@ -3958,6 +4132,8 @@ def build_props_sheet() -> Image.Image:
     sheet.alpha_composite(draw_greenhouse_pot(True), (320, 16))
     sheet.alpha_composite(draw_cafe_mug(False), (352, 16))
     sheet.alpha_composite(draw_cafe_mug(True), (384, 16))
+    sheet.alpha_composite(draw_onsen_tub(False), (416, 16))
+    sheet.alpha_composite(draw_onsen_tub(True), (448, 16))
     return sheet
 
 

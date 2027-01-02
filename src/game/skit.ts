@@ -154,6 +154,24 @@ export const SKIT_SCRIPTS: Record<string, SkitScript> = {
       },
     ],
   },
+  intro_onsen: {
+    id: 'intro_onsen',
+    trigger: 'intro',
+    lines: [
+      {
+        speaker: 'chuyi',
+        mood: 'happy',
+        text: '泡完暖汤围脖超蓬，像颗金云朵！',
+        duration: 2.35,
+      },
+      {
+        speaker: 'haru',
+        mood: 'calm',
+        text: '别甩水珠溅我黑肉垫，先护住柚子。',
+        duration: 2.35,
+      },
+    ],
+  },
   intro_boss_rush: {
     id: 'intro_boss_rush',
     trigger: 'intro',
@@ -434,6 +452,7 @@ export function selectIntroSkitScript(
   if (theme === 'study') return SKIT_SCRIPTS.intro_study;
   if (theme === 'greenhouse') return SKIT_SCRIPTS.intro_greenhouse;
   if (theme === 'cafe') return SKIT_SCRIPTS.intro_cafe;
+  if (theme === 'onsen') return SKIT_SCRIPTS.intro_onsen;
   return startCat === 'chuyi' ? SKIT_SCRIPTS.intro_living_2 : SKIT_SCRIPTS.intro_living_1;
 }
 

@@ -2777,6 +2777,11 @@ function damageObstacle(
     emitAudio(state, 'box_hit', 0.72);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#F2E6D2', '#AE6334', 18, 54);
     spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 14, 3, ['#FFF8EC', '#EADBC8'], '#C9B29A', 12, 28);
+  } else if (obs.kind === 'onsenTub') {
+    emitAudio(state, 'box_hit', 0.72);
+    spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 3, '#D8A66C', '#875930', 18, 54);
+    spawnBurst(state, 'spark', obs.x, obs.y - 10, 3, '#98EBF6', '#FFFFFF', 14, 42);
+    spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 15, 3, ['#FFFFFF', '#DCF2FA'], '#B8DEEC', 12, 26);
   } else {
     emitAudio(state, 'box_hit', 0.8);
     spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 4, '#C69054', '#E6B778', 22, 65);
@@ -2949,6 +2954,59 @@ function damageObstacle(
           0.62,
         );
       }
+    } else if (obs.kind === 'onsenTub') {
+      emitAudio(state, 'onsen_splash', 1);
+      addShake(state, 2.4, 0.12);
+      spawnBurst(state, 'wood_chip', obs.x, obs.y - 6, 9, '#D8A66C', '#875930', 26, 94);
+      spawnBurst(state, 'spark', obs.x, obs.y - 10, 9, '#8CE8F6', '#FFF294', 22, 74);
+      spawnFlutterBurst(
+        state,
+        'steam_puff',
+        obs.x,
+        obs.y - 15,
+        12,
+        ['#FFFFFF', '#DCF2FA', '#C6EAF5'],
+        '#A6D4E6',
+        16,
+        46,
+      );
+      state.particles.push({
+        kind: 'slam_ring',
+        x: obs.x,
+        y: obs.y,
+        vx: 0,
+        vy: 0,
+        size: 44,
+        color: '#A8F2FF',
+        colorAlt: '#F2C238',
+        angle: 0,
+        life: 0.32,
+        maxLife: 0.32,
+      });
+      // 晴雪暖汤柚子浸润：双效温补（未满血回复 +4 HP，同时回复 +12 能量与 1.2s 轻盈暖身节奏）
+      const activeVital = state.player.roster[state.player.activeCat];
+      if (!activeVital.fainted) {
+        const healed =
+          activeVital.hp < activeVital.maxHp ? Math.min(4, activeVital.maxHp - activeVital.hp) : 0;
+        if (healed > 0) {
+          activeVital.hp += healed;
+        }
+        activeVital.energy = Math.min(activeVital.maxEnergy, activeVital.energy + 12);
+        state.player.catnipTimer = Math.max(state.player.catnipTimer, 1.2);
+        spawnBurst(state, 'spark', state.player.x, state.player.y - 16, 6, '#9CE8FF', '#FFF4A3', 14, 36);
+        const label = healed > 0 ? `暖汤! +${healed}♥ +12⚡` : '暖汤! +12⚡';
+        addFloatingText(state, label, obs.x, obs.y - 18, '#B8F6FF', 0.92, 0.76);
+      } else {
+        addFloatingText(
+          state,
+          state.training.active ? '哗啦!' : '暖汤! +50',
+          obs.x,
+          obs.y - 16,
+          '#B8F6FF',
+          0.9,
+          0.62,
+        );
+      }
     } else {
       emitAudio(state, 'box_break', 1);
       addShake(state, 2.5, 0.12);
@@ -2967,7 +3025,16 @@ function damageObstacle(
     checkAndUnlockAchievements(state, true);
 
     const roll = nextRand(state);
-    if (obs.kind === 'cafeMug') {
+    if (obs.kind === 'onsenTub') {
+      // 晴雪温泉柚子木桶：均衡小鱼干与高罐头惊喜率
+      if (roll < 0.4) {
+        spawnPickup(state, 'fish', obs.x, obs.y);
+      } else if (roll < 0.75) {
+        spawnPickup(state, 'can', obs.x, obs.y);
+      } else {
+        spawnPickup(state, 'catnip', obs.x, obs.y);
+      }
+    } else if (obs.kind === 'cafeMug') {
       // 雨夜咖啡角陶瓷马克杯：高罐头与猫薄荷惊喜掉落
       if (roll < 0.35) {
         spawnPickup(state, 'can', obs.x, obs.y);
@@ -6462,7 +6529,8 @@ function resolvePlayerCollisions(state: GameState, actor: PlayerState = state.pl
       (obs.kind === 'bookStack' ||
         obs.kind === 'planter' ||
         obs.kind === 'greenhousePot' ||
-        obs.kind === 'cafeMug') &&
+        obs.kind === 'cafeMug' ||
+        obs.kind === 'onsenTub') &&
       (obs.pushCooldown ?? 0) <= 0
     ) {
       const pushDirX = -push.x;
@@ -6489,6 +6557,12 @@ function resolvePlayerCollisions(state: GameState, actor: PlayerState = state.pl
         obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
         obs.pushCooldown = 0.42;
         spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 16, 2, ['#FFF8EC', '#EADBC8'], '#C9B29A', 10, 26);
+      } else if (obs.kind === 'onsenTub' && Math.hypot(p.vx, p.vy) > 40) {
+        obs.wobbleTimer = 0.24;
+        obs.toppleDirX = pushDirX >= 0 ? 1 : -1;
+        obs.pushCooldown = 0.42;
+        spawnFlutterBurst(state, 'steam_puff', obs.x, obs.y - 16, 2, ['#FFFFFF', '#DCF2FA'], '#B8DEEC', 10, 24);
+        spawnBurst(state, 'spark', obs.x, obs.y - 12, 2, '#9CE8FF', '#FFFFFF', 10, 28);
       }
     }
 

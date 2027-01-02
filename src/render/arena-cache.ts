@@ -1,11 +1,12 @@
 /**
  * 预烘焙 480×270 多主题竞技场像素背景离屏 Canvas
- * 支持四套高精细像素风主题：
+ * 支持六套高精细像素风主题：
  * - living（午后客厅）：奶杏条纹壁纸、阳光窗户、猫爪挂画、橡木地板与红陶地毯
  * - balcony（暮光阳台）：Bayer 抖动晚霞渐变、城市剪影、铁艺护栏、盆栽、赤陶方砖与青灰户外垫
  * - study（深夜书房）：深蓝护墙板、月夜格窗、满排精装书架、星图挂画、胡桃木地板与宝蓝金纹地毯
  * - greenhouse（暖阳温室）：维多利亚拱形玻璃天窗、石质花房护墙、园艺浇水壶与幼苗架、青苔石灰石棋盘砖与草木金纹地毯
  * - cafe（雨夜咖啡）：深墨绿咖啡馆壁纸、三扇雨夜橱窗、复古黄铜吊灯与黑板菜单、温润胡桃木地板与冷灰蓝咖啡徽记地毯
+ * - onsen（晴雪温泉）：晴雪远山雪帽与松林剪影、竹垣与石灯笼、碧蓝露天汤池与柚子暖帘、温润桧木露台地板与藏青波纹温泉垫
  */
 
 import { ARENA_DECOR } from '../game/arena';
@@ -97,7 +98,7 @@ function drawThemedRug(
   patternCol: string,
   patternBaseCol: string,
   fringeCol: string,
-  motif: 'paw' | 'wave' | 'star' | 'botanic' | 'coffee',
+  motif: 'paw' | 'wave' | 'star' | 'botanic' | 'coffee' | 'onsen',
 ): void {
   const { rug } = ARENA_DECOR;
   ctx.fillStyle = 'rgba(22, 14, 16, 0.25)';
@@ -137,6 +138,14 @@ function drawThemedRug(
       } else if (motif === 'coffee') {
         // 复古咖啡馆菱格与豆点暗纹
         if (dx + dy === 11 || (dx === 0 && dy === 0)) {
+          px(ctx, rx, ry, 1, 1, patternCol);
+        } else if ((rx + ry) % 4 === 0) {
+          px(ctx, rx, ry, 1, 1, patternBaseCol);
+        }
+      } else if (motif === 'onsen') {
+        // 日式温泉露台青海波纹暗纹
+        const arc = Math.abs(dx) * 2 + dy;
+        if (arc === 10 || arc === 15) {
           px(ctx, rx, ry, 1, 1, patternCol);
         } else if ((rx + ry) % 4 === 0) {
           px(ctx, rx, ry, 1, 1, patternBaseCol);
@@ -187,6 +196,19 @@ function drawThemedRug(
     px(ctx, mx - 2, my - 8, 1, 2, fringeCol);
     px(ctx, mx + 1, my - 6, 1, 2, fringeCol);
     px(ctx, mx + 2, my - 8, 1, 2, fringeCol);
+  } else if (motif === 'onsen') {
+    // 温泉汤池波纹圆徽 + 三缕金色蒸汽丝 + 小金柚点缀
+    px(ctx, mx - 9, my + 2, 18, 4, goldCol);
+    px(ctx, mx - 7, my + 3, 14, 2, '#4BA6BA');
+    px(ctx, mx - 5, my + 1, 10, 2, '#9CE8F6');
+    px(ctx, mx - 1, my + 2, 2, 2, '#F2C238');
+    // 三缕标志性对称温泉蒸汽曲线
+    for (const ox of [-5, 0, 5]) {
+      const hOff = ox === 0 ? -1 : 0;
+      px(ctx, mx + ox, my - 2 + hOff, 1, 2, fringeCol);
+      px(ctx, mx + ox - 1, my - 5 + hOff, 1, 3, fringeCol);
+      px(ctx, mx + ox, my - 8 + hOff, 1, 3, fringeCol);
+    }
   } else if (motif === 'wave') {
     // 落日与双海浪圆纹
     px(ctx, mx - 9, my - 7, 18, 14, goldCol);
@@ -954,6 +976,242 @@ function drawCafeBackground(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+/** 主题 6：晴雪露台温泉角（晴雪远山雪帽、松林竹垣、露天石砌汤池与金柚、雪见灯笼与ゆ暖帘、温润桧木露台与藏青温泉垫） */
+function drawOnsenBackground(ctx: CanvasRenderingContext2D): void {
+  px(ctx, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, '#1C242B');
+
+  // 1. 开放式晴朗冬日蓝天（4×4 Bayer 有序抖动）
+  drawDitheredSky(ctx, 14, 6, CANVAS_WIDTH - 28, 38, [
+    '#3E7FC2',
+    '#68AEE0',
+    '#A8D8F2',
+    '#E8F6FF',
+  ]);
+
+  // 2. 远处晴雪山峦与标志性雪冠主峰
+  for (let x = 14; x < CANVAS_WIDTH - 14; x++) {
+    // 柔和层叠起伏山脉
+    const ridgeA = 29 + Math.round(Math.sin(x * 0.025) * 4 + Math.cos(x * 0.055) * 2);
+    const fujiDist = Math.abs(x - 246);
+    const fujiH = fujiDist < 58 ? Math.round((58 - fujiDist) * 0.36) : 0;
+    const topY = Math.min(ridgeA, 38 - fujiH);
+    const height = Math.max(2, 44 - topY);
+
+    if (fujiH > 0 && topY === 38 - fujiH) {
+      // 主峰：浅雾蓝山体 + 锯齿状晶莹雪冠
+      const snowLine = 17 + (fujiDist > 26 ? 99 : Math.round((fujiDist * fujiDist) / 72 + ((x * 3) % 3)));
+      px(ctx, x, topY, 1, height, '#5E80A6');
+      if (topY < snowLine) {
+        const capH = Math.min(height, snowLine - topY);
+        px(ctx, x, topY, 1, capH, x > 246 ? '#DCEEF9' : '#F6FBFF');
+      }
+      // 山峰东侧淡淡冬青阴影
+      if (x > 250 && topY + 2 < 44) {
+        ctx.fillStyle = 'rgba(38, 60, 92, 0.22)';
+        ctx.fillRect(x, topY + 4, 1, 44 - topY - 4);
+      }
+    } else {
+      px(ctx, x, topY, 1, height, '#7B9EC0');
+      px(ctx, x, topY, 1, 2, '#E4F3FC');
+      px(ctx, x, topY + 2, 1, 1, '#B6D3EB');
+    }
+  }
+
+  // 3. 左右两侧覆雪常青雪松剪影（营造日式露天汤池深远意境）
+  const pines = [
+    { x: 42, h: 20, w: 12 },
+    { x: 64, h: 25, w: 14 },
+    { x: 96, h: 17, w: 11 },
+    { x: 356, h: 19, w: 12 },
+    { x: 382, h: 26, w: 15 },
+    { x: 422, h: 21, w: 13 },
+  ];
+  for (const pine of pines) {
+    const baseY = 42;
+    for (let layer = 0; layer < 3; layer++) {
+      const ly = baseY - pine.h + layer * 6;
+      const lw = Math.max(4, Math.round(pine.w * (0.45 + layer * 0.28)));
+      const lh = 8;
+      for (let dy = 0; dy < lh; dy++) {
+        const span = Math.max(2, Math.round(((dy + 1) / lh) * lw));
+        px(ctx, pine.x - span, ly + dy, span * 2, 1, dy < 2 ? '#EEF7FC' : layer === 2 ? '#29443B' : '#36584C');
+      }
+      // 树枝左缘高光雪帽
+      px(ctx, pine.x - Math.round(lw * 0.5), ly + 1, Math.max(2, Math.round(lw * 0.5)), 1, '#D1E7F6');
+    }
+  }
+
+  // 4. 竹垣护栏（左右翼编织金棕竹篱，顶部覆着厚实软雪枕）
+  for (const fence of [
+    { x: 14, w: 124 },
+    { x: 342, w: 124 },
+  ]) {
+    // 竖排竹竿与明暗层次
+    for (let x = fence.x + 2; x < fence.x + fence.w - 2; x += 6) {
+      px(ctx, x, 37, 4, 21, '#7D6840');
+      px(ctx, x, 37, 1, 21, '#A68D5A');
+      px(ctx, x + 3, 37, 1, 21, '#54452B');
+    }
+    // 两道横向剖竹压条与黑绳交叉结
+    px(ctx, fence.x, 42, fence.w, 2, '#9E8552');
+    px(ctx, fence.x, 44, fence.w, 1, '#4C3E26');
+    px(ctx, fence.x, 51, fence.w, 2, '#9E8552');
+    px(ctx, fence.x, 53, fence.w, 1, '#4C3E26');
+    for (let kx = fence.x + 14; kx < fence.x + fence.w - 10; kx += 24) {
+      px(ctx, kx, 41, 2, 4, '#241D18');
+      px(ctx, kx, 50, 2, 4, '#241D18');
+    }
+    // 顶部软萌蓬松积雪枕
+    px(ctx, fence.x, 35, fence.w, 3, '#F4FAFF');
+    px(ctx, fence.x, 37, fence.w, 1, '#C5DFF0');
+    for (let sx = fence.x + 4; sx < fence.x + fence.w - 6; sx += 16) {
+      px(ctx, sx, 34, 9, 1, '#FFFFFF');
+    }
+  }
+
+  // 5. 中央嵌入式露天石砌温泉汤槽（x=136..344, y=38..59，热气涟漪与浮柚在渲染层动态描绘）
+  px(ctx, 136, 39, 208, 21, '#585E64');
+  px(ctx, 138, 41, 204, 15, '#2E8394');
+  px(ctx, 140, 42, 200, 11, '#4FB8C8');
+  px(ctx, 140, 42, 200, 4, '#79D6E6');
+  // 汤槽周围错落圆润温泉鹅卵石与软雪帽
+  const rocks = [
+    { x: 132, y: 39, w: 12, h: 7 },
+    { x: 146, y: 37, w: 10, h: 6 },
+    { x: 170, y: 38, w: 13, h: 5 },
+    { x: 214, y: 37, w: 11, h: 6 },
+    { x: 266, y: 38, w: 12, h: 5 },
+    { x: 306, y: 37, w: 13, h: 6 },
+    { x: 326, y: 39, w: 16, h: 7 },
+  ];
+  for (const r of rocks) {
+    px(ctx, r.x + 1, r.y, r.w - 2, r.h, '#626A72');
+    px(ctx, r.x, r.y + 1, r.w, Math.max(1, r.h - 2), '#626A72');
+    px(ctx, r.x + 1, r.y + 1, r.w - 2, Math.max(1, r.h - 2), '#7D868F');
+    px(ctx, r.x + 2, r.y - 1, r.w - 4, 2, '#F2FAFF');
+    px(ctx, r.x + 1, r.y, r.w - 2, 1, '#DCEEF9');
+  }
+  // 左侧竹制添水（ししおどし）引泉竹筒（滴水光点在渲染层叠绘）
+  px(ctx, 122, 34, 18, 4, '#739448');
+  px(ctx, 122, 34, 18, 1, '#A4C86C');
+  px(ctx, 122, 37, 18, 1, '#445C29');
+  px(ctx, 126, 38, 3, 18, '#5C7A3A');
+
+  // 6. 两侧暖桧木廊柱与檐顶积雪 + 左侧雪见灯笼 + 右侧「ゆ」靛蓝小暖帘
+  for (const colX of [14, CANVAS_WIDTH - 30]) {
+    px(ctx, colX, 6, 16, 58, '#5A3A24');
+    px(ctx, colX + 2, 8, 12, 54, '#8A5E3B');
+    px(ctx, colX + 2, 8, 3, 54, '#BA8B5E');
+    px(ctx, colX + 11, 8, 3, 54, '#462C1A');
+    // 柱顶雪帽
+    px(ctx, colX - 1, 6, 18, 3, '#F4FAFF');
+    px(ctx, colX - 1, 9, 18, 1, '#C2DCEE');
+  }
+  // 左侧暖木雪见灯笼（x=64, y=28..56，柔琥珀光晕在渲染层叠绘）
+  px(ctx, 64, 42, 4, 15, '#5E402A');
+  px(ctx, 59, 55, 14, 3, '#4B3220');
+  px(ctx, 57, 29, 18, 3, '#5E402A');
+  px(ctx, 59, 27, 14, 2, '#F4FAFF');
+  px(ctx, 60, 32, 12, 10, '#4E3422');
+  px(ctx, 62, 33, 8, 8, '#FFE8A8');
+  px(ctx, 64, 34, 4, 6, '#FFF7DA');
+  // 右侧靛蓝「ゆ」温泉小暖帘挂杆（x=384..424, y=10..27）
+  px(ctx, 382, 9, 44, 2, '#4A301F');
+  for (let ni = 0; ni < 2; ni++) {
+    const nx = 385 + ni * 20;
+    px(ctx, nx, 11, 18, 16, '#284060');
+    px(ctx, nx + 1, 11, 16, 1, '#41608A');
+    px(ctx, nx, 26, 18, 1, '#1B2C42');
+    // 左片画温泉圆弧三缕热气徽，右片画清晰圆润「ゆ」像素字形
+    if (ni === 0) {
+      px(ctx, nx + 4, 20, 10, 2, '#F4EFE4');
+      px(ctx, nx + 6, 15, 1, 4, '#F4EFE4');
+      px(ctx, nx + 9, 14, 1, 5, '#F4EFE4');
+      px(ctx, nx + 12, 15, 1, 4, '#F4EFE4');
+    } else {
+      // 左侧竖钩 + 中部「ゆ」圆弧曲线 + 竖笔穿心
+      px(ctx, nx + 4, 15, 1, 7, '#F4EFE4');
+      px(ctx, nx + 5, 21, 1, 1, '#F4EFE4');
+      px(ctx, nx + 7, 16, 4, 1, '#F4EFE4');
+      px(ctx, nx + 6, 17, 1, 3, '#F4EFE4');
+      px(ctx, nx + 11, 16, 2, 1, '#F4EFE4');
+      px(ctx, nx + 13, 17, 1, 3, '#F4EFE4');
+      px(ctx, nx + 11, 20, 2, 1, '#F4EFE4');
+      px(ctx, nx + 9, 14, 1, 9, '#F4EFE4');
+      px(ctx, nx + 8, 22, 1, 1, '#F4EFE4');
+    }
+  }
+
+  // 7. 露台石阶护沿（y=56..64）
+  px(ctx, 14, 57, CANVAS_WIDTH - 28, 4, '#7E654B');
+  px(ctx, 14, 57, CANVAS_WIDTH - 28, 1, '#B39879');
+  px(ctx, 14, 61, CANVAS_WIDTH - 28, 3, '#443226');
+
+  // 8. 温润中暗桧木风化露台木板地板（突出银白 Haru、暖金 Chuyi 与红/青技能特效）
+  const plankH = 12;
+  const floorPalette = ['#6C5A4C', '#625043', '#736052', '#5B4A3E'];
+  for (let y = 64; y < CANVAS_HEIGHT - 14; y++) {
+    const row = Math.floor((y - 64) / plankH);
+    const localY = (y - 64) % plankH;
+    const offset = (row % 2) * 28;
+    for (let x = 18; x < CANVAS_WIDTH - 18; x++) {
+      const col = Math.floor((x + offset) / 56);
+      const localX = (x + offset) % 56;
+      let color = floorPalette[(row * 7 + col * 3) % floorPalette.length];
+      if (localY === 0) color = '#3E322B';
+      else if (localY === 1 && localX > 1 && localX < 54) color = '#846F5E';
+      else if (localX === 0) color = '#362B24';
+      else if (localY % 4 === 2 && hash2D(x >> 2, y) > 0.72) color = '#504036';
+      px(ctx, x, y, 1, 1, color);
+    }
+  }
+
+  // 四角手工圆润柔雪枕积雪（替代杂点条带，画面更干净温润）
+  const drawSnowCorner = (ox: number, oy: number, dirX: 1 | -1, dirY: 1 | -1, w: number, h: number) => {
+    for (let dy = 0; dy < h; dy++) {
+      const span = Math.max(0, Math.round(w * (1 - Math.pow(dy / h, 1.35))));
+      if (span <= 0) continue;
+      for (let dx = 0; dx < span; dx++) {
+        const pxX = dirX === 1 ? ox + dx : ox - dx;
+        const pxY = dirY === 1 ? oy + dy : oy - dy;
+        const edgeShade = dx >= span - 2 || dy >= h - 2;
+        px(ctx, pxX, pxY, 1, 1, edgeShade ? '#BDD8EC' : dy < 2 && dirY === 1 ? '#FFFFFF' : '#EBF5FC');
+      }
+    }
+  };
+  drawSnowCorner(22, 64, 1, 1, 34, 11);
+  drawSnowCorner(CANVAS_WIDTH - 23, 64, -1, 1, 34, 11);
+  drawSnowCorner(22, CANVAS_HEIGHT - 19, 1, -1, 24, 9);
+  drawSnowCorner(CANVAS_WIDTH - 23, CANVAS_HEIGHT - 19, -1, -1, 24, 9);
+
+  drawArenaBorderOverlay(ctx, '#2C3742', '#647C8E');
+  // 藏青青海波 × 暖金温泉露台编织垫（与双猫极度对比协调）
+  drawThemedRug(ctx, '#223547', '#324C63', '#E6C37E', '#2A4156', '#456885', '#213445', '#F2EDE2', 'onsen');
+
+  // 9. 冬日斜照清透日光柱 + 左侧雪见灯笼暖金光晕（裁剪在木地板内）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(20, 64, CANVAS_WIDTH - 40, CANVAS_HEIGHT - 78);
+  ctx.clip();
+  for (const bx of [86, 250]) {
+    ctx.fillStyle = 'rgba(232, 248, 255, 0.11)';
+    ctx.beginPath();
+    ctx.moveTo(bx, 64);
+    ctx.lineTo(bx + 70, 64);
+    ctx.lineTo(bx + 132, 192);
+    ctx.lineTo(bx + 42, 192);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const lanternGlow = ctx.createRadialGradient(66, 64, 4, 66, 78, 56);
+  lanternGlow.addColorStop(0, 'rgba(255, 218, 134, 0.24)');
+  lanternGlow.addColorStop(0.55, 'rgba(255, 192, 108, 0.09)');
+  lanternGlow.addColorStop(1, 'rgba(255, 178, 96, 0)');
+  ctx.fillStyle = lanternGlow;
+  ctx.fillRect(16, 56, 112, 84);
+  ctx.restore();
+}
+
 /** 根据主题构建完整背景离屏缓存 */
 export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -970,6 +1228,8 @@ export function buildArenaBackground(theme: ArenaThemeId = 'living'): HTMLCanvas
     drawGreenhouseBackground(ctx);
   } else if (theme === 'cafe') {
     drawCafeBackground(ctx);
+  } else if (theme === 'onsen') {
+    drawOnsenBackground(ctx);
   } else {
     drawLivingBackground(ctx);
   }

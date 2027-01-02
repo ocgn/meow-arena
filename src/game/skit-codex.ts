@@ -1,8 +1,8 @@
 /**
  * 《喵星竞技场（Meow Arena）》双猫羁绊剧情图鉴模块
  *
- * 严格保持零 DOM / Canvas 依赖，单源真理映射 SKIT_SCRIPTS 全部 19 部小剧场
- * （开场 9 / Boss 击败 5 / 凯旋 5），支持独立 localStorage 持久化、老存档静默补发、
+ * 严格保持零 DOM / Canvas 依赖，单源真理映射 SKIT_SCRIPTS 全部 20 部小剧场
+ * （开场 10 / Boss 击败 5 / 凯旋 5），支持独立 localStorage 持久化、老存档静默补发、
  * 分类筛选、连播列表构建与情绪角标解析。
  */
 
@@ -54,15 +54,16 @@ export interface SkitCodexDef {
   unlockHint: string;
 }
 
-/** 固定排序的 19 部双猫小剧场清单（开场 9 + Boss 击败 5 + 凯旋 5） */
+/** 固定排序的 20 部双猫小剧场清单（开场 10 + Boss 击败 5 + 凯旋 5） */
 export const SKIT_CODEX_ORDER: readonly string[] = [
-  // 开场小剧场（9）
+  // 开场小剧场（10）
   'intro_living_1',
   'intro_living_2',
   'intro_balcony',
   'intro_study',
   'intro_greenhouse',
   'intro_cafe',
+  'intro_onsen',
   'intro_boss_rush',
   'intro_daily',
   'intro_coop',
@@ -80,7 +81,7 @@ export const SKIT_CODEX_ORDER: readonly string[] = [
   'victory_sprint10',
 ] as const;
 
-/** 全部 19 部双猫小剧场图鉴元数据（严格与 SKIT_SCRIPTS 键集合 1:1 对应） */
+/** 全部 20 部双猫小剧场图鉴元数据（严格与 SKIT_SCRIPTS 键集合 1:1 对应） */
 export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
   intro_living_1: {
     id: 'intro_living_1',
@@ -129,6 +130,14 @@ export const SKIT_CODEX_DEFS: Record<string, SkitCodexDef> = {
     tagLabel: '雨夜咖啡',
     accentColor: '#E5B278',
     unlockHint: '在雨夜咖啡角主题开局',
+  },
+  intro_onsen: {
+    id: 'intro_onsen',
+    title: '柚子暖汤与湿肉垫',
+    trigger: 'intro',
+    tagLabel: '晴雪温泉',
+    accentColor: '#9CE3F2',
+    unlockHint: '在晴雪温泉主题开局',
   },
   intro_boss_rush: {
     id: 'intro_boss_rush',
@@ -343,7 +352,7 @@ export function formatSkitCodexSummary(codex: SkitCodexData): SkitCodexSummary {
   };
 }
 
-/** 统计全部 19 部剧本中双猫各自的台词句数（用于第 20 格满版统计卡） */
+/** 统计全部 20 部剧本中双猫各自的台词句数（用于剧情图鉴顶栏统计摘要） */
 export function getSkitDialogueStats(): { haruLines: number; chuyiLines: number; totalLines: number } {
   let haruLines = 0;
   let chuyiLines = 0;
@@ -390,6 +399,7 @@ export function syncSkitCodexFromProgress(
   if (snap.visitedThemes.includes('study')) add('intro_study');
   if (snap.visitedThemes.includes('greenhouse')) add('intro_greenhouse');
   if (snap.visitedThemes.includes('cafe')) add('intro_cafe');
+  if (snap.visitedThemes.includes('onsen')) add('intro_onsen');
 
   if (snap.bossCodex.boss_robovac?.defeated) add('boss_ko_robovac');
   if (snap.bossCodex.boss_vacuum_golem?.defeated) add('boss_ko_golem');

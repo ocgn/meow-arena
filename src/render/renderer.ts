@@ -148,6 +148,22 @@ const CAFE_DUST_SEEDS = Array.from({ length: 12 }, (_, i) => ({
   warm: i % 3 !== 0,
 }));
 
+/** 晴雪露台温泉角：晴空飘雪、浮云与钻石星尘微光种子 */
+const ONSEN_SNOW_SEEDS = Array.from({ length: 18 }, (_, i) => ({
+  baseX: 28 + ((i * 29 + (i % 5) * 9) % 424),
+  speedY: 13 + (i % 4) * 3.8,
+  driftX: -7 - (i % 3) * 2.5,
+  phase: i * 1.51,
+  size: i % 4 === 0 ? 2 : 1,
+  sparkle: i % 6 === 0,
+}));
+
+const ONSEN_CLOUD_SEEDS = [
+  { x0: 54, y: 12, w: 28, speed: 3.1 },
+  { x0: 176, y: 10, w: 34, speed: 2.3 },
+  { x0: 320, y: 14, w: 26, speed: 3.6 },
+] as const;
+
 /** Y-sort 可渲染条目 */
 interface DrawableEntry {
   sortY: number;
@@ -304,13 +320,14 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.ctx.imageSmoothingEnabled = false;
     this.assets = assets;
-    // 预烘焙全部四套主题离屏背景，切换零卡顿
+    // 预烘焙全部六套主题离屏背景，切换零卡顿
     this.bgs = {
       living: buildArenaBackground('living'),
       balcony: buildArenaBackground('balcony'),
       study: buildArenaBackground('study'),
       greenhouse: buildArenaBackground('greenhouse'),
       cafe: buildArenaBackground('cafe'),
+      onsen: buildArenaBackground('onsen'),
     };
 
     // 复用离屏闪白着色画布（适配最大 64×64 Boss 精灵）
@@ -441,7 +458,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.47',
+      versionLabel: 'v0.48',
     });
   }
 
@@ -453,7 +470,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.47',
+      versionLabel: 'v0.48',
       filterMode,
     });
   }
@@ -464,7 +481,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.47',
+      versionLabel: 'v0.48',
     });
   }
 
@@ -777,7 +794,7 @@ export class GameRenderer {
     // 1. 预烘焙多主题竞技场背景
     ctx.drawImage(this.bgs[state.arenaTheme], 0, 0);
 
-    // 1.5 分主题动态环境细节（白云/微风窗帘/挂钟、晚霞海鸥/串灯/风吹盆栽、星月/流星/烛火/暖灯飞蛾、温室天窗云影/垂吊蕨篮/小蝴蝶、咖啡角雨滴玻璃/暖黄吊灯/窗台热气）
+    // 1.5 分主题动态环境细节（客厅/阳台/温室/咖啡/温泉/书房）
     if (state.arenaTheme === 'living') {
       this.drawWindowClouds(state.time);
       this.drawWallClock(state.time);
@@ -787,6 +804,8 @@ export class GameRenderer {
       this.drawGreenhouseSkylight(state.time);
     } else if (state.arenaTheme === 'cafe') {
       this.drawCafeWindowsAndLights(state.time);
+    } else if (state.arenaTheme === 'onsen') {
+      this.drawOnsenTerraceAndLights(state.time);
     } else {
       this.drawStudyWindowAndLamp(state.time);
     }
@@ -1482,7 +1501,7 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 9.5 分主题飘浮微尘/萤火虫/星屑/落瓣/咖啡暖灯浮尘氛围粒子
+    // 9.5 分主题飘浮微尘/萤火虫/星屑/落瓣/咖啡暖灯浮尘/晴雪飘雪与热气氛围粒子
     if (state.arenaTheme === 'living') {
       this.drawSunDust(state.time);
     } else if (state.arenaTheme === 'balcony') {
@@ -1491,6 +1510,8 @@ export class GameRenderer {
       this.drawGreenhousePetals(state.time);
     } else if (state.arenaTheme === 'cafe') {
       this.drawCafeAmbience(state.time);
+    } else if (state.arenaTheme === 'onsen') {
+      this.drawOnsenSnowAndSteam(state.time);
     } else {
       this.drawStudyStarDust(state.time);
     }
@@ -2136,6 +2157,116 @@ export class GameRenderer {
     }
   }
 
+  /** 绘制晴雪露台温泉角动态晴云、汤池波光与浮柚、竹筒滴水、升腾白雾及雪见灯笼暖光 */
+  private drawOnsenTerraceAndLights(time: number): void {
+    const ctx = this.ctx;
+
+    // 1. 晴空缓移冬日白云（裁切于廊柱之间，避免越界）
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(30, 6, CANVAS_WIDTH - 60, 22);
+    ctx.clip();
+    for (const cloud of ONSEN_CLOUD_SEEDS) {
+      const cx = 30 + (((cloud.x0 + time * cloud.speed) % (CANVAS_WIDTH - 30)) - 28);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+      ctx.fillRect(Math.round(cx), cloud.y + 2, cloud.w, 4);
+      ctx.fillRect(Math.round(cx + 5), cloud.y, cloud.w - 10, 3);
+      ctx.fillStyle = 'rgba(210, 234, 250, 0.65)';
+      ctx.fillRect(Math.round(cx + 2), cloud.y + 5, cloud.w - 4, 1);
+    }
+    ctx.restore();
+
+    // 2. 中央露天汤池碧青水面涟漪与两颗轻晃金黄柚子
+    for (let i = 0; i < 6; i++) {
+      const rx = 152 + ((i * 33 + Math.round(Math.sin(time * 1.4 + i) * 6)) % 176);
+      const ry = 44 + (i % 3) * 3;
+      const w = 6 + ((i * 3) % 5);
+      const alpha = 0.25 + (Math.sin(time * 2.1 + i * 1.3) * 0.5 + 0.5) * 0.3;
+      ctx.fillStyle = `rgba(216, 250, 255, ${alpha.toFixed(2)})`;
+      ctx.fillRect(rx, ry, w, 1);
+    }
+    for (const [yx0, phase] of [
+      [196, 0.4],
+      [284, 2.2],
+    ] as const) {
+      const bobY = 47 + Math.round(Math.sin(time * 2.2 + phase) * 0.8);
+      const driftX = yx0 + Math.round(Math.cos(time * 0.9 + phase) * 2.2);
+      ctx.fillStyle = '#D8FAFF';
+      ctx.fillRect(driftX - 1, bobY + 3, 6, 1);
+      ctx.fillStyle = '#BF851C';
+      ctx.fillRect(driftX, bobY, 4, 3);
+      ctx.fillStyle = '#F2C238';
+      ctx.fillRect(driftX, bobY, 4, 2);
+      ctx.fillStyle = '#FFF49E';
+      ctx.fillRect(driftX, bobY, 2, 1);
+      ctx.fillStyle = '#4B9A52';
+      ctx.fillRect(driftX + 2, bobY - 1, 2, 1);
+    }
+
+    // 3. 左侧竹制引泉筒（ししおどし）晶莹滴水
+    const dripPhase = (time * 1.5) % 1;
+    const dripY = 38 + Math.round(dripPhase * 10);
+    ctx.fillStyle = 'rgba(184, 246, 255, 0.85)';
+    ctx.fillRect(139, dripY, 2, 2);
+    if (dripPhase > 0.85) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(137, 47, 6, 1);
+    }
+
+    // 4. 露天汤池升腾的柔和奶白热雾
+    const steamRate = this.accessibility.reduceFlash ? 0.5 : 1;
+    for (let i = 0; i < 6; i++) {
+      const baseX = 162 + i * 32;
+      for (let k = 0; k < 3; k++) {
+        const cyc = (time * 0.42 * steamRate + i * 0.19 + k * 0.33) % 1;
+        const sx = baseX + Math.round(Math.sin(cyc * Math.PI * 2 + i) * 3.5);
+        const sy = 42 - Math.round(cyc * 18);
+        const a = Math.sin(cyc * Math.PI) * 0.42;
+        ctx.fillStyle = `rgba(246, 252, 255, ${a.toFixed(2)})`;
+        ctx.fillRect(sx, sy, 4, 3);
+      }
+    }
+
+    // 5. 左侧雪见灯笼温暖呼吸光晕（兼容减少闪烁模式）
+    const pulse = this.accessibility.reduceFlash ? 1 : 0.92 + Math.sin(time * 2.5) * 0.06;
+    ctx.save();
+    const g = ctx.createRadialGradient(66, 37, 2, 66, 38, 30);
+    g.addColorStop(0, `rgba(255, 234, 166, ${(0.38 * pulse).toFixed(2)})`);
+    g.addColorStop(0.55, `rgba(255, 196, 108, ${(0.14 * pulse).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(255, 180, 96, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(34, 8, 64, 60);
+    ctx.restore();
+
+    // 6. 右侧靛蓝「ゆ」小暖帘下缘轻风微晃高光
+    const sway = Math.round(Math.sin(time * 1.9) * 1);
+    ctx.fillStyle = 'rgba(244, 239, 228, 0.24)';
+    ctx.fillRect(386 + sway, 25, 16, 1);
+    ctx.fillRect(406 + sway, 25, 16, 1);
+  }
+
+  /** 绘制晴雪露台斜飘雪花、钻石星尘微光与北缘散逸暖雾 */
+  private drawOnsenSnowAndSteam(time: number): void {
+    const ctx = this.ctx;
+    const rate = this.accessibility.reduceFlash ? 0.58 : 1;
+    const spanY = CANVAS_HEIGHT - 84;
+    for (const seed of ONSEN_SNOW_SEEDS) {
+      const y = 62 + Math.round((time * seed.speedY * rate + seed.phase * 47) % spanY);
+      const rawX = seed.baseX + Math.sin(time * 1.1 + seed.phase) * 9 + time * seed.driftX * rate;
+      const x = 22 + (((Math.round(rawX) - 22) % (CANVAS_WIDTH - 44)) + (CANVAS_WIDTH - 44)) % (CANVAS_WIDTH - 44);
+      if (seed.sparkle) {
+        const a = this.accessibility.reduceFlash
+          ? 0.35
+          : 0.2 + (Math.sin(time * 3.1 + seed.phase) * 0.5 + 0.5) * 0.55;
+        ctx.fillStyle = `rgba(218, 248, 255, ${a.toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 2);
+      } else {
+        ctx.fillStyle = seed.size === 2 ? 'rgba(248, 252, 255, 0.82)' : 'rgba(220, 242, 255, 0.68)';
+        ctx.fillRect(x, y, seed.size, seed.size);
+      }
+    }
+  }
+
   /** 绘制可互动滚动小绿毛线球 */
   private drawDecorBall(state: GameState): void {
     const ctx = this.ctx;
@@ -2366,7 +2497,8 @@ export class GameRenderer {
       obs.kind === 'bookStack' ||
       obs.kind === 'planter' ||
       obs.kind === 'greenhousePot' ||
-      obs.kind === 'cafeMug'
+      obs.kind === 'cafeMug' ||
+      obs.kind === 'onsenTub'
     ) {
       const damaged = obs.hp <= obs.maxHp * 0.55;
       const r =
@@ -2386,9 +2518,13 @@ export class GameRenderer {
                 ? damaged
                   ? PROP_RECTS.cafeMugDamaged
                   : PROP_RECTS.cafeMugIntact
-                : damaged
-                  ? PROP_RECTS.boxDamaged
-                  : PROP_RECTS.boxIntact;
+                : obs.kind === 'onsenTub'
+                  ? damaged
+                    ? PROP_RECTS.onsenTubDamaged
+                    : PROP_RECTS.onsenTubIntact
+                  : damaged
+                    ? PROP_RECTS.boxDamaged
+                    : PROP_RECTS.boxIntact;
       // 推撞摇晃偏移（整数像素对齐保持清晰）
       let wobbleX = 0;
       if (obs.wobbleTimer && obs.wobbleTimer > 0) {
