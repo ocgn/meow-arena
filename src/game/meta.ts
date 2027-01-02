@@ -568,6 +568,7 @@ export const NEST_DECOR_ORDER: readonly NestDecorId[] = [
   'star_rug',
   'fish_crown',
   'cafe_nook',
+  'onsen_nook',
 ] as const;
 
 export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
@@ -613,6 +614,16 @@ export const NEST_DECORS: Record<NestDecorId, NestDecorDef> = {
     seasonLabel: '咖啡限定',
     seasonAccent: '#E8A85C',
   },
+  onsen_nook: {
+    id: 'onsen_nook',
+    name: '桧木暖汤窝',
+    desc: '青海波竹席桧木软窝，配金柚汤碟与雪见暖灯',
+    cost: 70,
+    frameIndex: 5,
+    accentColor: '#75D9E6',
+    seasonLabel: '温泉限定',
+    seasonAccent: '#6CE0EB',
+  },
 };
 
 /** 配饰槽位顺序与显示名称 */
@@ -644,10 +655,12 @@ export const ACCESSORY_ORDER: readonly AccessoryId[] = [
   'red_bow',
   'mini_crown',
   'reindeer_antlers',
+  'yuzu_hat',
   'bell_collar',
   'star_scarf',
   'zongzi_bell',
   'winter_scarf',
+  'onsen_yukata',
   'round_glasses',
   'blush_flower',
   'lantern_charm',
@@ -746,12 +759,34 @@ export const ACCESSORY_DEFS: Record<AccessoryId, AccessoryDef> = {
     id: 'winter_scarf',
     slot: 'neck',
     name: '冬日红白围巾',
-    desc: '粗针织红白斜条围脖配蓬松奶油流苏',
+    desc: '红白斜条针织围脖配白流苏',
     cost: 34,
     iconIndex: 9,
     accentColor: '#FF8A94',
     seasonLabel: '冬季限定',
     seasonAccent: '#9CEBFF',
+  },
+  yuzu_hat: {
+    id: 'yuzu_hat',
+    slot: 'head',
+    name: '柚子头饰',
+    desc: '粉边白手巾顶圆亮金柚与叶',
+    cost: 36,
+    iconIndex: 10,
+    accentColor: '#FFE066',
+    seasonLabel: '温泉限定',
+    seasonAccent: '#FFE066',
+  },
+  onsen_yukata: {
+    id: 'onsen_yukata',
+    slot: 'neck',
+    name: '温泉浴衣领',
+    desc: '靛青青海波交领配绯红腰带',
+    cost: 42,
+    iconIndex: 11,
+    accentColor: '#75C6E8',
+    seasonLabel: '温泉限定',
+    seasonAccent: '#6CE0EB',
   },
 };
 

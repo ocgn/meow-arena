@@ -2,6 +2,26 @@
 
 > 记录按北京时间倒序排列。
 
+## 2027-01-02 18:56（北京时间）· v0.50.0 「桧木暖汤窝」与双猫「柚子头饰 / 温泉浴衣领」限定配饰
+
+- **本次目标**：推进阶段十四第二项——扩展「晴雪温泉」专属小窝装扮 **「桧木暖汤窝（`onsen_nook`）」** 与两款温泉限定像素配饰 **「柚子头饰（`yuzu_hat`）」** / **「温泉浴衣领（`onsen_yukata`）」**，全链路同步战斗精灵、64×64 头像叠层、`800×960` 拍立得合照及 `6×1` / `6×2` 满版档案网格，全端版本号对齐 **`v0.50`** / **`v0.50.0`**。
+- **精细像素资产与两轮透明底放大目检（[`scripts/generate_sprites.py`](scripts/generate_sprites.py)）**：
+  - `nest_decor_sheet.png`：`240×40` → **`288×40`**（`4029` 字节，6 套）：新增第 5 帧 `onsen_nook`——青海波竹席圆垫、古铜金锁边与四角软雪枕、暖桧木竖板软窝与连续平滑古铜箍带/铆钉、浴巾内垫三缕粉红汤徽+浅青波弧、迷你粉条纹折叠手巾、左上碧青金柚汤碟与竹勺、右上雪见石灯笼及轮廓外柔雾白汽；
+  - `accessories_sheet.png`：`160×16` → **`192×16`**（`2207` 字节，12 款）；`accessories_portrait_sheet.png`：`640×64` → **`768×64`**（`5474` 字节，12 款）；
+  - 经两轮 `12×`/`4×` 透明棋盘底目检精雕：优化 `onsen_nook` 连续古铜桶箍与中心汤徽、`yuzu_hat` 紧贴果蒂的嫩绿双叶与圆角粉边白手巾、`onsen_yukata` 对称 V 形白中衣内领与传统右衽靛青青海波交领及去除底部突兀像素改用优雅短垂带，严格保留 Haru 黑爪垫与 Chuyi 黑色猞猁耳尖毛簇。
+- **数据层、实景特效、拍立得与界面升级**：
+  - [`src/game/types.ts`](src/game/types.ts) 与 [`src/game/meta.ts`](src/game/meta.ts)：`NEST_DECOR_ORDER` 扩至 **6** 套（新增 `onsen_nook`，`70` 罐，`温泉限定`）、`ACCESSORY_ORDER` 扩至 **12** 款（新增 `yuzu_hat` `36` 罐 / `head` / `iconIndex 10` 与 `onsen_yukata` `42` 罐 / `neck` / `iconIndex 11`，均标 `温泉限定`）；
+  - [`src/render/accessory-anchors.ts`](src/render/accessory-anchors.ts)：`yuzu_hat` 对齐额顶 `hx - 7, hy - 18`，`onsen_yukata` 对齐颈胸并接入 **Chuyi 狮吼帧 `roarDy = +4` 自动避嘴下移**；
+  - [`src/render/renderer.ts`](src/render/renderer.ts) 与 [`src/render/polaroid-card.ts`](src/render/polaroid-card.ts)：为 `onsen_nook` 接入雪见石灯笼暖琥珀光晕、金柚汤碟碧青微光及战斗内动态升腾整数像素蒸汽（兼容 `reduceFlash`），拍立得合照同步展示桧木暖汤窝与双猫温泉装扮；
+  - [`src/styles.css`](src/styles.css) 与 [`src/ui/overlay.ts`](src/ui/overlay.ts)：`.nest-grid` 升级 **`6×1` 单行等宽（`154px`）**、`.acc-grid` 升级 **`6×2` 满版对称 12 格**（`background-size` 同步扩至 `432px`/`384px`），并精简配饰文案为 `含 6 款限定配饰` 与单行零省略号描述；
+  - [`src/render/assets.ts`](src/render/assets.ts) 精确同步三张图集字节数，`package.json`、`index.html`、`overlay.ts`、`renderer.ts`、`compare-chart.ts`、`polaroid-card.ts`、`share-card.ts`、`README.md` 统一对齐至 **`v0.50`** / **`v0.50.0`**（`docs/sw.js` 刷新为 **`meow-arena-precache-v0.50.0-d3009d7cd8`**，预缓存 **50** 项约 **907 KB**）。
+- **实机无头浏览器目检（`1280×720`）**：
+  - Headless Chrome CDP 全面核验标题页（`v0.50`，`570 === 570`）、**小窝皮肤页签**（`tabRows: 1`、`nestRows: 1`、`cardWidths: [154×6]`、`498 === 498` 零溢出）、**配饰称号页签**（`accRows: 2`、`12` 格等高 `112px`、**12 张描述 `sw === cw && sh === ch` 零省略号**、`627 === 627` 零溢出）、**`800×960` 晴雪温泉拍立得合照 PNG** 与 **晴雪温泉实战画面**，控制台 **0 报错**。
+  - 首轮目检发现 3 条新/冬季配饰描述尾部出现 `…` 省略号，已即刻精简字数并二次复测归零；另记录既有遗留小细节供下轮顺手清理：胜场称号墙 `triple_crown` / `meow_emperor` 文案仍写「五冠制霸者 / 全 10 种敌人」，标题页「小窝换装」按钮在 6 场景胶囊后换至第二行。
+- **测试覆盖与校验**：扩展 [`tests/meta.test.ts`](tests/meta.test.ts)、[`tests/wardrobe-and-titles.test.ts`](tests/wardrobe-and-titles.test.ts) 与 [`tests/polaroid.test.ts`](tests/polaroid.test.ts)；全套 **41 文件 / 219 项用例**、`npm run typecheck` 与 `npm run build` 全部通过。
+- **隐私检查**：仓库与 `docs/` 内零 `.jpg/.jpeg/.heic/.heif/.bmp/.webp` 原始照片文件，`public/assets/sprites/` 精确维持 **`40`** 项、`public/assets/icons/` 精确维持 **`5`** 项。
+- **下一轮建议**：推进阶段十四第三项——新增局内「连击评级联动挑战」与高阶成就徽章（S/SS/喵星传说达成里程碑、冲刺取消拍大师、晴雪温泉巡礼者），扩展玩具箱至 12 件，并顺手对齐称号墙「六冠制霸者 / 全 11 种敌人」文案。
+
 ## 2027-01-02 18:04（北京时间）· v0.49.0 第 6 位高阶多阶段 Boss「晴雪温泉机械狸猫 T-VI」与「六冠至尊」奖励体系（阶段十四启动）
 
 - **本次目标**：正式开启阶段十四第一项——上线 **第 6 位高阶多阶段 Boss「晴雪温泉机械狸猫 T-VI（`boss_onsen_tanuki`）」**（对应第 6 套主题 `onsen` 晴雪露台温泉角，W30/60… 第六轮压轴）、`384×64` 六帧精灵表与 `20×20` 严格对称徽章、三段招牌招式（**柚子爆弹阵 / 竹筒水炮齐射 / 温泉雾隐冲阵二阶段**）及全链路 **「六冠至尊」** 奖励体系，全端版本号对齐 **`v0.49`** / **`v0.49.0`**。

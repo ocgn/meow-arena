@@ -5182,8 +5182,8 @@ def build_achievements_sheet() -> Image.Image:
 
 
 def build_nest_decor_sheet() -> Image.Image:
-    """生成 5 套双猫小窝装扮精灵表（240×40，每套 48×40，中心锚点 (24, 26)）。"""
-    sheet = Image.new("RGBA", (240, 40), (0, 0, 0, 0))
+    """生成 6 套双猫小窝装扮精灵表（288×40，每套 48×40，中心锚点 (24, 26)）。"""
+    sheet = Image.new("RGBA", (288, 40), (0, 0, 0, 0))
     outline = hex_rgba("#2B1A10")
 
     def make_base_bed(cv: PixelCanvas, outer_hi: RGBA, outer_dk: RGBA, inner_hi: RGBA, inner_dk: RGBA) -> None:
@@ -5354,6 +5354,114 @@ def build_nest_decor_sheet() -> Image.Image:
     ):
         b4.set(sx, sy, col)
     sheet.alpha_composite(b4.img, (192, 0))
+
+    # 5: onsen_nook 桧木暖汤窝（青海波竹席垫 + 桧木毛巾软窝 + 浅青「ゆ」/波纹压绣 + 金柚汤碟 + 雪见石灯笼 + 柔雾蒸汽）
+    b5 = PixelCanvas(48, 40)
+    # 底层青海波温泉竹席圆垫（藏青底 + 浅青波弧 + 古铜金锁边）
+    def seigaiha_col(x: int, y: int) -> RGBA:
+        gx = (x + (4 if (y // 4) % 2 else 0)) % 8
+        gy = y % 4
+        dx = gx - 4
+        dy = gy - 4
+        d2 = dx * dx + dy * dy
+        if 8 <= d2 <= 12 or 1 <= d2 <= 3:
+            return hex_rgba("#52A0B0")
+        return hex_rgba("#2D5F70") if (x + y) % 2 == 0 else hex_rgba("#1E3D4B")
+
+    b5.fill_ellipse(
+        24,
+        27.5,
+        20.8,
+        9.6,
+        lambda x, y, nx, ny: (
+            hex_rgba("#E0B468")
+            if nx * nx + ny * ny > 0.84
+            else seigaiha_col(x, y)
+        ),
+    )
+    # 外缘珍珠白/雪点缀
+    for ang_i in range(16):
+        a = ang_i * math.tau / 16
+        if ang_i % 2 == 0:
+            px = int(round(24 + math.cos(a) * 19.2))
+            py = int(round(27.5 + math.sin(a) * 8.7))
+            b5.set(px, py, hex_rgba("#EBF5FC"))
+    # 前景两侧轻薄软雪小枕（紧凑收边不抢金锁边轮廓）
+    b5.fill_ellipse(7.0, 33.2, 3.3, 1.7, lambda x, y, nx, ny: hex_rgba("#FFFFFF") if ny < -0.2 else (hex_rgba("#BDD8EC") if ny > 0.35 else hex_rgba("#EBF5FC")))
+    b5.fill_ellipse(41.0, 33.2, 3.3, 1.7, lambda x, y, nx, ny: hex_rgba("#FFFFFF") if ny < -0.2 else (hex_rgba("#BDD8EC") if ny > 0.35 else hex_rgba("#EBF5FC")))
+    # 桧木温泉桶软窝主体（暖桧木竖板 + 蓬松奶油白温泉浴巾内垫）
+    make_base_bed(
+        b5,
+        hex_rgba("#C89462"),
+        hex_rgba("#96653C"),
+        hex_rgba("#FFFFFF"),
+        hex_rgba("#D6E6F2"),
+    )
+    # 桧木竖板接缝暗线
+    for vx in (14, 18, 22, 26, 30, 34):
+        for vy in range(28, 35):
+            if b5.get(vx, vy)[3] > 0 and vy >= 30:
+                b5.set(vx, vy, hex_rgba("#6B472B"))
+    # 平滑贴合椭圆下弧的连续古铜金属箍带 + 亮铜铆钉
+    for bx in range(11, 38):
+        t = (bx - 24) / 14.0
+        by = int(round(32.3 - t * t * 2.7))
+        if b5.get(bx, by)[3] > 0:
+            is_hi = abs(bx - 24) <= 5
+            is_rivet = bx in (16, 32)
+            b5.set(bx, by, hex_rgba("#FFF2B2") if is_rivet else (hex_rgba("#E8BE6E") if is_hi else hex_rgba("#C28F3A")))
+            if by + 1 < 40 and b5.get(bx, by + 1)[3] > 0:
+                b5.set(bx, by + 1, hex_rgba("#8F6224"))
+    # 内垫中央柔和温泉波纹徽记（三道优雅浅青波弧 + 顶部一缕粉红汤徽，像 cafe_nook 爱心一样一眼辨识）
+    w_c = hex_rgba("#4EA7BA")
+    w_lt = hex_rgba("#8ED4E3")
+    for wx in (19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29):
+        wy = 26 + (0 if (wx // 2) % 2 == 0 else 1)
+        b5.set(wx, wy, w_c if wx % 2 == 0 else w_lt)
+    # 三缕经典迷你温泉汤徽（居中于内垫上侧）
+    st_m = hex_rgba("#EE7C8E")
+    st_h = hex_rgba("#F7B0BC")
+    for sx_i, ox in enumerate((21, 24, 27)):
+        b5.set(ox, 24, st_m)
+        b5.set(ox + (1 if sx_i != 1 else 0), 23, st_h)
+        b5.set(ox, 22, st_m)
+    # 右缘折叠小手巾卷（带清晰阴影边）
+    b5.fill_rect(29, 22, 5, 3, hex_rgba("#FFFDF6"))
+    b5.fill_rect(29, 24, 5, 1, hex_rgba("#B8C9D8"))
+    b5.fill_rect(29, 23, 5, 1, hex_rgba("#F08A9B"))
+    b5.set(30, 22, hex_rgba("#FFFFFF"))
+    # 左上迷你石砌金柚汤碟（碧青泉水 + 漂浮饱满金柚 + 竹制小汤勺）
+    b5.fill_ellipse(10.0, 19.6, 5.4, 3.2, lambda x, y, nx, ny: hex_rgba("#7C8794") if ny < 0 else hex_rgba("#4B5460"))
+    b5.fill_ellipse(10.0, 18.8, 4.1, 2.0, lambda x, y, nx, ny: hex_rgba("#B2F0FA") if ny < -0.3 else (hex_rgba("#2E8EA0") if ny > 0.35 else hex_rgba("#4FB8C8")))
+    b5.fill_ellipse(9.5, 17.4, 2.2, 1.8, lambda x, y, nx, ny: hex_rgba("#FFF4A8") if nx < -0.15 and ny < -0.1 else (hex_rgba("#C98218") if ny > 0.35 else hex_rgba("#F5B636")))
+    b5.set(9, 16, hex_rgba("#FFFFFF"))
+    b5.set(10, 15, hex_rgba("#66C452"))
+    b5.draw_line(12, 18, 15, 13, hex_rgba("#D6C27E"))
+    b5.set(15, 13, hex_rgba("#947E44"))
+    # 右上迷你雪见暖光石灯笼（雪顶笠帽 + 渐变琥珀灯芯 + 石柱底座）
+    b5.fill_poly([(35, 14), (40, 9), (45, 14)], lambda x, y: hex_rgba("#FFFFFF") if y <= 11 else (hex_rgba("#9BA4AE") if y == 12 else hex_rgba("#636B75")))
+    b5.fill_rect(39, 8, 2, 1, hex_rgba("#EBF5FC"))
+    b5.fill_rect(37, 14, 6, 4, hex_rgba("#525B66"))
+    b5.fill_rect(38, 15, 4, 2, hex_rgba("#FFC452"))
+    b5.fill_rect(39, 15, 2, 1, hex_rgba("#FFF8C8"))
+    b5.fill_rect(38, 16, 4, 1, hex_rgba("#E68A32"))
+    b5.fill_rect(39, 18, 2, 4, hex_rgba("#7C8794"))
+    b5.fill_rect(37, 22, 6, 2, hex_rgba("#4B5460"))
+    b5.fill_rect(38, 22, 4, 1, hex_rgba("#9BA4AE"))
+    # 深石板冷棕轮廓线（与雪蓝及暖木均协调）
+    b5.apply_outline(hex_rgba("#1E242E"))
+    # 无黑边柔雾温泉蒸汽（绘在轮廓外侧保持通透）
+    st_hi = (255, 255, 255, 232)
+    st_md = (228, 245, 252, 186)
+    st_lt = (210, 236, 248, 130)
+    for sx, sy, col in (
+        (8, 12, st_hi), (9, 11, st_hi), (8, 10, st_md), (9, 9, st_lt),
+        (11, 13, st_md), (12, 11, st_hi), (11, 10, st_md), (12, 8, st_lt),
+        (21, 17, st_md), (22, 16, st_hi), (21, 15, st_lt),
+        (25, 16, st_md), (24, 15, st_hi), (25, 13, st_lt),
+    ):
+        b5.set(sx, sy, col)
+    sheet.alpha_composite(b5.img, (240, 0))
 
     return sheet
 
@@ -6171,14 +6279,14 @@ def _draw_pixel_flower(cv: PixelCanvas, cx: float, cy: float, r_petal: float, di
 
 def build_accessories_sheet() -> Image.Image:
     """
-    双猫可叠戴像素配饰贴图 160×16（10 枚 16×16）：
+    双猫可叠戴像素配饰贴图 192×16（12 枚 16×16）：
     0 red_bow 绯红蝴蝶结 | 1 mini_crown 迷你金皇冠 | 2 bell_collar 金铃铛领巾
     3 star_scarf 星月小围巾 | 4 round_glasses 学霸圆框镜 | 5 blush_flower 樱花腮边贴
     6 reindeer_antlers 圣诞小鹿角 | 7 zongzi_bell 端午粽子铃铛 | 8 lantern_charm 新春红灯笼
-    9 winter_scarf 冬日红白围巾
+    9 winter_scarf 冬日红白围巾 | 10 yuzu_hat 柚子头饰 | 11 onsen_yukata 温泉浴衣领
     说明：除作为商城图标外，也按 1:1 整数像素精确锚定叠戴在 48×48 战斗精灵上。
     """
-    sheet = Image.new("RGBA", (160, 16), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (192, 16), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（head）—— 收腰圆润双翼 + 顶部中心V形缺口 + 飘逸双尾
     cv = PixelCanvas(16, 16)
@@ -6544,15 +6652,111 @@ def build_accessories_sheet() -> Image.Image:
     cv.apply_outline(ol_ws)
     sheet.alpha_composite(cv.img, (144, 0))
 
+    # 10: 柚子头饰（head，温泉限定）—— 折叠粉条纹白手巾 + 圆亮金柚 + 嫩绿双小叶
+    cv = PixelCanvas(16, 16)
+    ol_yz = hex_rgba("#362010")
+    tw_hi = hex_rgba("#FFFDF6")
+    tw_mid = hex_rgba("#EBF0F5")
+    tw_dk = hex_rgba("#C2CFD9")
+    tw_pk = hex_rgba("#F28594")
+    yz_hi = hex_rgba("#FFF8B8")
+    yz_lt = hex_rgba("#FFD042")
+    yz_mid = hex_rgba("#F0A624")
+    yz_dk = hex_rgba("#C47514")
+    lf_hi = hex_rgba("#9CF078")
+    lf_mid = hex_rgba("#46A842")
+    lf_dk = hex_rgba("#246128")
+    # 折叠白手巾（贴合双耳间额顶 y=9..11）
+    cv.fill_rect(3, 9, 10, 3, tw_mid)
+    cv.fill_rect(4, 9, 8, 1, tw_hi)
+    cv.fill_rect(3, 11, 10, 1, tw_dk)
+    # 柔粉温泉毛巾双边细纹
+    cv.fill_rect(4, 10, 8, 1, tw_pk)
+    cv.set(5, 10, tw_hi)
+    cv.set(10, 10, tw_hi)
+    # 圆润饱满小金柚（坐落毛巾正中）
+    cv.fill_ellipse(
+        7.5,
+        6.5,
+        3.6,
+        3.0,
+        lambda x, y, nx, ny: (
+            yz_hi if nx < -0.25 and ny < -0.25
+            else (yz_lt if ny < -0.1 else (yz_dk if ny > 0.35 or nx > 0.45 else yz_mid))
+        ),
+    )
+    # 柑橘果皮微亮高光点
+    cv.set(6, 5, hex_rgba("#FFFFFF"))
+    cv.set(9, 7, yz_dk)
+    # 顶部小蒂与嫩绿双小叶（紧贴果蒂，自然一长一短）
+    cv.set(7, 3, hex_rgba("#6E4822"))
+    cv.set(8, 3, lf_mid)
+    cv.set(9, 2, lf_hi)
+    cv.set(9, 3, lf_dk)
+    cv.set(10, 2, lf_mid)
+    cv.set(6, 3, lf_hi)
+    cv.set(6, 2, lf_mid)
+    cv.apply_outline(ol_yz)
+    sheet.alpha_composite(cv.img, (160, 0))
+
+    # 11: 温泉浴衣领（neck，温泉限定）—— 靛青青海波对称右衽交领 + 洁白中衣内领 + 绯红金结腰带
+    cv = PixelCanvas(16, 16)
+    ol_yk = hex_rgba("#141D2E")
+    yk_hi = hex_rgba("#6392C9")
+    yk_mid = hex_rgba("#355B8A")
+    yk_dk = hex_rgba("#1E375A")
+    yk_wave = hex_rgba("#8DC2EE")
+    inner_hi = hex_rgba("#FFFFFF")
+    inner_dk = hex_rgba("#CFDCE8")
+    obi_hi = hex_rgba("#FF7C80")
+    obi_mid = hex_rgba("#D43E4B")
+    obi_dk = hex_rgba("#8F222E")
+    gold_hi = hex_rgba("#FFE58F")
+    gold_mid = hex_rgba("#D99E30")
+    # 对称圆润双肩浴衣外领（宽 x=2..13, y=5..9）
+    for ry in range(5, 10):
+        x0 = 2 if ry >= 6 else 3
+        x1 = 13 if ry >= 6 else 12
+        for rx in range(x0, x1 + 1):
+            col = yk_hi if ry == 5 else (yk_dk if ry == 9 else yk_mid)
+            if ry in (6, 7) and (rx + ry) % 3 == 0:
+                col = yk_wave
+            cv.set(rx, ry, col)
+    # 清晰对称 V 形洁白中衣内领（传统右衽，左襟压右襟）
+    cv.set(5, 5, inner_hi)
+    cv.set(6, 6, inner_hi)
+    cv.set(7, 7, inner_hi)
+    cv.set(8, 8, inner_dk)
+    cv.set(10, 5, inner_hi)
+    cv.set(9, 6, inner_dk)
+    cv.set(8, 7, inner_dk)
+    # 挖空正中上领口三角区呈现真实颈部开口（避免看着像蓝领结块）
+    for kx, ky in ((6, 5), (7, 5), (8, 5), (9, 5), (7, 6), (8, 6)):
+        cv.set(kx, ky, (0, 0, 0, 0))
+    # 左襟覆盖右襟高光折边
+    cv.draw_line(4, 5, 8, 9, yk_hi)
+    # 下缘圆角珊瑚绯红宽腰带（y=9..11）与小金蝴蝶结（去掉底下突兀小短腿）
+    cv.fill_rect(3, 9, 10, 3, obi_mid)
+    cv.fill_rect(3, 9, 10, 1, obi_hi)
+    cv.fill_rect(4, 11, 8, 1, obi_dk)
+    cv.set(3, 11, (0, 0, 0, 0))
+    cv.set(12, 11, (0, 0, 0, 0))
+    cv.fill_rect(7, 9, 2, 2, gold_hi)
+    cv.set(8, 10, gold_mid)
+    cv.set(6, 10, obi_hi)
+    cv.set(9, 10, obi_hi)
+    cv.apply_outline(ol_yk)
+    sheet.alpha_composite(cv.img, (176, 0))
+
     return sheet
 
 
 def build_accessories_portrait_sheet() -> Image.Image:
     """
-    双猫 64×64 正脸头像专属配饰叠层表 640×64（10 枚 64×64）：
+    双猫 64×64 正脸头像专属配饰叠层表 768×64（12 枚 64×64）：
     严格对齐 haru_portrait.png 与 chuyi_portrait.png 的双耳、额头、双眼与颈胸坐标。
     """
-    sheet = Image.new("RGBA", (640, 64), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (768, 64), (0, 0, 0, 0))
 
     # 0: 绯红蝴蝶结（正脸头顶中央偏额，灵动可爱不遮耳尖）
     cv = PixelCanvas(64, 64)
@@ -6966,6 +7170,142 @@ def build_accessories_portrait_sheet() -> Image.Image:
         cv.set(lx, 49, ws_crm_hi if ((lx + 49) // 4) % 2 == 1 else ws_red_hi)
     cv.apply_outline(ol_ws)
     sheet.alpha_composite(cv.img, (576, 0))
+
+    # 10: 柚子头饰（64×64 折叠粉条纹温泉手巾 + 饱满金柚 + 舒展双叶，稳居双耳间不遮耳尖毛簇）
+    cv = PixelCanvas(64, 64)
+    ol_yz = hex_rgba("#362010")
+    tw_hi = hex_rgba("#FFFDF8")
+    tw_mid = hex_rgba("#EBF0F6")
+    tw_dk = hex_rgba("#BDCBD8")
+    tw_pk_hi = hex_rgba("#FFA4B0")
+    tw_pk = hex_rgba("#EE7889")
+    yz_sheen = hex_rgba("#FFFFD8")
+    yz_hi = hex_rgba("#FFF099")
+    yz_lt = hex_rgba("#FFD042")
+    yz_mid = hex_rgba("#F0A624")
+    yz_dk = hex_rgba("#C27414")
+    lf_hi = hex_rgba("#9CF078")
+    lf_mid = hex_rgba("#46A842")
+    lf_dk = hex_rgba("#246128")
+    # 弧形折叠温泉白手巾（贴合额头 y=15..20，裁圆四角更显毛巾柔软）
+    for tx in range(20, 45):
+        t = (tx - 32) / 12.0
+        ty = int(round(15.0 + t * t * 1.4))
+        cv.set(tx, ty, tw_hi)
+        cv.set(tx, ty + 1, tw_hi if abs(tx - 32) <= 7 else tw_mid)
+        cv.set(tx, ty + 2, tw_pk_hi if abs(tx - 32) <= 5 else tw_pk)
+        cv.set(tx, ty + 3, tw_mid)
+        cv.set(tx, ty + 4, tw_dk)
+    for cx_cut, cy_cut in ((20, 16), (20, 20), (44, 16), (44, 20)):
+        cv.set(cx_cut, cy_cut, (0, 0, 0, 0))
+    # 左侧叠折厚边质感
+    cv.fill_rect(21, 17, 2, 3, tw_dk)
+    cv.set(22, 18, tw_pk)
+    # 饱满立体大金柚（中心 (32, 10.3)，rx=7.5, ry=6.3）
+    cv.fill_ellipse(
+        32.0,
+        10.3,
+        7.5,
+        6.3,
+        lambda x, y, nx, ny: (
+            yz_sheen if (nx + 0.35) ** 2 + (ny + 0.35) ** 2 < 0.08
+            else (
+                yz_hi if (nx + 0.28) ** 2 + (ny + 0.25) ** 2 < 0.30
+                else (
+                    yz_dk if ny > 0.42 or nx > 0.52
+                    else (
+                        yz_mid if (x + y) % 5 == 0 and ny > -0.1
+                        else (yz_lt if ny < 0.05 else yz_mid)
+                    )
+                )
+            )
+        ),
+    )
+    # 果皮轻微反光高光
+    cv.fill_rect(28, 7, 2, 2, hex_rgba("#FFFFFF"))
+    # 果蒂与左右舒展嫩绿双柚叶（严格控制在 y>=2，绝不遮盖两侧耳尖）
+    cv.fill_rect(31, 4, 2, 2, hex_rgba("#6E4822"))
+    cv.fill_ellipse(
+        37.2,
+        4.2,
+        4.3,
+        1.9,
+        lambda x, y, nx, ny: lf_hi if ny < -0.15 else (lf_dk if ny > 0.45 else lf_mid),
+        rot=-0.38,
+    )
+    cv.fill_ellipse(
+        27.8,
+        4.6,
+        3.0,
+        1.5,
+        lambda x, y, nx, ny: lf_hi if ny < -0.15 else (lf_dk if ny > 0.45 else lf_mid),
+        rot=0.45,
+    )
+    cv.apply_outline(ol_yz)
+    sheet.alpha_composite(cv.img, (640, 0))
+
+    # 11: 温泉浴衣领（64×64 靛青青海波右衽交领 + 洁白中衣内领 + 绯红珊瑚腰带金结）
+    cv = PixelCanvas(64, 64)
+    ol_yk = hex_rgba("#121A2B")
+    yk_hi = hex_rgba("#5C8AC0")
+    yk_mid = hex_rgba("#355B8A")
+    yk_dk = hex_rgba("#1D3659")
+    yk_wave = hex_rgba("#82B8E6")
+    in_hi = hex_rgba("#FFFFFF")
+    in_mid = hex_rgba("#E4EDF5")
+    in_dk = hex_rgba("#BFCFDA")
+    obi_hi = hex_rgba("#FF7D85")
+    obi_mid = hex_rgba("#D63547")
+    obi_dk = hex_rgba("#8A1A28")
+    g_hi = hex_rgba("#FFF0A6")
+    g_mid = hex_rgba("#E3A72C")
+    g_dk = hex_rgba("#9C6316")
+
+    def wave_tex(x: int, y: int) -> RGBA:
+        gx = (x + (4 if (y // 4) % 2 else 0)) % 8
+        gy = y % 4
+        d2 = (gx - 4) ** 2 + (gy - 4) ** 2
+        if 8 <= d2 <= 11:
+            return yk_wave
+        return yk_hi if y <= 49 else (yk_dk if y >= 57 else yk_mid)
+
+    # 先绘右侧被压在下方的浴衣襟（柔和圆润肩线）
+    cv.fill_poly(
+        [(31, 55), (47, 45), (51, 49), (48, 59), (31, 59)],
+        lambda x, y: in_mid if (x - 31) * 0.62 + (y - 53) < 0.8 else wave_tex(x, y),
+    )
+    # 右侧洁白中衣内领加宽清晰 2px 边
+    cv.draw_line(45, 45, 32, 54, in_hi)
+    cv.draw_line(46, 45, 33, 54, in_hi)
+    cv.draw_line(47, 46, 34, 55, in_dk)
+    # 再绘左侧覆盖在上的浴衣襟（传统右衽，清楚层次投影与圆角肩）
+    cv.fill_poly(
+        [(17, 45), (13, 49), (16, 59), (37, 59), (34, 53)],
+        lambda x, y: wave_tex(x, y),
+    )
+    # 左侧洁白中衣内领加宽清晰 2px 边（与外领自然贴合）
+    cv.draw_line(19, 45, 33, 54, in_hi)
+    cv.draw_line(20, 45, 34, 54, in_hi)
+    cv.draw_line(18, 46, 32, 55, in_dk)
+    # 外襟折边高光与压襟暗影
+    cv.draw_line(17, 45, 34, 55, yk_hi)
+    cv.draw_line(18, 46, 35, 56, yk_dk)
+    # 底部绯红珊瑚腰带（整体上提 1px，底部留足 1px 轮廓呼吸空间）
+    cv.fill_poly(
+        [(15, 54), (49, 54), (48, 59), (16, 59)],
+        lambda x, y: obi_hi if y <= 55 else (obi_dk if y >= 58 else obi_mid),
+    )
+    # 正中蝴蝶结腰带饰带与金黄带扣
+    cv.fill_ellipse(28.5, 56.5, 3.6, 2.2, lambda x, y, nx, ny: obi_hi if ny < -0.2 else (obi_dk if ny > 0.4 else obi_mid))
+    cv.fill_ellipse(35.5, 56.5, 3.6, 2.2, lambda x, y, nx, ny: obi_hi if ny < -0.2 else (obi_dk if ny > 0.4 else obi_mid))
+    cv.fill_rect(30, 55, 4, 3, g_mid)
+    cv.fill_rect(30, 55, 3, 2, g_hi)
+    cv.set(33, 57, g_dk)
+    # 两条优雅外撇短垂带尾巴（完整置于描边安全区内）
+    cv.fill_poly([(29, 58), (31, 58), (29, 61), (27, 61)], lambda x, y: obi_dk if y >= 60 else obi_mid)
+    cv.fill_poly([(33, 58), (35, 58), (37, 61), (35, 61)], lambda x, y: obi_dk if y >= 60 else obi_mid)
+    cv.apply_outline(ol_yk)
+    sheet.alpha_composite(cv.img, (704, 0))
 
     return sheet
 

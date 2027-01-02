@@ -1563,7 +1563,7 @@ body {
 
 .nest-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1612,7 +1612,7 @@ body {
   width: 72px;
   height: 60px;
   background-repeat: no-repeat;
-  background-size: 360px 60px;
+  background-size: 432px 60px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -3670,7 +3670,7 @@ body[data-touch-active='true'] .dojo-bar {
 
 .acc-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
   margin-bottom: 4px;
 }
@@ -3719,7 +3719,7 @@ body[data-touch-active='true'] .dojo-bar {
   width: 32px;
   height: 32px;
   background-repeat: no-repeat;
-  background-size: 320px 32px;
+  background-size: 384px 32px;
   image-rendering: pixelated;
 }
 

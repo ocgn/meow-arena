@@ -275,7 +275,7 @@ export function renderPolaroidCanvas(
   snapshot: PolaroidSnapshot,
   deps: PolaroidRenderDeps,
 ): HTMLCanvasElement {
-  const { assets, skinCache, getBackground, versionLabel = 'v0.49' } = deps;
+  const { assets, skinCache, getBackground, versionLabel = 'v0.50' } = deps;
   const canvas = document.createElement('canvas');
   canvas.width = POLAROID_WIDTH;
   canvas.height = POLAROID_HEIGHT;
@@ -382,6 +382,15 @@ export function renderPolaroidCanvas(
     ctx.fillStyle = 'rgba(255, 206, 124, 0.24)';
     ctx.beginPath();
     ctx.ellipse(photoX + 320 + 48, nestDrawY + 42, 42, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (nestDef.id === 'onsen_nook') {
+    ctx.fillStyle = 'rgba(255, 208, 128, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(photoX + 320 + 48, nestDrawY + 38, 40, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(110, 224, 240, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(photoX + 320 - 44, nestDrawY + 56, 30, 18, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.drawImage(

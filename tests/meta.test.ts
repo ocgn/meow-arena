@@ -211,7 +211,7 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     // 余额 0 时无法购买收费皮肤或小窝
     expect(HARU_SKIN_ORDER).toHaveLength(4);
     expect(CHUYI_SKIN_ORDER).toHaveLength(4);
-    expect(NEST_DECOR_ORDER).toHaveLength(5);
+    expect(NEST_DECOR_ORDER).toHaveLength(6);
     expect(purchaseCatSkin(state, 'haru', 'blue_frost')).toBe(false);
     expect(purchaseNestDecor(state, 'ribbon_cushion')).toBe(false);
     expect(equipCatSkin(state, 'chuyi', 'moon_lynx')).toBe(false);
@@ -219,6 +219,7 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     expect(equipCatSkin(state, 'haru', 'latte_cream')).toBe(false);
     expect(equipCatSkin(state, 'chuyi', 'winter_cocoa')).toBe(false);
     expect(equipNestDecor(state, 'cafe_nook')).toBe(false);
+    expect(equipNestDecor(state, 'onsen_nook')).toBe(false);
 
     // 给予足够猫罐头购买 Haru 蓝霜、Chuyi 夕阳赤狮与星月小夜灯
     state.meta.cans = HARU_SKINS.blue_frost.cost + CHUYI_SKINS.crimson_lion.cost + NEST_DECORS.star_rug.cost;
@@ -234,30 +235,37 @@ describe('喵星档案：敌人图鉴、成就徽章、猫罐头与双猫小窝/
     expect(state.meta.equippedNest).toBe('star_rug');
     expect(state.meta.cans).toBe(0);
 
-    // 第 4 款限定皮肤与雨夜咖啡窝（咖啡限定 / 冬季限定）购买、规范化与切换
+    // 第 4 款限定皮肤、雨夜咖啡窝与晴雪温泉「桧木暖汤窝」购买、规范化与切换
     expect(HARU_SKINS.latte_cream.seasonLabel).toBe('咖啡限定');
     expect(CHUYI_SKINS.winter_cocoa.seasonLabel).toBe('冬季限定');
     expect(NEST_DECORS.cafe_nook.seasonLabel).toBe('咖啡限定');
+    expect(NEST_DECORS.onsen_nook.seasonLabel).toBe('温泉限定');
+    expect(NEST_DECORS.onsen_nook.frameIndex).toBe(5);
     state.meta.cans =
-      HARU_SKINS.latte_cream.cost + CHUYI_SKINS.winter_cocoa.cost + NEST_DECORS.cafe_nook.cost;
+      HARU_SKINS.latte_cream.cost +
+      CHUYI_SKINS.winter_cocoa.cost +
+      NEST_DECORS.cafe_nook.cost +
+      NEST_DECORS.onsen_nook.cost;
     expect(purchaseCatSkin(state, 'haru', 'latte_cream')).toBe(true);
     expect(purchaseCatSkin(state, 'chuyi', 'winter_cocoa')).toBe(true);
     expect(purchaseNestDecor(state, 'cafe_nook')).toBe(true);
+    expect(purchaseNestDecor(state, 'onsen_nook')).toBe(true);
+    expect(purchaseNestDecor(state, 'onsen_nook')).toBe(false);
     expect(state.meta.equippedHaruSkin).toBe('latte_cream');
     expect(state.meta.equippedChuyiSkin).toBe('winter_cocoa');
-    expect(state.meta.equippedNest).toBe('cafe_nook');
+    expect(state.meta.equippedNest).toBe('onsen_nook');
     expect(state.meta.cans).toBe(0);
     const normalizedNew = normalizeMetaProgress({
       unlockedHaruSkins: ['classic', 'latte_cream'],
       unlockedChuyiSkins: ['classic', 'winter_cocoa'],
-      unlockedNests: ['default', 'cafe_nook'],
+      unlockedNests: ['default', 'cafe_nook', 'onsen_nook'],
       equippedHaruSkin: 'latte_cream',
       equippedChuyiSkin: 'winter_cocoa',
-      equippedNest: 'cafe_nook',
+      equippedNest: 'onsen_nook',
     });
     expect(normalizedNew.equippedHaruSkin).toBe('latte_cream');
     expect(normalizedNew.equippedChuyiSkin).toBe('winter_cocoa');
-    expect(normalizedNew.equippedNest).toBe('cafe_nook');
+    expect(normalizedNew.equippedNest).toBe('onsen_nook');
 
     // 支持自由切回原版与再装备
     expect(equipCatSkin(state, 'haru', 'classic')).toBe(true);

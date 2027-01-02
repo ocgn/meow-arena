@@ -3682,7 +3682,7 @@ export class UiOverlay {
       <div class="wardrobe-preview-row">${previewCards}</div>
       ${noticeHtml}
       <div class="section-label wardrobe-sec-head">
-        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 4 款季节限定配饰）</span>
+        <span>三槽叠戴配饰（正为 ${CAT_CONFIGS[activeCat].name} 换装 · 含 6 款限定配饰）</span>
         <span class="wardrobe-head-actions">
           <button type="button" class="wardrobe-polaroid-btn" data-action="export-polaroid-studio" title="导出 800×960 像素拍立得合照 PNG（同步皮肤、三槽配饰、小窝装扮与胜场称号）">拍立得合照</button>
           <button type="button" class="mini-clear-btn" data-action="wardrobe-clear" ${activeHasAcc ? '' : 'disabled'}>清空配饰</button>
@@ -4151,7 +4151,7 @@ export class UiOverlay {
         <div class="panel title-panel">
           <div class="title-header">
             <div class="title-badge-row">
-              <div class="title-badge">PIXEL CAT BRAWLER · v0.49</div>
+              <div class="title-badge">PIXEL CAT BRAWLER · v0.50</div>
               <button
                 type="button"
                 class="title-rank-pill"

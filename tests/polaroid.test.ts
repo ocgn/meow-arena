@@ -50,6 +50,28 @@ describe('双猫凯旋像素拍立得合照（v0.32）', () => {
         face: 'lantern_charm',
       }),
     ).toBe('圣诞小鹿角/端午粽子铃/新春红灯笼');
+    expect(
+      formatAccessorySummary({
+        head: 'yuzu_hat',
+        neck: 'onsen_yukata',
+        face: null,
+      }),
+    ).toBe('柚子头饰/温泉浴衣领');
+  });
+
+  it('晴雪温泉拍立得快照同步桧木暖汤窝与柚子/浴衣限定配饰', () => {
+    const state = createGameState();
+    state.meta.cans = 500;
+    selectStartTheme(state, 'onsen');
+    purchaseNestDecor(state, 'onsen_nook');
+    purchaseAccessory(state, 'yuzu_hat', 'haru');
+    purchaseAccessory(state, 'onsen_yukata', 'chuyi');
+    const snap = buildPolaroidFromState(state, new Date(2027, 0, 2, 19, 0, 0).getTime());
+    expect(snap.arenaTheme).toBe('onsen');
+    expect(snap.nestDecor).toBe('onsen_nook');
+    expect(snap.haruAccessories.head).toBe('yuzu_hat');
+    expect(snap.chuyiAccessories.neck).toBe('onsen_yukata');
+    expect(formatPolaroidFilename(snap)).toContain('onsen');
   });
 
   it('从实时游戏状态构建衣橱拍立得快照，完整同步皮肤、三槽配饰、小窝与胜场称号', () => {

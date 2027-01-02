@@ -459,7 +459,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.49',
+      versionLabel: 'v0.50',
     });
   }
 
@@ -471,7 +471,7 @@ export class GameRenderer {
     return renderComparisonChartCanvas(history, {
       assets: this.assets,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.49',
+      versionLabel: 'v0.50',
       filterMode,
     });
   }
@@ -482,7 +482,7 @@ export class GameRenderer {
       assets: this.assets,
       skinCache: this.skinCache,
       getBackground: (theme) => this.bgs[theme] ?? this.bgs.living,
-      versionLabel: 'v0.49',
+      versionLabel: 'v0.50',
     });
   }
 
@@ -817,7 +817,7 @@ export class GameRenderer {
       ctx.fillRect(14, 60, CANVAS_WIDTH - 28, CANVAS_HEIGHT - 74);
     }
 
-    // 2. 地面软装饰（支持切换 5 款双猫小窝装扮，星月小夜灯 / 黄金鱼干宝座 / 雨夜咖啡窝自带柔和氛围光晕）
+    // 2. 地面软装饰（支持切换 6 款双猫小窝装扮，星月小夜灯 / 黄金鱼干宝座 / 雨夜咖啡窝 / 桧木暖汤窝自带氛围光晕）
     const bed = ARENA_DECOR.catBed;
     const nestDef = NEST_DECORS[state.meta.equippedNest] ?? NEST_DECORS.default;
     if (nestDef.id === 'star_rug') {
@@ -841,6 +841,19 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.ellipse(bed.x + 16, bed.y - 9, 15, 11, 0, 0, Math.PI * 2);
       ctx.fill();
+    } else if (nestDef.id === 'onsen_nook') {
+      // 桧木暖汤窝：右侧雪见石灯笼暖琥珀光晕 + 左侧金柚汤碟清透碧青微光
+      const warmPulse = this.accessibility.reduceFlash
+        ? 0.23
+        : 0.18 + (Math.sin(state.time * 2.0) * 0.5 + 0.5) * 0.1;
+      ctx.fillStyle = `rgba(255, 208, 128, ${warmPulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(bed.x + 16, bed.y - 11, 14, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(110, 224, 240, 0.14)';
+      ctx.beginPath();
+      ctx.ellipse(bed.x - 14, bed.y - 6, 10, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.drawImage(
       this.assets.nestDecorSheet,
@@ -853,7 +866,7 @@ export class GameRenderer {
       48,
       40,
     );
-    // 雨夜咖啡窝迷你热拿铁杯缓慢飘起的整数像素热气（仅在动态模式下轻盈上浮）
+    // 雨夜咖啡窝 / 桧木暖汤窝缓慢飘起的整数像素暖雾蒸汽（兼容减少闪烁模式）
     if (nestDef.id === 'cafe_nook' && !this.accessibility.reduceFlash) {
       const cupBaseX = Math.round(bed.x - 14);
       const cupBaseY = Math.round(bed.y - 19);
@@ -863,6 +876,20 @@ export class GameRenderer {
         const sy = Math.round(cupBaseY - phase * 6);
         const alpha = (1 - phase) * 0.6;
         ctx.fillStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
+        ctx.fillRect(sx, sy, 1, 1);
+      }
+    } else if (nestDef.id === 'onsen_nook' && !this.accessibility.reduceFlash) {
+      const steamSources = [
+        { bx: Math.round(bed.x - 15), by: Math.round(bed.y - 15), spd: 0.72 },
+        { bx: Math.round(bed.x - 1), by: Math.round(bed.y - 11), spd: 0.58 },
+      ];
+      for (let i = 0; i < steamSources.length; i++) {
+        const src = steamSources[i];
+        const phase = (state.time * src.spd + i * 0.43) % 1;
+        const sx = src.bx + Math.round(Math.sin(state.time * 2.1 + i * 1.9) * 1.2);
+        const sy = Math.round(src.by - phase * 7);
+        const alpha = (1 - phase) * 0.62;
+        ctx.fillStyle = `rgba(232, 248, 255, ${alpha.toFixed(2)})`;
         ctx.fillRect(sx, sy, 1, 1);
       }
     }

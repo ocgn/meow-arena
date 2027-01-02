@@ -83,45 +83,49 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     expect(state.meta.equippedHaruAccessories.head).toBeNull();
     expect(getMetaSignature(state.meta)).not.toBe(sig0);
 
-    // 充入猫罐头购买其余 9 款配饰（含 4 款季节限定）并验证防重复扣款
+    // 充入猫罐头购买其余 11 款配饰（含 6 款季节/主题限定）并验证防重复扣款
     const needCans = ACCESSORY_ORDER.reduce((sum, id) => sum + ACCESSORY_DEFS[id].cost, 0);
     state.meta.cans = needCans;
-    expect(ACCESSORY_ORDER).toHaveLength(10);
+    expect(ACCESSORY_ORDER).toHaveLength(12);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'mini_crown', 'haru')).toBe(false);
     expect(purchaseAccessory(state, 'star_scarf', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'round_glasses', 'haru')).toBe(true);
     expect(purchaseAccessory(state, 'bell_collar', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'blush_flower', 'chuyi')).toBe(true);
-    // 季节限定四款配饰应带有专属季节角标并支持购买与三槽叠戴
+    // 季节/温泉限定六款配饰应带有专属角标并支持购买与三槽叠戴
     expect(ACCESSORY_DEFS.reindeer_antlers.seasonLabel).toBe('圣诞限定');
     expect(ACCESSORY_DEFS.zongzi_bell.seasonLabel).toBe('端午限定');
     expect(ACCESSORY_DEFS.lantern_charm.seasonLabel).toBe('新春限定');
     expect(ACCESSORY_DEFS.winter_scarf.seasonLabel).toBe('冬季限定');
+    expect(ACCESSORY_DEFS.yuzu_hat.seasonLabel).toBe('温泉限定');
+    expect(ACCESSORY_DEFS.onsen_yukata.seasonLabel).toBe('温泉限定');
     expect(purchaseAccessory(state, 'reindeer_antlers', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'zongzi_bell', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'lantern_charm', 'chuyi')).toBe(true);
     expect(purchaseAccessory(state, 'winter_scarf', 'haru')).toBe(true);
+    expect(purchaseAccessory(state, 'yuzu_hat', 'haru')).toBe(true);
+    expect(purchaseAccessory(state, 'onsen_yukata', 'chuyi')).toBe(true);
     expect(state.meta.cans).toBe(0);
 
-    // Haru 保持 3 槽满叠戴（颈饰已替换为冬季围巾），Chuyi 已换上季节限定三件套
+    // Haru 保持 3 槽满叠戴（头饰已替换为柚子头饰，颈饰已替换为冬季围巾），Chuyi 颈饰已换为温泉浴衣领
     expect(countEquippedAccessories(state.meta.equippedHaruAccessories)).toBe(3);
     expect(state.meta.equippedHaruAccessories).toEqual({
-      head: 'mini_crown',
+      head: 'yuzu_hat',
       neck: 'winter_scarf',
       face: 'round_glasses',
     });
     expect(countEquippedAccessories(state.meta.equippedChuyiAccessories)).toBe(3);
     expect(state.meta.equippedChuyiAccessories).toEqual({
       head: 'reindeer_antlers',
-      neck: 'zongzi_bell',
+      neck: 'onsen_yukata',
       face: 'lantern_charm',
     });
 
     // 同槽替换只改对应槽位，保留其余两槽
     expect(toggleCatAccessory(state, 'haru', 'bell_collar')).toBe(true);
     expect(state.meta.equippedHaruAccessories).toEqual({
-      head: 'mini_crown',
+      head: 'yuzu_hat',
       neck: 'bell_collar',
       face: 'round_glasses',
     });
@@ -297,5 +301,43 @@ describe('双猫像素外观配饰槽（三槽叠戴）与胜场称号系统', (
     });
     expect(scarfRoar[0].dy - scarfIdle[0].dy).toBe(2);
     expect(scarfIdle[0].iconIndex).toBe(9);
+
+    // 晴雪温泉限定配饰：柚子头饰（iconIndex=10）与温泉浴衣领（iconIndex=11，狮吼帧避嘴下移）
+    const onsenSet = {
+      head: 'yuzu_hat' as const,
+      neck: 'onsen_yukata' as const,
+      face: null,
+    };
+    for (const catId of ['haru', 'chuyi'] as const) {
+      for (let row = 0; row <= 6; row++) {
+        const cols = row === 0 || row === 3 || row === 4 || row === 6 ? 4 : 6;
+        for (let col = 0; col < cols; col++) {
+          const list = getSpriteAccessoryPlacements(catId, row, col, onsenSet);
+          expect(list.map((a) => a.id)).toEqual(['onsen_yukata', 'yuzu_hat']);
+          for (const item of list) {
+            expect(Number.isInteger(item.dx)).toBe(true);
+            expect(Number.isInteger(item.dy)).toBe(true);
+          }
+        }
+      }
+    }
+    const yukataRoar = getSpriteAccessoryPlacements('chuyi', 4, 2, {
+      head: null,
+      neck: 'onsen_yukata',
+      face: null,
+    });
+    const yukataIdle = getSpriteAccessoryPlacements('chuyi', 0, 0, {
+      head: null,
+      neck: 'onsen_yukata',
+      face: null,
+    });
+    expect(yukataRoar[0].dy - yukataIdle[0].dy).toBe(2);
+    expect(yukataIdle[0].iconIndex).toBe(11);
+    const yuzuIdle = getSpriteAccessoryPlacements('haru', 0, 0, {
+      head: 'yuzu_hat',
+      neck: null,
+      face: null,
+    });
+    expect(yuzuIdle[0].iconIndex).toBe(10);
   });
 });
